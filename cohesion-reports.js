@@ -37,6 +37,10 @@ function rpOrd(a, b){ const d=rpRoundW(a.round)-rpRoundW(b.round); if(d) return 
 // the games of competition `comp` in `season` (all teams), oldest first
 function rpCompGames(games, season, comp){ return (games||[]).filter(g=>pdSeasonOf(g)===season&&String(g.competition||'').trim()===comp).slice().sort(rpOrd); }
 function rpTeamGames(games, T, season, comp){ return rpCompGames(games, season, comp).filter(g=>ssTeamIn(g, T)); }
+// the team's games of a season in ANY of the competitions `comps` (an array), oldest first — a report over several competitions
+function rpTeamGamesIn(games, T, season, comps){ const on=new Set(comps||[]); return (games||[]).filter(g=>pdSeasonOf(g)===season&&on.has(String(g.competition||'').trim())&&ssTeamIn(g, T)).slice().sort(rpOrd); }
+// how a set of competitions is named on the report: one = its name; all of the season's = "All competitions"; else "A + B" (or "N competitions")
+function rpCompLabel(on, all){ if(on.length<=1) return on[0]||''; if(all&&on.length===all.length) return 'All competitions'; return on.length<=3?on.join(' + '):on.length+' competitions'; }
 function rpOpp(g, T){ return ssUC(g.homeTeam)===T?String(g.awayTeam||'').trim():String(g.homeTeam||'').trim(); }
 function rpTeamName(T, games){ for(const g of games||[]){ if(ssUC(g.homeTeam)===T) return String(g.homeTeam).trim(); if(ssUC(g.awayTeam)===T) return String(g.awayTeam).trim(); } return titleCase(T); }
 function rpPct(n, d){ return d>0?n/d*100:null; }
@@ -317,7 +321,7 @@ function rpHeadlinePage(M, opp){
   const head=['Date','Opponent','Res','Score','Poss','Shots','Scores','Prod','Own KO','TO lost','TO forced'];
   const rows=M.per.map(p=>[rpGameDate(p.g), p.oppName, p.res||'–', rpScoreTxt(p), p.poss, p.tT.shots, p.tT.scores, p.prod==null?null:p.prod.toFixed(1), p.ownKo?p.ownKo.w+'/'+p.ownKo.n:null, p.toL, p.toW]);
   const body=`<div class="rp-tiles c4">${tiles}</div>${ranks}${lead?`<p class="rp-p">Leading scorers: ${rpE(lead)}.</p>`:''}`
-    +rpNote('Ranks compare per-game averages (or percentages) of every team with '+M.comp+' '+M.season+' games uploaded ('+M.rkNote.replace(/^Ranks: /,'').replace(/\.$/,'')+'). Productivity = points ÷ possessions × 10 (goal 3, 2-pointer 2). Net pts per own KO = points scored off own kickouts − points conceded off them, per own kickout. Turnovers = in play.')
+    +rpNote((M.multiComp?M.rkNote+' ':'Ranks compare per-game averages (or percentages) of every team with '+M.comp+' '+M.season+' games uploaded ('+M.rkNote.replace(/^Ranks: /,'').replace(/\.$/,'')+'). ')+'Productivity = points ÷ possessions × 10 (goal 3, 2-pointer 2). Net pts per own KO = points scored off own kickouts − points conceded off them, per own kickout. Turnovers = in play.')
     +(opp?'':`<h3 class="rp-h3">Game by game</h3>${rpGameChart(M)}${rpTable(head, rows, {cls:'num'})}${rpNote('n/a = the game’s file has no possession rows / kickout outcomes / turnover rows. Score = goals-points (total).')}`);
   return rpPage(M, body, {sec:'SECTION 01', h:opp?'At a glance':'The headline', cap:M.name+' played '+rpGl(M.n)+' ('+rpRecShort(M.rec)+'), scoring '+rpF(M.V('ppg'))+' and conceding '+rpF(M.V('cpg'))+' points a game.'});
 }
@@ -341,7 +345,7 @@ function rpKoPage(M, opp){
   const r=M.rank('ownKo'), r2=M.rank('oppKo');
   const cap=(opp?M.name+' keep ':M.name+' retained ')+rpP(own.all.pct)+' of '+(opp?'their':'their')+' own kickouts'+(r?' ('+rpRankTxt(r)+')':'')+' and won '+rpP(oppL.all.pct)+' of the opposition’s'+(r2?' ('+rpRankTxt(r2)+')':'')+'.';
   const body=tab+rpNote('“Won” on the opposition row = won by '+M.name+'. Lengths as tagged (Short / Medium / Long); kickouts with no length: '+(own.X.n+oppL.X.n)+'. Coverage: '+rpCov(K.own.koGames, M.n, 'kickout outcomes')+'.')
-    +`<div class="rp-two"><div><h3 class="rp-h3">Win rate v championship average</h3>${bars}${avg?rpNote('Championship average = the mean of the '+RK.koLenTeams+' teams with kickout lengths (each team once).'):rpNote('Championship average n/a — no other team’s games of this competition are uploaded.')}</div>`
+    +`<div class="rp-two"><div><h3 class="rp-h3">${M.multiComp?'Win rate by length':'Win rate v championship average'}</h3>${bars}${avg?rpNote('Championship average = the mean of the '+RK.koLenTeams+' teams with kickout lengths (each team once).'):rpNote(M.multiComp?'Championship average not shown — this report covers several competitions.':'Championship average n/a — no other team’s games of this competition are uploaded.')}</div>`
     +`<div><h3 class="rp-h3">Net value of own kickouts</h3>${net==null?rpNote('n/a — no score sources in these games.'):`<div class="rp-tiles c2">${rpTile(String(a.ptsFromOwnKO),'POINTS SCORED OFF THEM')}${rpTile(String(a.ptsConcededOwnKO),'POINTS CONCEDED OFF THEM')}${rpTile(rpSg(net,0),'NET')}${rpMTile(M,'netKo',{label:'Net per own kickout'})}</div>`}</div></div>`
     +`<h3 class="rp-h3">Length × reception — ${rpE(M.name)} kickouts (kicking team won)</h3>${rpKoGrid(K.own.kos, false)}`
     +`<h3 class="rp-h3">Length × reception — opposition kickouts (won by ${rpE(M.name)})</h3>${rpKoGrid(K.opp.kos, true)}`
@@ -384,7 +388,7 @@ function rpShootPage(M, opp){
   const S=M.SH, a=S.all, RK=M.RK, avg=RK&&RK.n>1?RK.bandAvg:null;
   const miss=rpMissed(M.R.shots, M.titleOf);
   const cap=a.shots+' shots, '+a.scores+' scores ('+rpP(a.pct)+'), '+a.pts+' points'+(a.xp!=null?'; on the '+a.xpShots+' located shots, '+rpSg(a.diff)+' v expected ('+a.xp.toFixed(1)+' xP)':'')+'.';
-  const body=`<div class="rp-two"><div><h3 class="rp-h3">Every shot</h3><div class="rp-mapw">${rpMap(M.R.shots)}</div>${rpMapKey()}</div><div><h3 class="rp-h3">Conversion by distance v championship</h3>${rpDistBars(S, avg, M.col.a, M.name, RK&&RK.bandTeams)}</div></div>`
+  const body=`<div class="rp-two"><div><h3 class="rp-h3">Every shot</h3><div class="rp-mapw">${rpMap(M.R.shots)}</div>${rpMapKey()}</div><div><h3 class="rp-h3">${M.multiComp?'Conversion by distance':'Conversion by distance v championship'}</h3>${rpDistBars(S, avg, M.col.a, M.name, RK&&RK.bandTeams)}</div></div>`
     +rpTypeTable(S)
     +rpTable(['Situation','Shots','Scored','Conv','+/- xP'], rpSitRows(S), {cls:'num'})+rpNote(rpSitNote(S))
     +(miss.length?rpTable(['Biggest chances missed','Game','Type','Dist','Pressure','Outcome','xP'], miss.map(x=>[x.player, x.game, x.type, x.dist==null?null:Math.round(x.dist)+'m', x.pr, x.out, x.xp.toFixed(2)]), {cls:'num'})
@@ -555,13 +559,17 @@ function rpKoMultiReport(K, M, o){ o=o||{};
 //  WIRING — the REPORTS tab: report type, team, season / competition, the games (all ticked), Build report → the pages on
 //  screen, Download PDF → the browser's print-to-PDF (A4, @page), file name <Team>_<Report>_<range>.pdf
 // ═════════════════════════════════════════════════════════════════════════════
-const RP_O={kind:'team', team:'', season:'', comp:'', off:new Set(), ko:'', koLog:true, built:null};
+// comps = the ticked competitions of the season (one or more; Barry, Nov 2026: a report from a selection of competitions, or all)
+const RP_O={kind:'team', team:'', season:'', comps:new Set(), off:new Set(), ko:'', koLog:true, built:null};
+function rpCompsAll(){ return pdComps(ovTeamGames(GAMES, RP_O.team), RP_O.season); }
+function rpCompsOn(){ return rpCompsAll().filter(c=>RP_O.comps.has(c)); }
+function rpGamesNow(){ return rpTeamGamesIn(GAMES, RP_O.team, RP_O.season, rpCompsOn()); }
 // the games, most recent first: by date; a game with no date takes the date of the game before it in the list (the round
 // order), and comes after it — so an undated Semi-Final sits between the dated Quarter-Final and the Final
 function rpRecent(games){ let last=''; return (games||[]).map((g,i)=>{ const d=ssIsoDate(g.date)||''; if(d) last=d; return {g, i, d:d||last}; })
   .sort((a,b)=>a.d===b.d?b.i-a.i:(a.d<b.d?1:-1)).map(x=>x.g); }
 // quick select: 'all' | 'none' | N (the N most recent ticked, the rest unticked)
-function rpQuick(q){ const games=rpTeamGames(GAMES, RP_O.team, RP_O.season, RP_O.comp); RP_O.off.clear();
+function rpQuick(q){ const games=rpGamesNow(); RP_O.off.clear();
   if(q==='none') games.forEach(g=>RP_O.off.add(g.id));
   else if(q!=='all'){ const keep=new Set(rpRecent(games).slice(0, +q).map(g=>g.id)); games.forEach(g=>{ if(!keep.has(g.id)) RP_O.off.add(g.id); }); } }
 let RP_TIMER=null, RP_TOKEN=0;
@@ -571,20 +579,27 @@ function rpTeams(){ const s=new Set(); GAMES.forEach(g=>{ [g.homeTeam, g.awayTea
 // the defaults: the team chosen elsewhere in Analysis, its latest season and the competition of its latest game
 function rpEnsure(){
   const teams=rpTeams(); if(!teams.length) return false;
-  if(!teams.includes(RP_O.team)){ let t=''; try{ t=ssUC(sessionStorage.getItem('cohesion_analysis_team')||''); }catch(_){ } RP_O.team=teams.includes(t)?t:teams[0]; RP_O.season=''; RP_O.comp=''; }
+  if(!teams.includes(RP_O.team)){ let t=''; try{ t=ssUC(sessionStorage.getItem('cohesion_analysis_team')||''); }catch(_){ } RP_O.team=teams.includes(t)?t:teams[0]; RP_O.season=''; RP_O.comps.clear(); RP_O.compsSet=false; }
   const list=ovTeamGames(GAMES, RP_O.team), seasons=pdSeasons(list);
-  if(!seasons.includes(RP_O.season)){ RP_O.season=seasons[0]||''; RP_O.comp=''; }
+  if(!seasons.includes(RP_O.season)){ RP_O.season=seasons[0]||''; RP_O.comps.clear(); RP_O.compsSet=false; }
   const comps=pdComps(list, RP_O.season);
-  if(!comps.includes(RP_O.comp)){ const latest=list.find(g=>pdSeasonOf(g)===RP_O.season); RP_O.comp=latest&&comps.includes(String(latest.competition||'').trim())?String(latest.competition).trim():comps[0]||''; }
-  const games=rpTeamGames(GAMES, RP_O.team, RP_O.season, RP_O.comp);
+  [...RP_O.comps].forEach(c=>{ if(!comps.includes(c)) RP_O.comps.delete(c); });
+  // the default (until the user ticks or unticks one): the competition of the team's latest game — one competition, with its ranks
+  if(!RP_O.compsSet&&!RP_O.comps.size){ const latest=list.find(g=>pdSeasonOf(g)===RP_O.season), c=latest&&comps.includes(String(latest.competition||'').trim())?String(latest.competition).trim():comps[0]||''; if(c) RP_O.comps.add(c); }
+  const games=rpGamesNow();
   if(!games.some(g=>g.id===RP_O.ko)) RP_O.ko=games.length?games[games.length-1].id:'';
   return true;
 }
-function rpSel(){ return rpTeamGames(GAMES, RP_O.team, RP_O.season, RP_O.comp).filter(g=>!RP_O.off.has(g.id)); }
+function rpSel(){ return rpGamesNow().filter(g=>!RP_O.off.has(g.id)); }
 function rpCtlHTML(){
-  const teams=rpTeams(), list=ovTeamGames(GAMES, RP_O.team), seasons=pdSeasons(list), comps=pdComps(list, RP_O.season), games=rpTeamGames(GAMES, RP_O.team, RP_O.season, RP_O.comp);
+  const teams=rpTeams(), list=ovTeamGames(GAMES, RP_O.team), seasons=pdSeasons(list), comps=pdComps(list, RP_O.season), compsOn=rpCompsOn(), games=rpGamesNow();
   const opt=(v,l,on)=>`<option value="${rpE(v)}"${on?' selected':''}>${rpE(l)}</option>`, nm=rpTeamName(RP_O.team, list);
-  const gl=g=>(ovShortDate(g.date)||'date n/a')+' · '+(g.round?g.round+' · ':'')+'v '+rpOpp(g, RP_O.team);
+  const gl=g=>(ovShortDate(g.date)||'date n/a')+' · '+(compsOn.length>1&&g.competition?String(g.competition).trim()+' · ':'')+(g.round?g.round+' · ':'')+'v '+rpOpp(g, RP_O.team);
+  const nIn=c=>list.filter(g=>pdSeasonOf(g)===RP_O.season&&String(g.competition||'').trim()===c).length;
+  const compPick=`<div class="fg rp-fg rp-cfg"><label>COMPETITIONS <span class="fnote">(${compsOn.length} of ${comps.length})</span></label>`
+      +`<div class="msbar rp-quick"><button type="button" class="mini" data-rpc="all">All</button><button type="button" class="mini" data-rpc="none">None</button></div><div class="rp-glist rp-clist" id="rpComps">`
+      +(comps.map(c=>`<label class="gitem"><input type="checkbox" data-rpcomp="${rpE(c)}"${RP_O.comps.has(c)?' checked':''}> ${rpE(c)} <span class="fnote">(${nIn(c)})</span></label>`).join('')||'<span class="fnote">—</span>')+`</div>`
+      +(compsOn.length>1?`<div class="fnote rp-cnote">Several competitions: no ranks or championship average (they compare teams within one competition).</div>`:'')+`</div>`;
   const nOn=games.filter(g=>!RP_O.off.has(g.id)).length;
   const pick=`<div class="fg rp-fg rp-gfg"><label>GAMES <span class="fnote">(${nOn} of ${games.length})</span></label>`
       +`<div class="msbar rp-quick">${[['3','Last 3'],['5','Last 5'],['10','Last 10'],['all','All'],['none','None']].map(([q,l])=>`<button type="button" class="mini" data-rpq="${q}">${l}</button>`).join('')}</div><div class="rp-glist" id="rpGames">`
@@ -593,7 +608,7 @@ function rpCtlHTML(){
   return `<div class="filters rp-ctl"><div class="fg rp-fg"><label for="rpKind">REPORT</label><select id="rpKind">${RP_KINDS.map(([k,l])=>opt(k, l, k===RP_O.kind)).join('')}</select></div>`
     +`<div class="fg rp-fg"><label for="rpTeam">TEAM</label><select id="rpTeam">${teams.map(t=>opt(t, rpTeamName(t, ovTeamGames(GAMES, t)), t===RP_O.team)).join('')}</select></div>`
     +`<div class="fg rp-fg"><label for="rpSeason">SEASON</label><select id="rpSeason">${seasons.map(s=>opt(s, s, s===RP_O.season)).join('')||opt('','—',true)}</select></div>`
-    +`<div class="fg rp-fg"><label for="rpComp">COMPETITION</label><select id="rpComp">${comps.map(c=>opt(c, c, c===RP_O.comp)).join('')||opt('','—',true)}</select></div>${pick}`
+    +`${compPick}${pick}`
     +`<div class="fg rp-fg rp-acts"><label>&nbsp;</label><div><button type="button" class="act primary" id="rpBuild">Build report</button> <button type="button" class="act" id="rpPdf"${RP_O.built?'':' disabled'}>⬇ Download PDF</button></div></div></div>`
     +`<p class="fnote rp-what">${rpE(RP_O.kind==='ko'?nm+'’s own kickouts: one game ticked = that game’s report; several = all of them together (no ranks).':RP_O.kind==='opp'?'The same figures as the Team Report, framed as the opponent: '+nm+'’s kickout, turnovers, shooting, key players, how teams scored against them, their defeats.':nm+' over the ticked games.')} ${RP_O.kind==='ko'?'':'Ranks compare every team with games of the same competition and season uploaded. '}Stats only — no notes.</p>`;
 }
@@ -619,16 +634,21 @@ async function rpBuild(){
       const sel=rpSel(); if(!sel.length){ st.textContent='Tick at least one game.'; return; }
       await rpLoad(sel.map(g=>g.id), st); if(tok!==RP_TOKEN) return;
       const K=rpKoMultiCompute(T, sel, {bundleOf:rpBundleOf});
-      M=rpModelBase(T, 'ko', {name:K.name, season:RP_O.season, comp:RP_O.comp, n:K.games.length, K, subTxt:RP_O.comp+' '+RP_O.season+' · '+rpGl(K.games.length)});
+      const cl=rpCompLabel(rpCompsOn(), rpCompsAll());
+      M=rpModelBase(T, 'ko', {name:K.name, season:RP_O.season, comp:cl, n:K.games.length, K, subTxt:cl+' '+RP_O.season+' · '+rpGl(K.games.length)});
       html=K.n?rpKoMultiReport(K, M, {log:RP_O.koLog}):rpPage(M, rpNote(M.name+' have no kickouts with an outcome in these games.'), {h:'Kickout Report'});
     } else {
       const sel=rpSel(); if(!sel.length){ st.textContent='Tick at least one game.'; return; }
-      const compG=rpCompGames(GAMES, RP_O.season, RP_O.comp);
-      await rpLoad(compG.map(g=>g.id), st); if(tok!==RP_TOKEN) return;
+      // ONE competition ticked: its ranks and championship average, as before. SEVERAL: the team's own figures only — ranks compare
+      // teams within one competition (different teams, different numbers of games), so none are shown and the report says why.
+      const on=rpCompsOn(), one=on.length===1, cl=rpCompLabel(on, rpCompsAll());
+      const compG=one?rpCompGames(GAMES, RP_O.season, on[0]):[];
+      await rpLoad((one?compG:sel).map(g=>g.id), st); if(tok!==RP_TOKEN) return;
       st.textContent='Computing…'; await new Promise(r=>setTimeout(r, 0));
-      const RK=rpRanks(compG, rpBundleOf), base=rpCompute(T, sel, {bundleOf:rpBundleOf, RK, comp:RP_O.comp, season:RP_O.season});
-      const rkNote=RK.n>1?'Ranks: '+RK.n+' teams with data, '+RK.loaded+' '+RP_O.comp+' '+RP_O.season+' games uploaded.':'Ranks: n/a — only '+RK.n+' team has '+RP_O.comp+' '+RP_O.season+' games uploaded.';
-      M=Object.assign(base, rpModelBase(T, kind, {}), {name:base.name, rkNote, subTxt:RP_O.comp+' '+RP_O.season+' · '+rpGl(base.n), coverTitle:kind==='opp'?base.name:base.name});
+      const RK=one?rpRanks(compG, rpBundleOf):null, base=rpCompute(T, sel, {bundleOf:rpBundleOf, RK, comp:cl, season:RP_O.season});
+      const rkNote=!one?'Ranks and championship averages: not shown — this report covers '+on.length+' competitions ('+on.join(', ')+'), and ranks compare teams within one competition.'
+        :RK.n>1?'Ranks: '+RK.n+' teams with data, '+RK.loaded+' '+on[0]+' '+RP_O.season+' games uploaded.':'Ranks: n/a — only '+RK.n+' team has '+on[0]+' '+RP_O.season+' games uploaded.';
+      M=Object.assign(base, rpModelBase(T, kind, {}), {name:base.name, rkNote, multiComp:!one, subTxt:cl+' '+RP_O.season+' · '+rpGl(base.n), coverTitle:kind==='opp'?base.name:base.name});
       html=rpBuildTeam(M, kind==='opp');
     }
     if(tok!==RP_TOKEN) return;
@@ -680,9 +700,9 @@ function rpInit(){
   const pane=ssEl('pane-reports'); if(!pane||!pane.addEventListener) return;
   pane.addEventListener('change', e=>{ const t=e.target; if(!t) return; const inval=()=>{ RP_O.built=null; };
     if(t.id==='rpKind'){ RP_O.kind=t.value; inval(); rpRenderCtl(); return; }
-    if(t.id==='rpTeam'){ RP_O.team=t.value; RP_O.season=''; RP_O.comp=''; RP_O.off.clear(); inval(); rpRenderCtl(); return; }
-    if(t.id==='rpSeason'){ RP_O.season=t.value; RP_O.comp=''; RP_O.off.clear(); inval(); rpRenderCtl(); return; }
-    if(t.id==='rpComp'){ RP_O.comp=t.value; RP_O.off.clear(); inval(); rpRenderCtl(); return; }
+    if(t.id==='rpTeam'){ RP_O.team=t.value; RP_O.season=''; RP_O.comps.clear(); RP_O.compsSet=false; RP_O.off.clear(); inval(); rpRenderCtl(); return; }
+    if(t.id==='rpSeason'){ RP_O.season=t.value; RP_O.comps.clear(); RP_O.compsSet=false; RP_O.off.clear(); inval(); rpRenderCtl(); return; }
+    if(t.dataset&&t.dataset.rpcomp!=null){ if(t.checked) RP_O.comps.add(t.dataset.rpcomp); else RP_O.comps.delete(t.dataset.rpcomp); RP_O.compsSet=true; RP_O.off.clear(); inval(); rpRenderCtl(); return; }
     if(t.id==='rpKo'){ RP_O.ko=t.value; inval(); rpRenderCtl(); return; }
     if(t.id==='rpKoLog'){ RP_O.koLog=!!t.checked; inval(); return; }
     if(t.dataset&&t.dataset.rpg){ if(t.checked) RP_O.off.delete(t.dataset.rpg); else RP_O.off.add(t.dataset.rpg); inval(); rpRenderCtl(); } });
@@ -690,7 +710,8 @@ function rpInit(){
     if((x=c('#rpBuild'))){ rpBuild(); return; }
     if((x=c('#rpPdf'))){ if(!x.disabled) rpPrint(); return; }
     if((x=c('[data-rpq]'))){ rpQuick(x.dataset.rpq); RP_O.built=null; rpRenderCtl(); return; }
-    if((x=c('[data-rpall]'))){ const on=x.dataset.rpall==='1'; rpTeamGames(GAMES, RP_O.team, RP_O.season, RP_O.comp).forEach(g=>{ if(on) RP_O.off.delete(g.id); else RP_O.off.add(g.id); }); RP_O.built=null; rpRenderCtl(); } });
+    if((x=c('[data-rpc]'))){ RP_O.comps.clear(); if(x.dataset.rpc==='all') rpCompsAll().forEach(k=>RP_O.comps.add(k)); RP_O.compsSet=true; RP_O.off.clear(); RP_O.built=null; rpRenderCtl(); return; }
+    if((x=c('[data-rpall]'))){ const on=x.dataset.rpall==='1'; rpGamesNow().forEach(g=>{ if(on) RP_O.off.delete(g.id); else RP_O.off.add(g.id); }); RP_O.built=null; rpRenderCtl(); } });
   if(typeof window!=='undefined'&&window.addEventListener){ window.addEventListener('resize', rpFit); window.addEventListener('afterprint', rpPrintDone); }
   const s=document.createElement('style'); s.id='rpCss'; s.textContent=RP_CSS; document.head.appendChild(s);
 }
@@ -698,7 +719,7 @@ const RP_CSS=`
 #pane-reports .rp-ctl{align-items:flex-start;flex-wrap:wrap;}
 .rp-fg select{min-width:150px;} .rp-gfg{min-width:260px;flex:1 1 300px;} .rp-glist{max-height:150px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:4px 8px;background:var(--card);}
 .rp-glist .gitem{display:block;font-size:13px;padding:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.rp-quick{margin:0 0 4px;flex-wrap:wrap;} .rp-logopt{display:block;margin-top:6px;font-size:13px;}
+.rp-quick{margin:0 0 4px;flex-wrap:wrap;} .rp-cfg{min-width:210px;flex:0 1 250px;} .rp-clist{max-height:112px;} .rp-cnote{margin-top:4px;max-width:250px;line-height:1.3;} .rp-logopt{display:block;margin-top:6px;font-size:13px;}
 .rp-sgame{border-bottom:1px solid #e3e6e8;padding-bottom:1.2mm;} .rp-sgame .rp-shl{flex:0 0 22mm;font:700 7pt/1.2 'Barlow',sans-serif;color:#2b2f33;letter-spacing:0;padding-top:1mm;} .rp-sgame .rp-shl span{font-weight:600;color:#5b6067;}
 .rp-hsep{width:.8mm;align-self:stretch;background:#9aa0a6;border-radius:.4mm;margin:0 .6mm;} .rp-t tr.rp-grp td{background:#e9ecee !important;font-weight:700;text-align:left;}
 .rp-acts > div{display:flex;gap:8px;flex-wrap:wrap;} .rp-what{margin:4px 2px 10px;}
@@ -759,4 +780,4 @@ const RP_CSS=`
 }
 @media (max-width:600px){ .rp-fg select{min-width:0;width:100%;} #pane-reports .rp-ctl .fg{flex:1 1 100%;} }
 `;
-if(typeof module!=='undefined'&&module.exports) module.exports={rpCompute, rpKoCompute, rpRanks, rpTeamAgg, rpBands, rpShooting, rpCompGames, rpTeamGames, rpOrd, rpRoundW, RP_METRICS, RP_DIST};
+if(typeof module!=='undefined'&&module.exports) module.exports={rpCompute, rpKoCompute, rpRanks, rpTeamAgg, rpBands, rpShooting, rpCompGames, rpTeamGames, rpTeamGamesIn, rpCompLabel, rpOrd, rpRoundW, RP_METRICS, RP_DIST};
