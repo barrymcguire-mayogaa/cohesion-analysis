@@ -724,6 +724,7 @@ body.crfit .crsv{flex:1;min-height:0;}
             <div class="tlrb" id="koDupBtn" style="display:none;" onclick="crKoDupOpen()" title="Duplicate kickouts — this game has two kickouts by the same team in the same half within 20 seconds of each other: most likely the same kickout twice (until 11 Oct 2026 “Merge XML” could bring a kickout in a second time). Preview each pair with what would be kept, copied and removed; a row brought in by a merge is proposed, two of the game’s own rows are left for you to check on the video. Queued, one Undo; nothing is saved until you close the session">⚠</div>
             <div class="tlrb" id="autoSrcBtn" style="display:none;" onclick="crASToggle()" title="Auto-tag sources — every shot with no SCORE SOURCE / SHOT SOURCE row gets one from the shooting team&rsquo;s TEAM POSSESSION that contains it (where that possession came from, by the same rule as Analysis &rsaquo; Productivity by source). Clear ones are tagged in one go after a summary; the rest are listed for you to pick on the video. Rows already there are never changed. Queued, one Undo; nothing is saved until you close the session">⇢ Auto-tag sources</div>
             <div class="tlrb" id="mergeBtn" onclick="crMergeOpen()" title="Merge another XML — bring in a second file of this match (another analyst’s coding): its clock is lined up with the game’s, events in both keep the game’s version and gain what it lacks, events only in the file are added as COHESION rows. Preview first; one Undo; nothing saved until you close the session">⧉ Merge XML</div>
+            <div class="tlrb" id="sideBtn" style="display:none;" onclick="crSideFill()" title="Fill missing shot sides — every located shot with no Shot Side gets one from its zone (Zones 1·4·7 Left Side, 2·5·8 Centre, 3·6·9 Right Side). You see what will change first; a side already tagged is never changed.">↔ Shot sides</div>
             <div class="tlrb" id="locBtn" style="display:none;" onclick="crLocToggle()" title="Locate — step through every shot or kickout with no pitch location, and every turnover with no third (Alt+← → ↓ ↑)">📍 Locate</div>
             <div class="tlrb" id="lcBtn" onclick="crLCToggle()" title="Label check — do all the events in a row have a label? Required-label rules (Cmd/Ctrl+Shift+L)">✓ Labels</div>
             <div class="tlzwrap" id="tlZoomWrap" style="display:none;">
@@ -1608,7 +1609,7 @@ function renderList(){
     if(!crLCPass(e)) return false;              // Label check: "Show only missing"
     return true;
   });
-  crGiBtnSync(); crLocBtnSync(); crKoFixBtnSync(); crPTagBtnSync(); crKoDupBtnSync(); crEtFixBtnSync(); crASBtnSync();
+  crGiBtnSync(); crLocBtnSync(); crKoFixBtnSync(); crPTagBtnSync(); crKoDupBtnSync(); crEtFixBtnSync(); crASBtnSync(); crSideBtnSync();
   const fb=document.getElementById('flagBtn');
   if(fb){ const nf=EVENTS.filter(crIsFlagged).length;
     fb.style.display=(nf||crFlagOnly)?'':'none'; fb.textContent='⚑ '+nf;
@@ -2458,6 +2459,41 @@ function crRowAutoSide(row){
   let z=''; for(const k in row.labels) if(k.toLowerCase()==='shot zones') z=row.labels[k];
   const sd=crSideFromZone(row._rowId, row.code, row.labels, z); if(!sd) return '';
   row.labels[crSideGroupName(row.labels)]=sd; crAutoSide[row._rowId]=sd; return sd;
+}
+// ── ↔ FILL MISSING SHOT SIDES: the shots already in the game that have a zone (or a location) and no Shot Side ──
+// The zone is the row's Shot Zones label; with none, the zone of its own x / y (the same crZoneOf the location tools use).
+// One Undo takes it all back; nothing is saved until Save, as any edit.
+function crSideMissing(){
+  return EVENTS.map(e=>{
+    if(!e||!/SHOT (OPEN|DEAD)/i.test(e.code||'')||/SOURCE|ASSIST/i.test(e.code||'')) return null;
+    const L=e.labels||{}; let cur='', z='';
+    for(const k in L){ const w=k.toLowerCase(); if(w==='shot side') cur=String(L[k]==null?'':L[k]).trim(); else if(w==='shot zones') z=String(L[k]==null?'':L[k]).trim(); }
+    if(cur) return null;
+    if(!z&&e.x!=null&&e.y!=null&&isFinite(e.x)&&isFinite(e.y)) z=crZoneOf(+e.x, +e.y);
+    const side=crSideOfZone(z); return side?{e, zone:z, side}:null;
+  }).filter(Boolean);
+}
+function crSideBtnSync(){
+  const b=document.getElementById('sideBtn'); if(!b) return;
+  const n=GAME?crSideMissing().length:0;
+  b.style.display=n?'':'none'; b.textContent='↔ Shot sides ('+n+')';
+}
+async function crSideFill(){
+  const M=crSideMissing(); if(!M.length) return;
+  const cnt=k=>M.filter(m=>m.side===k).length, ev=n=>n+' shot'+(n===1?'':'s');
+  const res=await cohesionModal({ title:'Fill missing shot sides?',
+    message:'<b>'+ev(M.length)+'</b> in this game '+(M.length===1?'has':'have')+' a zone but no Shot Side. From the zone (1·4·7 Left Side, 2·5·8 Centre, 3·6·9 Right Side):'
+      +'<br>Left Side: <b>'+cnt('Left Side')+'</b> · Centre: <b>'+cnt('Centre')+'</b> · Right Side: <b>'+cnt('Right Side')+'</b>'
+      +'<br><br>A shot that already has a side is not changed. Nothing is saved until you Save; Undo takes it all back.',
+    buttons:[{label:'↔ Fill '+ev(M.length), value:'yes', primary:true},{label:'Cancel', value:'cancel'}] });
+  if(res!=='yes') return;
+  undoStack.push({type:'bulkedit', snaps:M.map(m=>({id:m.e._rowId, data:crClone(m.e)}))});
+  M.forEach(m=>{ m.e.labels=m.e.labels||{}; m.e.labels[crSideGroupName(m.e.labels)]=m.side; crAutoSide[m.e._rowId]=m.side; if(!m.e._new) m.e._dirty=true; });
+  // an event open in Edit: its draft gets the side too, so saving the editor does not take it off again
+  { const m=draft&&activeId!=null?M.find(x=>String(x.e._rowId)===String(activeId)):null;
+    if(m&&!draft.groups.some(r=>r.g.toLowerCase()==='shot side')){ draft.groups.push({g:crSideGroupName(m.e.labels), v:m.side}); try{ renderPanel(); }catch(_){} } }
+  refreshDatalists(); crBackup(); crUpdatePending(); renderList();
+  const f=document.getElementById('codeFlash'); if(f) f.textContent='✓ Shot Side filled on '+ev(M.length)+' from their zones — Save to keep, Undo to take back.';
 }
 // Edit panel / Locate: the draft's side from its zone
 function crDraftAutoSide(){
