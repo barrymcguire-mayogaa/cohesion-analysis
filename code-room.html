@@ -724,7 +724,7 @@ body.crfit .crsv{flex:1;min-height:0;}
             <div class="tlrb" id="koDupBtn" style="display:none;" onclick="crKoDupOpen()" title="Duplicate kickouts — this game has two kickouts by the same team in the same half within 20 seconds of each other: most likely the same kickout twice (until 11 Oct 2026 “Merge XML” could bring a kickout in a second time). Preview each pair with what would be kept, copied and removed; a row brought in by a merge is proposed, two of the game’s own rows are left for you to check on the video. Queued, one Undo; nothing is saved until you close the session">⚠</div>
             <div class="tlrb" id="autoSrcBtn" style="display:none;" onclick="crASToggle()" title="Auto-tag sources — every shot with no SCORE SOURCE / SHOT SOURCE row gets one from the shooting team&rsquo;s TEAM POSSESSION that contains it (where that possession came from, by the same rule as Analysis &rsaquo; Productivity by source). Clear ones are tagged in one go after a summary; the rest are listed for you to pick on the video. Rows already there are never changed. Queued, one Undo; nothing is saved until you close the session">⇢ Auto-tag sources</div>
             <div class="tlrb" id="mergeBtn" onclick="crMergeOpen()" title="Merge another XML — bring in a second file of this match (another analyst’s coding): its clock is lined up with the game’s, events in both keep the game’s version and gain what it lacks, events only in the file are added as COHESION rows. Preview first; one Undo; nothing saved until you close the session">⧉ Merge XML</div>
-            <div class="tlrb" id="sideBtn" style="display:none;" onclick="crSideFill()" title="Fill missing shot sides — every located shot with no Shot Side gets one from its zone (Zones 1·4·7 Left Side, 2·5·8 Centre, 3·6·9 Right Side). You see what will change first; a side already tagged is never changed.">↔ Shot sides</div>
+            <div class="tlrb" id="sideBtn" style="display:none;" onclick="crSideFill()" title="Fill missing shot labels — every located shot with no Shot Side gets one from its zone (Zones 1·4·7 Left Side, 2·5·8 Centre, 3·6·9 Right Side), and every deadball shot with no Shot Pressure gets Low Pressure. You see what will change first; a label already tagged is never changed.">↔ Fill shot labels</div>
             <div class="tlrb" id="locBtn" style="display:none;" onclick="crLocToggle()" title="Locate — step through every shot or kickout with no pitch location, and every turnover with no third (Alt+← → ↓ ↑)">📍 Locate</div>
             <div class="tlrb" id="lcBtn" onclick="crLCToggle()" title="Label check — do all the events in a row have a label? Required-label rules (Cmd/Ctrl+Shift+L)">✓ Labels</div>
             <div class="tlzwrap" id="tlZoomWrap" style="display:none;">
@@ -2184,6 +2184,7 @@ function crCommitDrag(d){
   crSyncDraft(e);   // keep the editor in step if this event is selected
   vSeekDrive(d.mode==='resizeR'?((e.driveT||0)+crBarD(e)):(e.driveT||0));  // land on the exact edge
   renderList();   // also redraws the timeline
+  if(!d.dup&&d.snapshot&&!(nc&&nc!==d.snapshot.code)) crAlignOffer(e, d.snapshot);   // moved / trimmed: the rows at its old time — move them too?
 }
 // Rebuild the editor's draft from an event (without seeking) when it's selected.
 function crSyncDraft(e){
@@ -2460,6 +2461,19 @@ function crRowAutoSide(row){
   const sd=crSideFromZone(row._rowId, row.code, row.labels, z); if(!sd) return '';
   row.labels[crSideGroupName(row.labels)]=sd; crAutoSide[row._rowId]=sd; return sd;
 }
+// ── DEADBALL SHOTS ARE LOW PRESSURE (Barry, Nov 2026) ─────────────────────────
+// A SHOT DEADBALL (a free, a ’45, a mark, a penalty, a sideline) is struck unopposed: its Shot Pressure is Low Pressure. Filled in
+// when it is tagged; a pressure tagged by hand is never changed (crRowAutoPressure only fills a blank).
+const CR_DEAD_RE=/SHOT (DEADBALL|DEAD BALL)/i;
+function crPressOf(labels){ const L=labels||{}; for(const k in L) if(k.toLowerCase()==='shot pressure'&&String(L[k]==null?'':L[k]).trim()) return String(L[k]).trim(); return ''; }
+function crPressGroupName(labels){ for(const k in (labels||{})) if(k.toLowerCase()==='shot pressure') return k; return typeof crGN==='function'?crGN('Shot Pressure'):'Shot Pressure'; }
+function crRowAutoPressure(row){
+  if(!row||!CR_DEAD_RE.test(row.code||'')||/SOURCE|ASSIST/i.test(row.code||'')) return '';
+  row.labels=row.labels||{}; if(crPressOf(row.labels)) return '';
+  row.labels[crPressGroupName(row.labels)]='Low Pressure'; return 'Low Pressure';
+}
+// the deadball shots already in the game with no Shot Pressure
+function crPressMissing(){ return EVENTS.filter(e=>e&&CR_DEAD_RE.test(e.code||'')&&!/SOURCE|ASSIST/i.test(e.code||'')&&!crPressOf(e.labels)).map(e=>({e})); }
 // ── ↔ FILL MISSING SHOT SIDES: the shots already in the game that have a zone (or a location) and no Shot Side ──
 // The zone is the row's Shot Zones label; with none, the zone of its own x / y (the same crZoneOf the location tools use).
 // One Undo takes it all back; nothing is saved until Save, as any edit.
@@ -2475,25 +2489,30 @@ function crSideMissing(){
 }
 function crSideBtnSync(){
   const b=document.getElementById('sideBtn'); if(!b) return;
-  const n=GAME?crSideMissing().length:0;
-  b.style.display=n?'':'none'; b.textContent='↔ Shot sides ('+n+')';
+  const n=GAME?new Set(crSideMissing().map(m=>m.e).concat(crPressMissing().map(m=>m.e))).size:0;
+  b.style.display=n?'':'none'; b.textContent='↔ Fill shot labels ('+n+')';
 }
 async function crSideFill(){
-  const M=crSideMissing(); if(!M.length) return;
+  const M=crSideMissing(), Pm=crPressMissing(); if(!M.length&&!Pm.length) return;
+  const all=[...new Set(M.map(m=>m.e).concat(Pm.map(m=>m.e)))];
   const cnt=k=>M.filter(m=>m.side===k).length, ev=n=>n+' shot'+(n===1?'':'s');
-  const res=await cohesionModal({ title:'Fill missing shot sides?',
-    message:'<b>'+ev(M.length)+'</b> in this game '+(M.length===1?'has':'have')+' a zone but no Shot Side. From the zone (1·4·7 Left Side, 2·5·8 Centre, 3·6·9 Right Side):'
-      +'<br>Left Side: <b>'+cnt('Left Side')+'</b> · Centre: <b>'+cnt('Centre')+'</b> · Right Side: <b>'+cnt('Right Side')+'</b>'
-      +'<br><br>A shot that already has a side is not changed. Nothing is saved until you Save; Undo takes it all back.',
-    buttons:[{label:'↔ Fill '+ev(M.length), value:'yes', primary:true},{label:'Cancel', value:'cancel'}] });
+  const res=await cohesionModal({ title:'Fill missing shot labels?',
+    message:(M.length?'<b>'+ev(M.length)+'</b> '+(M.length===1?'has':'have')+' a zone but no <b>Shot Side</b>. From the zone (1·4·7 Left Side, 2·5·8 Centre, 3·6·9 Right Side):'
+      +'<br>Left Side: <b>'+cnt('Left Side')+'</b> · Centre: <b>'+cnt('Centre')+'</b> · Right Side: <b>'+cnt('Right Side')+'</b><br><br>':'')
+      +(Pm.length?'<b>'+ev(Pm.length).replace('shot','deadball shot')+'</b> '+(Pm.length===1?'has':'have')+' no <b>Shot Pressure</b>: '+(Pm.length===1?'it gets':'they get')+' <b>Low Pressure</b>.<br><br>':'')
+      +'A label already tagged is not changed. Nothing is saved until you Save; Undo takes it all back.',
+    buttons:[{label:'↔ Fill '+ev(all.length), value:'yes', primary:true},{label:'Cancel', value:'cancel'}] });
   if(res!=='yes') return;
-  undoStack.push({type:'bulkedit', snaps:M.map(m=>({id:m.e._rowId, data:crClone(m.e)}))});
+  undoStack.push({type:'bulkedit', snaps:all.map(e=>({id:e._rowId, data:crClone(e)}))});
   M.forEach(m=>{ m.e.labels=m.e.labels||{}; m.e.labels[crSideGroupName(m.e.labels)]=m.side; crAutoSide[m.e._rowId]=m.side; if(!m.e._new) m.e._dirty=true; });
+  Pm.forEach(m=>{ if(crRowAutoPressure(m.e)&&!m.e._new) m.e._dirty=true; });
   // an event open in Edit: its draft gets the side too, so saving the editor does not take it off again
   { const m=draft&&activeId!=null?M.find(x=>String(x.e._rowId)===String(activeId)):null;
-    if(m&&!draft.groups.some(r=>r.g.toLowerCase()==='shot side')){ draft.groups.push({g:crSideGroupName(m.e.labels), v:m.side}); try{ renderPanel(); }catch(_){} } }
+    if(m&&!draft.groups.some(r=>r.g.toLowerCase()==='shot side')){ draft.groups.push({g:crSideGroupName(m.e.labels), v:m.side}); try{ renderPanel(); }catch(_){} }
+    const pm=draft&&activeId!=null?Pm.find(x=>String(x.e._rowId)===String(activeId)):null;
+    if(pm&&!draft.groups.some(r=>r.g.toLowerCase()==='shot pressure')){ draft.groups.push({g:crPressGroupName(pm.e.labels), v:'Low Pressure'}); try{ renderPanel(); }catch(_){} } }
   refreshDatalists(); crBackup(); crUpdatePending(); renderList();
-  const f=document.getElementById('codeFlash'); if(f) f.textContent='✓ Shot Side filled on '+ev(M.length)+' from their zones — Save to keep, Undo to take back.';
+  const f=document.getElementById('codeFlash'); if(f) f.textContent='✓ '+[M.length?'Shot Side on '+ev(M.length):'', Pm.length?'Low Pressure on '+ev(Pm.length).replace('shot','deadball shot'):''].filter(Boolean).join(' · ')+' — Save to keep, Undo to take back.';
 }
 // Edit panel / Locate: the draft's side from its zone
 function crDraftAutoSide(){
@@ -3668,7 +3687,8 @@ function renderPanel(){
     <div class="bar" style="margin-top:8px;">
       <button onclick="crAddToPlaylist([activeId])">🎞 Add to playlist</button>
       <button class="del" onclick="deleteEvent()">🗑 Delete event</button>
-    </div>
+    </div>${(()=>{ const a=EVENTS.find(x=>String(x._rowId)===String(activeId)), n=a?crAlignNear(a).length:0; return n?`
+    <div class="bar" style="margin-top:8px;"><button id="alnBtn" onclick="crAlignOpen()" title="The rows that go with this event (its result, assist and source rows; a kickout's break rows, turnover and foul) that are near it but not at its time — see the list, then line them up">⇔ Align related (${n})</button></div>`:''; })()}
     <div class="status" id="epStatus"></div>`;
   crAssistWire(p);
   refreshSave();
@@ -6123,6 +6143,7 @@ function codeTag(baseCode, opts){
               driveT:clipStart, labels, _manual:true, _rowId:tmpId, _new:true };
   if(_pWon) row.playerTeam=codeTeamName(codeMode.team);
   crKprAutoFill(row);                                              // a kickout: Kickout Taken By = the keeper in goal now
+  crRowAutoPressure(row);                                          // a deadball shot: Low Pressure (unless one was armed by hand)
   if(codeColorPref[baseCode]) row.color=codeColorPref[baseCode];   // template/keys-editor default colour
   else if(!teamName) row.color='#9ca3af';                          // team-neutral: grey, not a team colour
   EVENTS.push(row); crNoteTag(row);                               // for R = replay · ? = flag
@@ -9090,6 +9111,127 @@ function crExportXml(){
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
+// ── ⇔ ALIGN: an event and the rows that go with it (Barry, Nov 2026) ───────────
+// A SHOT has its result row (1 POINT · 2 POINT · GOAL · WIDE · SHORT · SAVE · BLOCKED · WOODWORK), its SCORE / SHOT ASSIST row and
+// its SCORE / SHOT SOURCE row; a KICKOUT its BREAK WON / BREAK LOST rows, its KICKOUT LOST turnover and a FOUL at it; a TURNOVER
+// lost to a FREE AGAINST its FOUL. Nothing moves by itself:
+//   · when one of these events is MOVED (Edit › Save changes, or dragged on the Timeline), the rows that were at its OLD time are
+//     listed — "move them too?" — ticked, to untick any; they move by the same amount;
+//   · ⇔ Align related (n) in Edit lists the rows near it that are OUT OF STEP (within CR_ALIGN_NEAR s, and nearer to it than to
+//     another event of its kind) and lines them up with it.
+// A SOURCE row is a stretch from where the possession started to the shot: only its END follows (Barry's choice).
+// Times are the video positions (driveT). When an event is moved its rows move as it did (Edit moves the video position only; a
+// Timeline drag moves start / end too); ⇔ Align moves the video position only. One Undo takes an Align back.
+const CR_ALIGN_AT=2, CR_ALIGN_NEAR=20;
+const CR_ALIGN_RESULT=/ (1 POINT|2 POINT|GOAL|WIDE|SHORT|SAVE|BLOCKED|WOODWORK)$/i;
+const crAlUp=x=>String(x||'').toUpperCase();
+const crAlPos=e=>+(e.driveT||0), crAlEnd=e=>crAlPos(e)+((e.end!=null&&e.start!=null)?Math.max(0,e.end-e.start):0);
+function crAlignKind(e){
+  if(!e||!e.team||e.playerRow) return null; const c=String(e.code||'');
+  if(/SOURCE|ASSIST/i.test(c)) return null;
+  if(/SHOT (OPEN PLAY|DEADBALL|DEAD BALL)/i.test(c)) return 'shot';
+  if(typeof cohIsToRow==='function'&&cohIsToRow(e)) return /KICK\s*OUT LOST|SHOT ATTEMPT/i.test(String(cohLabelVal(e,'Turnover Outcomes')||e.outcome||''))?null:'to';   // a kickout's / shot's own turnover belongs to it
+  if(codePitchKind(c)==='ko') return 'ko';
+  return null;
+}
+// is x one of anchor's rows? → 'result' | 'assist' | 'source' | 'turnover' | 'break' | 'foul' | 'tied' | null
+function crAlignRel(a, kind, x){
+  if(!x||x===a||x.playerRow) return null;
+  const c=String(x.code||''), same=crAlUp(x.team)===crAlUp(a.team), tied=x._shotComp!=null&&String(x._shotComp)===String(a._rowId);
+  const toOut=()=>String(cohLabelVal(x,'Turnover Outcomes')||x.outcome||'');
+  if(kind==='shot'){
+    if(same&&/(SCORE|SHOT) ASSIST$/i.test(c)) return 'assist';
+    if(same&&/(SCORE|SHOT) SOURCE$/i.test(c)) return 'source';
+    if(same&&CR_ALIGN_RESULT.test(c)&&!/SHOT /i.test(c)) return 'result';
+    if(same&&typeof cohIsToRow==='function'&&cohIsToRow(x)&&/SHOT ATTEMPT/i.test(toOut())) return 'turnover';
+  } else if(kind==='ko'){
+    if(/ BREAK (WON|LOST)$/i.test(c)) return 'break';
+    if(same&&typeof cohIsToRow==='function'&&cohIsToRow(x)&&/KICK\s*OUT LOST|\bKO LOST\b/i.test(toOut())) return 'turnover';
+    if(typeof cohIsFoulRow==='function'&&cohIsFoulRow(x)) return 'foul';
+  } else if(kind==='to'){
+    if(same&&typeof cohIsFoulRow==='function'&&cohIsFoulRow(x)&&/FREE AGAINST/i.test(String(cohLabelVal(a,'Turnover Outcomes')||a.outcome||''))) return 'foul';
+  }
+  return tied?'tied':null;
+}
+// how far x is from where it belongs, against the anchor's times ref={pos, end}: a source row by its END, the rest by their start
+const crAlignOff=(x, type, ref)=>type==='source'?crAlEnd(x)-ref.end:crAlPos(x)-ref.pos;
+// the rows that were AT the anchor's old time
+function crAlignAt(a, ref){
+  const kind=crAlignKind(a); if(!kind) return [];
+  return EVENTS.map(x=>{ const type=crAlignRel(a, kind, x); if(!type) return null; const off=crAlignOff(x, type, ref);
+    return Math.abs(off)<=CR_ALIGN_AT?{x, type, off}:null; }).filter(Boolean);
+}
+// the rows NEAR the anchor that are out of step with it, and not nearer to another event of its kind
+function crAlignNear(a){
+  const kind=crAlignKind(a); if(!kind) return [];
+  const ref={pos:crAlPos(a), end:crAlEnd(a)}, others=EVENTS.filter(o=>o!==a&&crAlignKind(o)===kind);
+  return EVENTS.map(x=>{ const type=crAlignRel(a, kind, x); if(!type) return null; const off=crAlignOff(x, type, ref), d=Math.abs(off);
+    if(d<1||d>CR_ALIGN_NEAR) return null;
+    if(others.some(o=>{ const t2=crAlignRel(o, kind, x); return t2&&Math.abs(crAlignOff(x, t2, {pos:crAlPos(o), end:crAlEnd(o)}))<d; })) return null;   // it belongs to a nearer one
+    return {x, type, off, delta:-off}; }).filter(Boolean);
+}
+// move the items (each by its own delta); a source row: its end only. One Undo.
+function crAlignApply(a, items){
+  if(!items.length) return 0;
+  undoStack.push({type:'bulkedit', snaps:items.map(it=>({id:it.x._rowId, data:crClone(it.x)})), label:'align '+items.length+' row'+(items.length===1?'':'s')+' with '+(a.code||'event')});
+  items.forEach(({x, type, delta, dS, dE})=>{
+    const r1=v=>Math.round(v*10)/10;
+    if(type==='source'){ const st=x.start!=null?x.start:0; x.end=Math.max(st+1, r1((x.end!=null?x.end:st)+delta)); }
+    else { x.driveT=Math.max(0, r1(crAlPos(x)+delta));          // the video position — and its own start / end exactly as the event's moved (dS, dE)
+      if(dS&&x.start!=null) x.start=Math.max(0, r1(x.start+dS)); if(dE&&x.end!=null) x.end=Math.max(0, r1(x.end+dE)); }
+    if(!x._new) x._dirty=true; });
+  EVENTS.sort((p,q)=>(p.driveT??0)-(q.driveT??0)||(p.start??0)-(q.start??0));
+  refreshDatalists(); crBackup(); crUpdatePending(); renderList();
+  const f=document.getElementById('codeFlash'); if(f) f.textContent='⇔ '+items.length+' related row'+(items.length===1?'':'s')+' moved with '+(a.code||'the event')+' — Undo takes it back.';
+  return items.length;
+}
+const CR_ALIGN_NAME={result:'result', assist:'assist', source:'source — its end only', turnover:'its turnover', break:'break ball', foul:'foul', tied:'added with it'};
+// the list: tick / untick, then Move
+function crAlignDlg(a, items, o){
+  document.querySelectorAll('#alnOv').forEach(x=>x.remove());
+  const ov=document.createElement('div'); ov.id='alnOv';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10006;display:flex;align-items:center;justify-content:center;';
+  const sg=d=>(d>0?'+':'−')+(Math.round(Math.abs(d)*10)/10)+' s';
+  const row=(it,i)=>{ const now=it.type==='source'?crAlEnd(it.x):crAlPos(it.x);
+    return `<label style="display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--border);cursor:pointer;"><input type="checkbox" data-aln="${i}" checked>`
+      +`<span style="flex:1;min-width:0;"><b>${esc(it.x.code||'')}</b> <span style="color:var(--t3);font-size:11px;">${esc(CR_ALIGN_NAME[it.type]||'')}</span></span>`
+      +`<span style="font:600 12px ui-monospace,Menlo,monospace;white-space:nowrap;">${fmt(now)} → ${fmt(now+it.delta)} <span style="color:var(--accent);">(${sg(it.delta)})</span></span></label>`; };
+  ov.innerHTML=`<div style="background:var(--panel);color:var(--t1);border:1px solid var(--border);border-radius:14px;padding:20px;width:min(560px,92vw);max-height:84vh;overflow:auto;font-family:Barlow,sans-serif;">
+    <div style="font:800 16px 'Barlow Condensed',sans-serif;letter-spacing:.5px;margin-bottom:4px;">${esc(o.title)}</div>
+    <div style="font-size:12.5px;color:var(--t2);margin-bottom:10px;">${o.note}</div>
+    <div id="alnList">${items.map(row).join('')}</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+      <button class="cbtn" id="alnNo">${esc(o.no||'Leave them')}</button>
+      <button class="cbtn" id="alnGo" style="border-color:var(--accent);color:var(--accent);">⇔ Move ticked</button>
+    </div></div>`;
+  ov.addEventListener('click', e=>{ if(e.target===ov) ov.remove(); });
+  document.body.appendChild(ov);
+  ov.querySelector('#alnNo').onclick=()=>ov.remove();
+  ov.querySelector('#alnGo').onclick=()=>{ const on=[...ov.querySelectorAll('[data-aln]')].filter(c=>c.checked).map(c=>items[+c.dataset.aln]); ov.remove(); crAlignApply(a, on); if(activeId!=null&&String(activeId)===String(a._rowId)&&!draft) pick(a._rowId); else if(typeof renderPanel==='function'&&!codeMode.on) renderPanel(); };
+}
+// after an event was moved (prev = its data before): the rows still at its old time — move them too?
+function crAlignOffer(a, prev){
+  if(!a||!prev||!crAlignKind(a)) return false;
+  const ref={pos:crAlPos(prev), end:crAlEnd(prev)}, dPos=crAlPos(a)-ref.pos, dEnd=crAlEnd(a)-ref.end;
+  if(Math.abs(dPos)<0.05&&Math.abs(dEnd)<0.05) return false;
+  // each row moves as the event did: its video position by dPos, and its start / end by what the event's start / end changed
+  // (Edit moves the video position only; a Timeline drag moves all three). A source row: its end by the event's end position.
+  const dS=(a.start!=null&&prev.start!=null)?a.start-prev.start:0, dE=(a.end!=null&&prev.end!=null)?a.end-prev.end:0;
+  const items=crAlignAt(a, ref).map(it=>Object.assign(it, it.type==='source'?{delta:dEnd}:{delta:dPos, dS, dE})).filter(it=>Math.abs(it.delta)>=0.05);
+  if(!items.length) return false;
+  const sg=d=>(d>0?'+':'−')+(Math.round(Math.abs(d)*10)/10)+' s';
+  crAlignDlg(a, items, {title:(a.code||'Event')+' moved '+sg(Math.abs(dPos)>=0.05?dPos:dEnd)+' — move its related rows too?',
+    note:items.length+' row'+(items.length===1?' was':'s were')+' at its old time ('+fmt(ref.pos)+'). Ticked rows move by the same amount; untick any that should stay. A source row keeps its start — only its end follows.'});
+  return true;
+}
+// Edit › ⇔ Align related (n): the rows near this event that are out of step with it
+function crAlignOpen(){
+  const a=EVENTS.find(x=>String(x._rowId)===String(activeId)); if(!a) return;
+  if(draft&&typeof isDirty==='function'&&isDirty()){ alert('Save (or undo) your changes to this event first, then Align.'); return; }
+  const items=crAlignNear(a); if(!items.length) return;
+  crAlignDlg(a, items, {title:'Align the rows related to '+(a.code||'this event')+' ('+fmt(crAlPos(a))+')', no:'Cancel',
+    note:items.length+' related row'+(items.length===1?' is':'s are')+' within '+CR_ALIGN_NEAR+' s of it but not at its time. Ticked rows move onto it; untick any that should stay. A source row keeps its start — only its end follows.'});
+}
 function saveEvent(){
   const e=EVENTS.find(x=>String(x._rowId)===String(activeId)); if(!e||!isDirty())return;
   undoStack.push({type:'edit', snapshot: crClone(e)});
@@ -9104,9 +9246,11 @@ function saveEvent(){
     if(extra.length) undoStack[undoStack.length-1]={type:'bulkedit', snaps:[{id:e._rowId, data:u.snapshot}].concat(extra)}; }
   EVENTS.sort((a,b)=>(a.driveT??0)-(b.driveT??0)||(a.start??0)-(b.start??0));
   refreshDatalists(); crBackup(); crUpdatePending();
+  const _alPrev=(u=>u.type==='bulkedit'?u.snaps[0].data:u.snapshot)(undoStack[undoStack.length-1]);
   draft=null; pick(e._rowId);
   const st=document.getElementById('epStatus'); if(st){ st.className='status ok'; st.textContent='Queued ✓ — saved to Cohesion when you close the session'; }
   crKprSubCheck(e);                               // a SUB that takes off the keeper in goal asks about the new keeper
+  crAlignOffer(e, _alPrev);                       // moved in time: the rows at its old time — move them too?
 }
 
 // ── Shot outcome companions ──────────────────────────────────
