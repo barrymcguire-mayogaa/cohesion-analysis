@@ -325,6 +325,43 @@ function cohScPlayerIndex(insts, opts){
  *   a row whose code is a known player's name (and names no team) is a PLAYER ROW:
  *     player = that name, team = playerTeam = his team, playerRow:true, category 'Player Involvement'
  */
+/* ── SOURCE ROWS AS FULL STRETCHES (Barry, Nov 2026) ───────────────────────────
+ * A SCORE / SHOT SOURCE row is the possession that led to the shot: it runs from where that possession STARTED to the end
+ * of the shot, as the Sportscode template writes it. Some files carry it on the shot's own window instead (a merged file:
+ * the source, the assist and the shot all at the same 14 s) — a "single event". Where the shot's team has a TEAM
+ * POSSESSION row covering the shot, such a source row's start is put back to that possession's start. A source row that
+ * already starts before its shot is left alone; so is one whose shot has no possession row (nothing to measure from).
+ *   cohSrcStretchPlan(events) → [{s: the source row, x: its shot, q: the possession row, d: seconds its start moves back}]
+ *   cohSrcStretchApply(plan)  → moves each start (the video position and the row's own start; its end is untouched)
+ * Positions are video positions (driveT; a row with none: its start). Used by cohScImport (every upload / merge) and by
+ * Code Room's ⇤ Stretch sources. */
+function cohSrcStretchPlan(events){
+  const up=x=>String(x||'').toUpperCase(), pos=e=>e.driveT!=null?+e.driveT:(+e.start||0);
+  const end=e=>pos(e)+((e.end!=null&&e.start!=null)?Math.max(0, e.end-e.start):0);
+  const L=(events||[]).filter(e=>e&&e.team&&!e.playerRow);
+  const shots=L.filter(e=>cohIsShotRow(e)), poss=L.filter(e=>/(TEAM POSSESSION| POSS)$/.test(up(e.code)));
+  const out=[];
+  L.forEach(s=>{
+    if(!/(SCORE|SHOT) SOURCE$/.test(up(s.code))) return;
+    const T=up(s.team); let x=null, bd=Infinity;
+    shots.forEach(h=>{ if(up(h.team)!==T) return; const d=Math.abs(end(s)-end(h)); if(d<bd){ bd=d; x=h; } });
+    if(!x||bd>2) return;                                   // no shot ends where this source ends
+    if(pos(s)<pos(x)-1) return;                            // already a stretch: it starts before its shot
+    let q=null;
+    poss.forEach(c=>{ if(up(c.team)!==T) return; if(pos(c)<=pos(x)+1&&end(c)>=pos(x)-2&&(!q||pos(c)>pos(q))) q=c; });
+    if(!q) return;                                         // the shot has no possession row: left as it is
+    const d=pos(s)-pos(q); if(d>1) out.push({s, x, q, d});
+  });
+  return out;
+}
+function cohSrcStretchApply(plan){
+  (plan||[]).forEach(({s, q, d})=>{
+    const qp=q.driveT!=null?+q.driveT:(+q.start||0);
+    if(s.driveT!=null) s.driveT=qp;
+    if(s.start!=null) s.start=Math.max(0, Math.round((s.start-d)*1000)/1000);
+  });
+  return (plan||[]).length;
+}
 function cohScImport(insts, opts){
   opts=opts||{}; insts=insts||[];
   const homeTeam=String(opts.homeTeam||''), awayTeam=String(opts.awayTeam||''), HOME=homeTeam.toUpperCase(), AWAY=awayTeam.toUpperCase();
@@ -392,6 +429,8 @@ function cohScImport(insts, opts){
       if(at<0) at=events.length-1; while(at+1<events.length&&events[at+1].derived==='break-pair'&&String(events[at+1].id).indexOf('bp-'+kid+'-')===0) at++;
       events.splice(at+1, 0, r); });
   }
+  // SCORE / SHOT SOURCE rows written on the shot's own window: back to the start of the possession that covers the shot
+  stats.sourcesStretched=opts.stretchSources===false?0:cohSrcStretchApply(cohSrcStretchPlan(events));
   stats.events=events.length;
   // the file's own period rows (code, start, end), so a raw-clock export can give them back exactly: meta.scPeriods
   const periods=insts.filter(i=>cohScPeriodName(i.code)).map(i=>{ const code=cohScPeriodName(i.code), p={code, start:i.start, end:i.end}; if(code!==i.code) p.fileCode=i.code; return p; });
@@ -953,7 +992,7 @@ function cohToRolesTxt(e, meta){
   return out.join(' · ');
 }
 function cohFoulers(e, meta){ const T=cohUp(e&&e.team); return cohEventPlayers(e, meta).filter(p=>cohUp(p.team)===T); }
-if(typeof module!=='undefined'&&module.exports) Object.assign(module.exports, {cohIsToRow, cohIsFoulRow, cohToTeams, cohToRoles, cohToRolesTxt, cohFoulers, cohXmlCarryBuild, cohXmlCarryRead, cohXmlCarryFor, cohCarryApply, cohScGameTime});
+if(typeof module!=='undefined'&&module.exports) Object.assign(module.exports, {cohSrcStretchPlan, cohSrcStretchApply, cohIsToRow, cohIsFoulRow, cohToTeams, cohToRoles, cohToRolesTxt, cohFoulers, cohXmlCarryBuild, cohXmlCarryRead, cohXmlCarryFor, cohCarryApply, cohScGameTime});
 
 /* ── Saving an upload: never a silent success ──────────────────────
  * processGame / processBatchGames answer {success, stored, expected} (netlify/lib/replaceEvents.js counts the rows).

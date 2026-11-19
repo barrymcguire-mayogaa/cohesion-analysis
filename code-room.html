@@ -725,6 +725,7 @@ body.crfit .crsv{flex:1;min-height:0;}
             <div class="tlrb" id="autoSrcBtn" style="display:none;" onclick="crASToggle()" title="Auto-tag sources — every shot with no SCORE SOURCE / SHOT SOURCE row gets one from the shooting team&rsquo;s TEAM POSSESSION that contains it (where that possession came from, by the same rule as Analysis &rsaquo; Productivity by source). Clear ones are tagged in one go after a summary; the rest are listed for you to pick on the video. Rows already there are never changed. Queued, one Undo; nothing is saved until you close the session">⇢ Auto-tag sources</div>
             <div class="tlrb" id="mergeBtn" onclick="crMergeOpen()" title="Merge another XML — bring in a second file of this match (another analyst’s coding): its clock is lined up with the game’s, events in both keep the game’s version and gain what it lacks, events only in the file are added as COHESION rows. Preview first; one Undo; nothing saved until you close the session">⧉ Merge XML</div>
             <div class="tlrb" id="sideBtn" style="display:none;" onclick="crSideFill()" title="Fill missing shot labels — every located shot with no Shot Side gets one from its zone (Zones 1·4·7 Left Side, 2·5·8 Centre, 3·6·9 Right Side), and every deadball shot with no Shot Pressure gets Low Pressure. You see what will change first; a label already tagged is never changed.">↔ Fill shot labels</div>
+            <div class="tlrb" id="srcStretchBtn" style="display:none;" onclick="crSrcStretch()" title="Stretch sources — a SCORE / SHOT SOURCE row sitting on its shot's own window (a single event) goes back to the start of the Team Possession that covers the shot, so it runs the full length like a possession. You see the list first; a source that already starts before its shot is left alone.">⇤ Stretch sources</div>
             <div class="tlrb" id="locBtn" style="display:none;" onclick="crLocToggle()" title="Locate — step through every shot or kickout with no pitch location, and every turnover with no third (Alt+← → ↓ ↑)">📍 Locate</div>
             <div class="tlrb" id="lcBtn" onclick="crLCToggle()" title="Label check — do all the events in a row have a label? Required-label rules (Cmd/Ctrl+Shift+L)">✓ Labels</div>
             <div class="tlzwrap" id="tlZoomWrap" style="display:none;">
@@ -1609,7 +1610,7 @@ function renderList(){
     if(!crLCPass(e)) return false;              // Label check: "Show only missing"
     return true;
   });
-  crGiBtnSync(); crLocBtnSync(); crKoFixBtnSync(); crPTagBtnSync(); crKoDupBtnSync(); crEtFixBtnSync(); crASBtnSync(); crSideBtnSync();
+  crGiBtnSync(); crLocBtnSync(); crKoFixBtnSync(); crPTagBtnSync(); crKoDupBtnSync(); crEtFixBtnSync(); crASBtnSync(); crSideBtnSync(); crSrcStretchBtnSync();
   const fb=document.getElementById('flagBtn');
   if(fb){ const nf=EVENTS.filter(crIsFlagged).length;
     fb.style.display=(nf||crFlagOnly)?'':'none'; fb.textContent='⚑ '+nf;
@@ -9111,6 +9112,30 @@ function crExportXml(){
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
+// ── ⇤ STRETCH SOURCES: source rows on their shot's own window → the full length of the possession (cohSrcStretchPlan,
+// cohesion-labels.js — the same rule every upload applies). The list first; one Undo; nothing saved until Save.
+function crSrcStretchBtnSync(){
+  const b=document.getElementById('srcStretchBtn'); if(!b) return;
+  let n=0; try{ n=GAME&&typeof cohSrcStretchPlan==='function'?cohSrcStretchPlan(EVENTS).length:0; }catch(_){ n=0; }
+  b.style.display=n?'':'none'; b.textContent='⇤ Stretch sources ('+n+')';
+}
+async function crSrcStretch(){
+  const plan=cohSrcStretchPlan(EVENTS); if(!plan.length) return;
+  const pos=e=>e.driveT!=null?+e.driveT:(+e.start||0), dur=e=>(e.end!=null&&e.start!=null)?Math.max(0, e.end-e.start):0;
+  const rows=plan.slice(0, 12).map(p=>'<tr><td style="padding:2px 10px 2px 0;">'+esc(p.s.code||'')+'</td><td style="padding:2px 10px;font-family:ui-monospace,Menlo,monospace;">'+fmt(pos(p.s))+'–'+fmt(pos(p.s)+dur(p.s))+' → <b>'+fmt(pos(p.q))+'</b>–'+fmt(pos(p.s)+dur(p.s))+'</td><td style="color:var(--t3);">'+Math.round(dur(p.s))+' s → '+Math.round(dur(p.s)+p.d)+' s</td></tr>').join('');
+  const res=await cohesionModal({ title:'Stretch '+plan.length+' source row'+(plan.length===1?'':'s')+' to the full possession?',
+    message:'These SCORE / SHOT SOURCE rows sit on their shot’s own window. Each has a Team Possession row covering its shot, so its start goes back to where that possession started (its end stays at the shot):'
+      +'<table style="margin:10px 0;font-size:12px;border-collapse:collapse;">'+rows+'</table>'+(plan.length>12?'<div style="font-size:12px;color:var(--t3);">… and '+(plan.length-12)+' more.</div>':'')
+      +'A source that already starts before its shot, or whose shot has no possession row, is not changed. Nothing is saved until you Save; Undo takes it all back.',
+    buttons:[{label:'⇤ Stretch '+plan.length, value:'yes', primary:true},{label:'Cancel', value:'cancel'}] });
+  if(res!=='yes') return;
+  undoStack.push({type:'bulkedit', snaps:plan.map(p=>({id:p.s._rowId, data:crClone(p.s)})), label:'stretch '+plan.length+' source row'+(plan.length===1?'':'s')});
+  cohSrcStretchApply(plan); plan.forEach(p=>{ if(!p.s._new) p.s._dirty=true; });
+  EVENTS.sort((a,b)=>(a.driveT??0)-(b.driveT??0)||(a.start??0)-(b.start??0));
+  if(draft&&activeId!=null&&plan.some(p=>String(p.s._rowId)===String(activeId))&&!(typeof isDirty==='function'&&isDirty())){ draft=null; pick(activeId); }
+  refreshDatalists(); crBackup(); crUpdatePending(); renderList();
+  const f=document.getElementById('codeFlash'); if(f) f.textContent='⇤ '+plan.length+' source row'+(plan.length===1?'':'s')+' stretched to the start of the possession — Save to keep, Undo to take back.';
+}
 // ── ⇔ ALIGN: an event and the rows that go with it (Barry, Nov 2026) ───────────
 // A SHOT has its result row (1 POINT · 2 POINT · GOAL · WIDE · SHORT · SAVE · BLOCKED · WOODWORK), its SCORE / SHOT ASSIST row and
 // its SCORE / SHOT SOURCE row; a KICKOUT its BREAK WON / BREAK LOST rows, its KICKOUT LOST turnover and a FOUL at it; a TURNOVER
