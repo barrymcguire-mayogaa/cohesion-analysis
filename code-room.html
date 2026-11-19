@@ -900,7 +900,7 @@ async function openGame(id){
   try{ crLiveCh(); crVScrollInit('levents'); crVScrollInit('tlscroll'); crVScrollInit('crStats'); }catch(_){}
   const g=GAMES.find(x=>x.id===id); if(!g) return;
   GAME=g;
-  crDeleted=[]; undoStack=[]; crRedo=[]; crRedoMark=null; crTmpCounter=0; activeId=null; draft=null; crAutoAtt={}; crLocClick={}; crAttNote={id:null,text:''};
+  crDeleted=[]; undoStack=[]; crRedo=[]; crRedoMark=null; crTmpCounter=0; activeId=null; draft=null; crAutoAtt={}; crAutoSide={}; crLocClick={}; crAttNote={id:null,text:''};
   crRowOrder=[]; crExtraRows=[]; crRowPend=[]; crEtPend=null; crActiveRow=null; crRowSel=[]; crRowsLoaded=false; crSel=[]; crBox=null; crAngleIdx=0; crRec={}; crTLRec=null; crAAReset(); crKprReset(); crCodesLoad();
   document.getElementById('setup').style.display='none';
   document.getElementById('loading').style.display='';
@@ -1025,7 +1025,7 @@ async function startYtSession(){
 }
 async function lvOpenSession(){
   EVENTS=[];
-  crDeleted=[]; undoStack=[]; crRedo=[]; crRedoMark=null; crTmpCounter=0; activeId=null; draft=null; crAutoAtt={}; crLocClick={}; crAttNote={id:null,text:''};
+  crDeleted=[]; undoStack=[]; crRedo=[]; crRedoMark=null; crTmpCounter=0; activeId=null; draft=null; crAutoAtt={}; crAutoSide={}; crLocClick={}; crAttNote={id:null,text:''};
   crRowOrder=[]; crExtraRows=[]; crRowPend=[]; crEtPend=null; crActiveRow=null; crRowSel=[]; crRowsLoaded=false; crSel=[]; crBox=null; crAngleIdx=0; crRec={}; crTLRec=null; crAAReset(); crKprReset(); crCodesLoad();
   document.getElementById('setup').style.display='none';
   document.getElementById('editor').style.display='';
@@ -2436,6 +2436,39 @@ function crCoordOf(e){
 const CR_ARC_2PT_M=40;
 let crAutoAtt={};                  // rowId → attempt value auto-set this session
 let crAttNote={id:null,text:''};   // "attempt set from location: 2pt" for the Edit panel / Locate
+// ── SHOT SIDE from the SHOT ZONE (Barry, Nov 2026) ────────────────────────────
+// A shot's zone (1–9, set when its location is marked, or picked by hand) gives its side: Zones 1 · 4 · 7 = Left Side,
+// 2 · 5 · 8 = Centre, 3 · 6 · 9 = Right Side. Filled in like the automatic Shot Attempts: a side chosen BY HAND is never
+// changed; one filled in here follows the zone when the location is moved. Only SHOT OPEN PLAY / SHOT DEADBALL rows
+// (the rows the Shot Side label applies to).
+let crAutoSide={};                 // rowId → the side auto-set this session
+const CR_ZONE_SIDE=['Left Side','Centre','Right Side'];
+function crSideOfZone(zone){ const m=/(\d+)/.exec(String(zone||'')), n=m?+m[1]:0; return n>=1&&n<=9?CR_ZONE_SIDE[(n-1)%3]:''; }
+// labels: {group:value}. Returns the side to write, or '' to leave it.
+function crSideFromZone(rowId, code, labels, zone){
+  if(!/SHOT (OPEN|DEAD)/i.test(code||'')) return '';
+  const L=labels||{}; let cur=''; for(const k in L) if(k.toLowerCase()==='shot side') cur=String(L[k]==null?'':L[k]).trim();
+  if(cur&&cur!==crAutoSide[rowId]) return '';      // chosen by hand: left alone
+  return crSideOfZone(zone);
+}
+function crSideGroupName(labels){ for(const k in (labels||{})) if(k.toLowerCase()==='shot side') return k; return typeof crGN==='function'?crGN('Shot Side'):'Shot Side'; }
+// a saved row / the tag just made: set its side from its zone
+function crRowAutoSide(row){
+  if(!row) return ''; row.labels=row.labels||{};
+  let z=''; for(const k in row.labels) if(k.toLowerCase()==='shot zones') z=row.labels[k];
+  const sd=crSideFromZone(row._rowId, row.code, row.labels, z); if(!sd) return '';
+  row.labels[crSideGroupName(row.labels)]=sd; crAutoSide[row._rowId]=sd; return sd;
+}
+// Edit panel / Locate: the draft's side from its zone
+function crDraftAutoSide(){
+  if(!draft) return;
+  const lbls={}; draft.groups.forEach(r=>lbls[r.g]=r.v);
+  let z=''; for(const k in lbls) if(k.toLowerCase()==='shot zones') z=lbls[k];
+  const sd=crSideFromZone(activeId, draft.code, lbls, z); if(!sd) return;
+  const r=draft.groups.find(x=>x.g.toLowerCase()==='shot side');
+  if(r) r.v=sd; else draft.groups.push({g:crSideGroupName(lbls),v:sd});
+  crAutoSide[activeId]=sd;
+}
 function crShotDistM(x,y){
   if(typeof xpForShot!=='function'||x==null||y==null||!isFinite(x)||!isFinite(y)) return null;
   try{ const r=xpForShot({'Shot Attempts':'1 Point Attempt','X-Shot':String(x),'Y-Shot':String(y)},'home',null,{conv:'tracker'});
@@ -2493,7 +2526,7 @@ function crAttNoteText(att){ return 'attempt set from location: '+(/^2/.test(att
 // After placing on a map: update existing X-/Y- label rows in the draft, or
 // create the Match Tracker-named pair if the event has none.
 function crSyncCoordGroups(kind){
-  if(kind==='shot') crDraftAutoAttempt();
+  if(kind==='shot'){ crDraftAutoAttempt(); crDraftAutoSide(); }
   const {xs, ys}=crPairStrings(draft.x, draft.y);   // draft.x/y are canonical; the pair is written in the game's convention
   if(draft.groups.some(r=>/^x[-_ ]/i.test(r.g))){
     draft.groups.forEach(r=>{ if(/^x[-_ ]/i.test(r.g)) r.v=xs; else if(/^y[-_ ]/i.test(r.g)) r.v=ys; });
@@ -2575,6 +2608,7 @@ function crShotMap(){
   ov.querySelector('#smClear').onclick=()=>{
     draft.x=null; draft.y=null;
     const i=draft.groups.findIndex(r=>r.g==='Shot Zones'); if(i>=0) draft.groups.splice(i,1);
+    if(crAutoSide[activeId]){ const j=draft.groups.findIndex(r=>r.g.toLowerCase()==='shot side'&&r.v===crAutoSide[activeId]); if(j>=0) draft.groups.splice(j,1); delete crAutoSide[activeId]; }   // a side filled in from the zone goes with it
     draft.groups=draft.groups.filter(r=>!/^[xy][-_ ]/i.test(r.g));
     close(); refreshSave(); renderPanel();
   };
@@ -3715,7 +3749,7 @@ function crTeamColor(e){ if(!(e&&e.team)) return '#9ca3af'; const H=(GAME.homeTe
 function setDraftColor(v){ if(!draft)return; draft.color=v||''; refreshSave(); if(crView==='tl') crDrawTL(); }
 function setDraftColorHex(v){ v=(v||'').trim(); if(!v){ setDraftColor(''); return; } if(/^#?[0-9a-fA-F]{6}$/.test(v)){ if(v[0]!=='#') v='#'+v; setDraftColor(v); const ci=document.getElementById('evColor'); if(ci) ci.value=v; } }
 function crResetColor(){ setDraftColor(''); const e=EVENTS.find(x=>String(x._rowId)===String(activeId)); const def=crDefColour(e); const ci=document.getElementById('evColor'); if(ci) ci.value=def; const hx=document.getElementById('evColorHex'); if(hx) hx.value=''; }
-function setLabelIdx(i,v){ if(draft&&draft.groups[i]){ draft.groups[i].v=v; crDraft45Sync(draft.groups[i].g); refreshSave(); } }
+function setLabelIdx(i,v){ if(draft&&draft.groups[i]){ draft.groups[i].v=v; crDraft45Sync(draft.groups[i].g); if(draft.groups[i].g.toLowerCase()==='shot zones'){ crDraftAutoSide(); renderPanel(); } refreshSave(); } }
 function setDefinedLabel(name,value){
   if(!draft)return;
   let idx=-1; draft.groups.forEach((x,i)=>{ if(x.g.toLowerCase()===name.toLowerCase()) idx=i; });   // the last value of the group (the one its dropdown shows)
@@ -3723,6 +3757,7 @@ function setDefinedLabel(name,value){
   else if(idx>=0) draft.groups[idx].v=value;
   else draft.groups.push({g:name,v:value});
   crDraft45Sync(name);
+  if(String(name).toLowerCase()==='shot zones') crDraftAutoSide();   // the zone picked by hand: its side follows
   refreshSave(); renderPanel();
 }
 function removeLabelIdx(i){ if(draft){ draft.groups.splice(i,1); renderPanel(); } }
@@ -6218,6 +6253,7 @@ function crApplyLocToRow(row, kind, px, py){
   let desc;
   if(kind==='ko'){ const z=crKoZoneOf(px,py); row.labels['Kickout Zones']=z.zone; row.labels['Kickout Locations']=z.loc; desc=z.zone+' · '+z.loc; }
   else { const z=crZoneOf(px,py); row.labels['Shot Zones']=z; desc=z;
+    { const sd=crRowAutoSide(row); if(sd) desc+=' · '+sd; }
     const att=crAttemptFromLoc(row._rowId, row.code, row.labels, row.x, row.y);
     if(att){ row.labels['Shot Attempts']=att; crAutoAtt[row._rowId]=att; desc+=' · '+crAttNoteText(att); } }
   const keys=Object.keys(row.labels);
@@ -6598,6 +6634,7 @@ function codeShotQual(group,value){
   sq.labels=sq.labels||{};
   if(sq.labels[group]===value) delete sq.labels[group]; else sq.labels[group]=value;
   if(group==='Kickout Locations') crSyncKoTOLoc(sq);
+  if(group==='Shot Zones') crRowAutoSide(sq);
   if(/source/i.test(group)) crSrcStepCode(sq, prev);   // a source value on a shot or a source row: the other side follows
   if(group==='Deadball Shot Type'&&CR_LOC_RE.test(sq.code||'')){   // '45 set (or unset) after the location was clicked: on / off the 45 m line
     const ny=cr45Resnap(sq._rowId, sq.labels, sq.x, sq.y);
