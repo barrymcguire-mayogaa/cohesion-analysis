@@ -749,6 +749,7 @@ if(typeof module!=='undefined'&&module.exports) Object.assign(module.exports, {c
  *   cohSubInOut(e, meta) -> {out:{name,no}|null, in:{name,no}|null, source, src:{out,in}}
  *       per player, the first of these that gives one:
  *         'label'    the explicit 'Player Out' / 'Player In' labels;
+ *         'onoff'    the row's own 'Player Off' / 'Player On' labels (off = out, on = in), read before 'players'
  *         'players'  exactly two players of the row's OWN team in its "<Team> Player Labels" group — the Sportscode
  *                    template's order: the FIRST is going OFF, the SECOND is coming ON (a single name is not guessed);
  *         'detail'   the Tracker's 'Sub Detail' label "#18 ON for #13" (IN first, then OUT; whichever of its values that is), each number named
@@ -800,6 +801,13 @@ function cohSubInOut(e, meta){
     if(src!=='label'&&o&&name&&o.name&&nk(o.name)===nk(name)) return;        // an inferred player never repeats the other one
     res[k]={name:name||'', no:no||(name?noOf(name):'')}; res.src[k]=src; };
   set('out', tidy(cohLabelVal(e, COH_SUB_OUT)), '', 'label'); set('in', tidy(cohLabelVal(e, COH_SUB_IN)), '', 'label');
+  // the file's own "Player Off" / "Player On" labels (a template that names them that way): the player going OFF is Player Out,
+  // the player coming ON is Player In — read before the two-player guess, whose order such a file does not follow (Nov 2026:
+  // a sub with Player On Jamie Doran / Player Off Caolan Mooney was suggested the wrong way round)
+  if(!res.out||!res.in){
+    const L=(e&&e.labels)||{}, by=re=>{ for(const k in L) if(re.test(String(k).trim())&&tidy(L[k])) return tidy(L[k]); return ''; };
+    set('out', by(/^(player|sub)\s*off$/i), '', 'onoff'); set('in', by(/^(player|sub)\s*on$/i), '', 'onoff');
+  }
   if(!res.out||!res.in){
     const T=cohUp(e.team), own=[]; cohEventPlayers(e, meta).forEach(p=>{ if(p.group&&p.name&&cohUp(p.team)===T&&!own.some(n=>nk(n)===nk(p.name))) own.push(tidy(p.name)); });
     if(own.length===2){ set('out', own[0], '', 'players'); set('in', own[1], '', 'players'); }
