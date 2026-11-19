@@ -201,7 +201,7 @@ function cohesionSignInMarkers(roles){
   const lower = (Array.isArray(roles) ? roles : []).map(r => String(r).toLowerCase().trim()).filter(Boolean);
   const secs = new Set();
   if (lower.includes('admin')) ['county', 'club', 'u20'].forEach(x => secs.add(x));
-  lower.forEach(r => { if (r === 'club' || r === 'u20') secs.add(r); else if (/^group:[a-z0-9][a-z0-9_-]{0,39}$/.test(r)) return; else if (r !== 'admin' && r !== 'analyst') secs.add('county'); });   // group:<name> = a playlist-sharing group, never a section (= access.js)
+  lower.forEach(r => { if (r === 'club' || r === 'u20') secs.add(r); else if (/^group:[a-z0-9][a-z0-9_-]{0,39}$/.test(r)) return; else if (r !== 'admin' && r !== 'analyst' && r !== 'coaches') secs.add('county'); });   // group:<name> = a playlist-sharing group, never a section (= access.js)
   if (!secs.size) secs.add('county');
   sessionStorage.setItem('cohesion_auth', lower.includes('admin') ? 'admin' : lower.includes('analyst') ? 'analyst' : 'viewer');
   sessionStorage.setItem('cohesion_roles', JSON.stringify(roles || []));

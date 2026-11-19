@@ -75,7 +75,7 @@ exports.handler = async (event, context) => {
     if (!claims) return UNAUTH;
     const roles = rolesOf(claims);
     // 'notes' = admin or analyst (netlify/lib/access.js); anyone else 403 before the database is touched
-    if (!can(roles, 'notes')) return json(403, { error: 'Forbidden: admin or analyst role required — staff notes are for staff only' });
+    if (!can(roles, 'notes')) return json(403, { error: 'Forbidden: admin, analyst or coaches role required — staff notes are for staff only' });
     const who = String(claims.email || claims.sub || '').slice(0, 200);
 
     const { action } = body;

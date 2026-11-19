@@ -6,6 +6,8 @@
  * ROLES come from Netlify Identity app_metadata.roles (case-insensitive). Two kinds:
  *   capability roles  admin    everything, every section
  *                     analyst  tag, upload and edit games (no deletes, no management, no admin settings)
+ *                     coaches  a viewer who may also build Reports (Analysis) and read / write the Panel Print-out staff
+ *                              notes (Barry, Nov 2026). No tagging, uploading or editing. Like analyst it is never a section.
  *   section roles     club     the club section
  *                     u20      the U20s section
  *   group roles       group:<name>  a PLAYLIST SHARING group only (group:coach, group:forwards …): never a section and
@@ -17,8 +19,8 @@
  *   otherwise the union of
  *     club                → club
  *     u20                 → u20
- *     any role that is not admin / analyst / club / u20 (e.g. 'county', 'viewer', 'mayo')  → county
- *   and if that leaves nothing (no roles, or analyst only)  → county   (no-roles users stay county viewers)
+ *     any role that is not admin / analyst / coaches / club / u20 (e.g. 'county', 'viewer', 'mayo')  → county
+ *   and if that leaves nothing (no roles, or analyst / coaches only)  → county   (no-roles users stay county viewers)
  *
  * So the users who existed before U20s keep EXACTLY what they had:
  *   no roles → county · club only → club · club + other → county + club · other → county · admin → (now also u20)
@@ -28,7 +30,7 @@
  * no county list, stat, rank, analysis, report or playlist.
  */
 const SECTIONS = ['county', 'club', 'u20'];
-const CAPABILITY_ROLES = ['admin', 'analyst'];
+const CAPABILITY_ROLES = ['admin', 'analyst', 'coaches'];
 const SECTION_ROLES = { club: 'club', u20: 'u20' };
 
 function rolesOf(claims) {
@@ -82,10 +84,13 @@ function normSection(s) {
 //   templatesClub      club-wide coding templates
 //   deleteGame    delete a game
 //   manage        crests, player photos, player names, the xP refit / publish, every other admin page
-//   notes         the Panel Print-out staff notes (admin; analyst for teams that play in his sections — Barry, Oct 2026)
+//   notes         the Panel Print-out staff notes (admin; analyst / coaches for teams that play in their sections)
+//   reports       build a report in Analysis → Reports (admin, analyst, coaches; a player / viewer has no Reports tab).
+//                 A page rule only: reports are built in the browser from data every signed-in user may read.
 const CAN = {
-  admin:   ['view', 'upload', 'edit', 'playlists', 'templatesPersonal', 'templatesClub', 'deleteGame', 'manage', 'notes'],
-  analyst: ['view', 'upload', 'edit', 'playlists', 'templatesPersonal', 'notes'],
+  admin:   ['view', 'upload', 'edit', 'playlists', 'templatesPersonal', 'templatesClub', 'deleteGame', 'manage', 'notes', 'reports'],
+  analyst: ['view', 'upload', 'edit', 'playlists', 'templatesPersonal', 'notes', 'reports'],
+  coaches: ['view', 'notes', 'reports'],
 };
 function can(roles, cap) {
   roles = roles || [];
@@ -94,11 +99,12 @@ function can(roles, cap) {
 }
 const isAdmin = roles => (roles || []).includes('admin');
 const isAnalyst = roles => !isAdmin(roles) && (roles || []).includes('analyst');
+const isCoach = roles => !isAdmin(roles) && !isAnalyst(roles) && (roles || []).includes('coaches');
 
 // who uploaded a game (stamped by processGame / processBatchGames; '' for games uploaded before Oct 2026)
 function uploaderOf(meta) { meta = metaObj(meta); return String((meta && meta.uploadedBy) || '').toLowerCase(); }
 
 function forbid(msg) { return { statusCode: 403, body: JSON.stringify({ error: 'Forbidden: ' + msg }) }; }
 
-module.exports = { SECTIONS, GROUP_PREFIX, metaObj, rolesOf, allowedSections, sectionOf, normSection, can, isAdmin, isAnalyst, uploaderOf, forbid,
+module.exports = { SECTIONS, GROUP_PREFIX, metaObj, rolesOf, allowedSections, sectionOf, normSection, can, isAdmin, isAnalyst, isCoach, uploaderOf, forbid,
   isGroupRole, groupsOf, groupLabel };

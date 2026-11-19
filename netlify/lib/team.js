@@ -21,7 +21,7 @@ const { cohPlayerKey } = require('../../cohesion-photos.js');
 const TS = require('../../cohesion-teamsheet.js');
 const LBL = require('../../cohesion-labels.js');
 
-const BASE_ROLES = ['admin', 'analyst', 'u20', 'club'];
+const BASE_ROLES = ['admin', 'analyst', 'coaches', 'u20', 'club'];
 const TEAM_GROUPS = ['group:coach', 'group:player', 'group:forwards', 'group:backs'];
 const ROLE_RE = /^[a-z0-9][a-z0-9:_-]{0,39}$/;
 const MAX_ROLES = 20;

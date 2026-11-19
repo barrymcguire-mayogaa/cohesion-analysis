@@ -209,7 +209,7 @@ initTheme();
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const api = body => cohesionAuthFetch('teamAdmin', body);
-const ROLES = [['admin','Admin','everything, every section'],['analyst','Analyst','tag, upload, edit games'],['u20','U20s','the U20s section'],['club','Club','the club section']];
+const ROLES = [['admin','Admin','everything, every section'],['analyst','Analyst','tag, upload, edit games'],['coaches','Coaches','build reports, Panel Print-out and staff notes'],['u20','U20s','the U20s section'],['club','Club','the club section']];
 const GROUPS = [['group:coach','Coach'],['group:player','Player'],['group:forwards','Forwards'],['group:backs','Backs']];
 const KNOWN = ROLES.map(r=>r[0]).concat(GROUPS.map(g=>g[0]));
 const POSITIONS = ['Goalkeeper','Corner Back','Full Back','Half Back','Centre Half Back','Midfield','Half Forward','Centre Half Forward','Corner Forward','Full Forward','Manager','Coach','Selector','Strength & Conditioning','Analyst','Physio','Kit Manager'];
@@ -303,7 +303,7 @@ function formRoles(){
 }
 function paintAccess(){
   const r=formRoles(), secs=typeof cohesionSectionsOf==='function'?cohesionSectionsOf(r):['county'];
-  const cap=r.includes('admin')?'everything':r.includes('analyst')?'tag, upload and edit games':'view';
+  const cap=r.includes('admin')?'everything':r.includes('analyst')?'tag, upload and edit games':r.includes('coaches')?'view, build reports, Panel Print-out and staff notes':'view';
   $('pmAccess').innerHTML='Access: <b>'+secs.map(SEC_LABEL).join(' + ')+'</b> · '+cap+(r.some(x=>x.startsWith('group:'))?' · groups '+r.filter(x=>x.startsWith('group:')).map(x=>x.slice(6)).join(', '):'');
   const self=EDIT&&EDIT.email===ME, box=document.querySelector('#pm input[data-role="admin"]');
   if(box&&self){ box.disabled=true; box.parentNode.title='You can\'t remove your own admin role'; }

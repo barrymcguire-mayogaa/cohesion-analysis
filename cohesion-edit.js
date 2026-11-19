@@ -187,10 +187,11 @@
   //   group roles:      group:<name> (playlist sharing groups: group:coach, group:forwards …) — never a section
   //   admin → county + club + u20; combinations → the union (club + anything else → county + club, as before)
   const COH_SECTIONS = ['county', 'club', 'u20'];
-  const COH_CAP_ROLES = ['admin', 'analyst'];
+  const COH_CAP_ROLES = ['admin', 'analyst', 'coaches'];
   const COH_CAN = {
-    admin:   ['view', 'upload', 'edit', 'playlists', 'templatesPersonal', 'templatesClub', 'deleteGame', 'manage', 'notes'],
-    analyst: ['view', 'upload', 'edit', 'playlists', 'templatesPersonal', 'notes'],
+    admin:   ['view', 'upload', 'edit', 'playlists', 'templatesPersonal', 'templatesClub', 'deleteGame', 'manage', 'notes', 'reports'],
+    analyst: ['view', 'upload', 'edit', 'playlists', 'templatesPersonal', 'notes', 'reports'],
+    coaches: ['view', 'notes', 'reports'],   // a viewer who also builds Reports and keeps the Panel Print-out staff notes (Barry, Nov 2026)
   };
   const lowerRoles = roles => (Array.isArray(roles) ? roles : []).map(r => String(r).toLowerCase().trim()).filter(Boolean);
   window.cohesionSectionsOf = function(roles){
@@ -273,8 +274,10 @@
     let a = ''; try { a = sessionStorage.getItem('cohesion_auth') || ''; } catch (_) {}
     if (cap === 'view') return !!a;
     if (a === 'admin') return true;                          // the admin marker: everything, exactly as before
-    if (a !== 'analyst') return false;                       // an analyst marker AND an analyst role
-    return window.cohesionCanRoles(window.cohesionRoles(), cap);
+    if (a === 'analyst') return window.cohesionCanRoles(window.cohesionRoles(), cap);   // an analyst marker AND an analyst role
+    // a coach signs in with the viewer marker (so every === 'analyst' / === 'admin' check stays shut): only the coaches list, and only with the role
+    const lower = (window.cohesionRoles() || []).map(r => String(r).toLowerCase().trim());
+    return a === 'viewer' && lower.includes('coaches') && COH_CAN.coaches.includes(cap);
   };
   window.cohesionSection = function(){
     const allowed = window.cohesionSections();

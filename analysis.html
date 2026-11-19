@@ -2095,10 +2095,14 @@ function ssEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</
 const AN_TABS=['overview','match-reports','team-trends','momentum','players','player-dash','reports','compare'];
 // Team Trends has sub-tabs: #team-trends/attacking … (#team-trends alone keeps the last one)
 const TT_SUBS=['attacking','defending','kickouts','turnover'];
+// REPORTS is for admins, analysts and coaches (cohesionCan('reports'), Barry Nov 2026): a player / viewer has no Reports tab and #reports opens Overview.
+function anCanReports(){ try{ return typeof cohesionCan==='function'&&!!cohesionCan('reports'); }catch(_){ return false; } }
 function anTabFromHash(h){
   const k=String(h||'').replace(/^#/,'').toLowerCase().trim().split('/')[0];
+  if(k==='reports'&&!anCanReports()) return 'overview';
   return AN_TABS.includes(k)?k:'overview';
 }
+(function(){ if(anCanReports()||typeof document==='undefined'||!document.querySelector) return; const a=document.querySelector('a[data-tab="reports"]'); if(a&&a.parentNode) a.parentNode.removeChild(a); const p=document.getElementById('pane-reports'); if(p&&p.parentNode) p.parentNode.removeChild(p); })();
 function anSubFromHash(h){
   const m=/^#?team-trends\/([a-z-]+)\s*$/i.exec(String(h||'').trim()), k=m?m[1].toLowerCase():'';
   return TT_SUBS.includes(k)?k:null;

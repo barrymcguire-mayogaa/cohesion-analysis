@@ -654,7 +654,8 @@ function pdTipState(){ return PD_V&&PD_V.map?{R:PD_V.S.R, V:PD_V.map.V}:{R:null,
 // admins and analysts: Analysis' own check (mrIsAdmin: an admin / analyst sign-in marker AND that role). For anyone else the tab is taken OUT
 // of the page and nothing of the print-out is built, so no note is ever read into their page. The notes store
 // (netlify/functions/playerNotes.js) checks the admin role again server-side on every call.
-function pdIsStaff(){ try{ return typeof mrIsAdmin==='function'&&!!mrIsAdmin(); }catch(_){ return false; } }
+// staff = admins and analysts (mrIsAdmin), and coaches (cohesionCan('notes') — Barry, Nov 2026: they read, write and print the notes)
+function pdIsStaff(){ try{ return (typeof mrIsAdmin==='function'&&!!mrIsAdmin())||(typeof cohesionCan==='function'&&!!cohesionCan('notes')); }catch(_){ return false; } }
 function pdSyncView(){
   if(!pdIsStaff()){ PD_O.view='dash'; const b=document.querySelector('#pdViews [data-pdview="print"]'); if(b&&b.parentNode) b.parentNode.removeChild(b); const w=ssEl('ppWrap'); if(w) w.innerHTML=''; } document.querySelectorAll('#pdViews button').forEach(b=>{ const on=b.dataset.pdview===PD_O.view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on?'true':'false'); });
   const d=ssEl('pdBody'), p=ssEl('ppWrap'); if(d) d.hidden=PD_O.view!=='dash'; if(p) p.hidden=PD_O.view!=='print'; }
