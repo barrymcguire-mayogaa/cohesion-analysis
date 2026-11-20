@@ -2775,6 +2775,7 @@ async function processGame(){
           return;
         }
         scRowsMeta = cohScRowsFromDom(doc); scPeriodsMeta = sc.periods || null;
+        if(sc.stats.shotLabels&&(sc.stats.shotLabels.sides||sc.stats.shotLabels.pressures)) console.log(`✓ Sportscode: Shot Side filled from the zone on ${sc.stats.shotLabels.sides} shots; Low Pressure on ${sc.stats.shotLabels.pressures} deadball shots (only where the file had none)`);
         if(sc.stats.sourcesStretched) console.log(`✓ Sportscode: ${sc.stats.sourcesStretched} SCORE / SHOT SOURCE rows stretched back to the start of their possession (they were on the shot's own window)`);
         if(sc.stats.breakPairs && sc.stats.breakPairs.added) console.log(`✓ Sportscode: ${sc.stats.breakPairs.added} opposition break rows added (${sc.stats.breakPairs.kickouts} break-ball kickouts)`);
         events.push(...sc.events);

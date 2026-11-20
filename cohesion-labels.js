@@ -362,6 +362,25 @@ function cohSrcStretchApply(plan){
   });
   return (plan||[]).length;
 }
+// ── SHOT LABELS FILLED AT UPLOAD (Barry, Nov 2026) ────────────────────────────
+// What Code Room fills when a shot is tagged (and ↔ Fill shot labels for games already in), done for every uploaded file:
+//   · a SHOT OPEN PLAY / SHOT DEADBALL row with a Shot Zones label and NO Shot Side gets its side from the zone
+//     (Zones 1·4·7 Left Side, 2·5·8 Centre, 3·6·9 Right Side);
+//   · a SHOT DEADBALL row with NO Shot Pressure gets Low Pressure.
+// A label the file already carries is never changed. Returns {sides, pressures} (rows filled).
+const COH_ZONE_SIDE=['Left Side','Centre','Right Side'];
+function cohShotSideOfZone(zone){ const m=/(\d+)/.exec(String(zone||'')), n=m?+m[1]:0; return n>=1&&n<=9?COH_ZONE_SIDE[(n-1)%3]:''; }
+function cohShotLabelsFill(events){
+  const out={sides:0, pressures:0};
+  (events||[]).forEach(e=>{
+    const code=String(e&&e.code||''); if(!e||!/SHOT (OPEN|DEAD)/i.test(code)||/SOURCE|ASSIST/i.test(code)) return;
+    const L=e.labels=e.labels||{}; let side='', zone='', press='';
+    for(const k in L){ const w=k.toLowerCase().trim(), v=String(L[k]==null?'':L[k]).trim(); if(w==='shot side') side=v; else if(w==='shot zones') zone=v; else if(w==='shot pressure') press=v; }
+    if(!side){ const sd=cohShotSideOfZone(zone); if(sd){ L['Shot Side']=sd; out.sides++; } }
+    if(!press&&/SHOT DEAD ?BALL/i.test(code)){ L['Shot Pressure']='Low Pressure'; out.pressures++; }
+  });
+  return out;
+}
 function cohScImport(insts, opts){
   opts=opts||{}; insts=insts||[];
   const homeTeam=String(opts.homeTeam||''), awayTeam=String(opts.awayTeam||''), HOME=homeTeam.toUpperCase(), AWAY=awayTeam.toUpperCase();
@@ -431,6 +450,8 @@ function cohScImport(insts, opts){
   }
   // SCORE / SHOT SOURCE rows written on the shot's own window: back to the start of the possession that covers the shot
   stats.sourcesStretched=opts.stretchSources===false?0:cohSrcStretchApply(cohSrcStretchPlan(events));
+  // shots: Shot Side from the zone, Low Pressure on a deadball shot (only where the file has none)
+  stats.shotLabels=opts.shotLabels===false?{sides:0, pressures:0}:cohShotLabelsFill(events);
   stats.events=events.length;
   // the file's own period rows (code, start, end), so a raw-clock export can give them back exactly: meta.scPeriods
   const periods=insts.filter(i=>cohScPeriodName(i.code)).map(i=>{ const code=cohScPeriodName(i.code), p={code, start:i.start, end:i.end}; if(code!==i.code) p.fileCode=i.code; return p; });
@@ -439,7 +460,7 @@ function cohScImport(insts, opts){
 
 if(typeof module!=='undefined'&&module.exports) module.exports={cohLabelKey, cohLabelValues, cohLabelHas, cohLabelPairs, cohLabelSetValues, cohLabelReplace, cohLabelsNormalize,
   cohIsPlayerGroup, cohPlayerGroupTeam, cohEventPlayers, cohPlayerTeam, cohPlayerIndex, cohPlayerRowOf, cohNameKey,
-  cohScDecode, cohScInstances, cohScFromDom, cohScCategory, cohScSheetName, cohScPlayerIndex, cohScImport, COH_SC_PERIODS, cohScPeriodName, cohScLeadThrowIn, COH_SC_TI_LEAD,
+  cohScDecode, cohScInstances, cohScFromDom, cohScCategory, cohScSheetName, cohScPlayerIndex, cohScImport, cohShotLabelsFill, cohShotSideOfZone, COH_SC_PERIODS, cohScPeriodName, cohScLeadThrowIn, COH_SC_TI_LEAD,
   cohScPlainGroup, cohRgb16ToHex, cohHexToRgb16, cohScRows, cohScRowsFromDom, cohRowRgb16, cohRowColours, cohRowsMergeMeta};
 
 /* ── Existing games: bring back the label values the old import dropped ──
