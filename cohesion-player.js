@@ -132,14 +132,16 @@
   }
   function bunnyQualities(){ let q=BUNNY.quality; try{ q=localStorage.getItem('coh_bunnyQ')||q; }catch(_){}
     const i=Math.max(0, BUNNY_Q.indexOf(q)); return BUNNY_Q.slice(i).concat(BUNNY_Q.slice(0,i).reverse()); }
-  function bunnyUrl(id, q){ return 'https://'+BUNNY.host+'/'+String(id).toLowerCase()+'/play_'+q+'.mp4'; }
+  // (BUNNY.base — a full address in place of https://<host>: a test server playing the same files from this computer)
+  function bunnyRoot(){ return BUNNY.base?String(BUNNY.base).replace(/\/+$/,''):'https://'+BUNNY.host; }
+  function bunnyUrl(id, q){ return bunnyRoot()+'/'+String(id).toLowerCase()+'/play_'+q+'.mp4'; }
   window.cohesionIsBunnyId=isBunnyId;
   window.cohesionBunnyIdFromLink=bunnyIdFromLink;
   // any video link or id COHESION can play → its id ('' when it is neither)
   window.cohesionVideoIdFromLink=function(raw){ return bunnyIdFromLink(raw)||ytIdFromLink(raw); };
   window.cohesionVideoProvider=function(id){ return isBunnyId(id)?'bunny':ytIdFromLink(id)?'youtube':''; };
   // the picture for a game tile; the page a viewer can open the video on ('' for Bunny: there is none to send him to)
-  window.cohesionVideoThumb=function(id){ return isBunnyId(id)?'https://'+BUNNY.host+'/'+String(id).toLowerCase()+'/thumbnail.jpg':id?'https://img.youtube.com/vi/'+id+'/hqdefault.jpg':''; };
+  window.cohesionVideoThumb=function(id){ return isBunnyId(id)?bunnyRoot()+'/'+String(id).toLowerCase()+'/thumbnail.jpg':id?'https://img.youtube.com/vi/'+id+'/hqdefault.jpg':''; };
   window.cohesionVideoWatchUrl=function(id, t){ return isBunnyId(id)||!id?'':'https://www.youtube.com/watch?v='+encodeURIComponent(id)+(t?'&t='+Math.round(t)+'s':''); };
 
   // a <video> on a Bunny file, in the contract (+ loadVideoById with start / end, as YouTube's). `el` is made by the caller.
