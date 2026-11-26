@@ -112,16 +112,128 @@
   }
   window.cohesionYtIdFromLink=ytIdFromLink;
 
+  // ── BUNNY STREAM (Nov 2026 trial) ─────────────────────────────────────────────
+  // A game's video id is an 11-character YouTube id OR a Bunny Stream video GUID (8-4-4-4-12 hex). The GUID sits wherever
+  // the YouTube id sits (GAME.youtubeId, angles[].youtubeId, a clip's videoId), so nothing else in the data changes; the
+  // shape of the id picks the provider. Bunny plays as a plain <video> on the library's MP4 files
+  // (https://<host>/<guid>/play_<quality>.mp4 — CORS-open, so a still of the frame can be drawn to a canvas).
+  // window.COHESION_BUNNY = {host, quality} (quality: the first one tried; lower ones follow if it is missing).
+  const BUNNY=window.COHESION_BUNNY=Object.assign({host:'vz-328a2303-060.b-cdn.net', quality:'720p'}, window.COHESION_BUNNY||{});
+  const BUNNY_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, BUNNY_Q=['1080p','720p','480p','360p','240p'];
+  function isBunnyId(id){ return BUNNY_ID.test(String(id==null?'':id).trim()); }
+  // a Bunny link (player.mediadelivery.net/play|embed/<library>/<guid>, iframe.mediadelivery.net/…, <zone>.b-cdn.net/<guid>/…) or the bare GUID → the GUID ('' when it is not one)
+  function bunnyIdFromLink(raw){
+    const s=String(raw==null?'':raw).trim(); if(!s) return '';
+    if(BUNNY_ID.test(s)) return s.toLowerCase();
+    let u; try{ u=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s)?s:'https://'+s); }catch(_){ return ''; }
+    if(!/^https?:$/i.test(u.protocol)||!/(^|\.)(mediadelivery\.net|b-cdn\.net)$/i.test(u.hostname)) return '';
+    const g=u.pathname.split('/').filter(Boolean).find(p=>BUNNY_ID.test(p));
+    return g?g.toLowerCase():'';
+  }
+  function bunnyQualities(){ let q=BUNNY.quality; try{ q=localStorage.getItem('coh_bunnyQ')||q; }catch(_){}
+    const i=Math.max(0, BUNNY_Q.indexOf(q)); return BUNNY_Q.slice(i).concat(BUNNY_Q.slice(0,i).reverse()); }
+  function bunnyUrl(id, q){ return 'https://'+BUNNY.host+'/'+String(id).toLowerCase()+'/play_'+q+'.mp4'; }
+  window.cohesionIsBunnyId=isBunnyId;
+  window.cohesionBunnyIdFromLink=bunnyIdFromLink;
+  // any video link or id COHESION can play → its id ('' when it is neither)
+  window.cohesionVideoIdFromLink=function(raw){ return bunnyIdFromLink(raw)||ytIdFromLink(raw); };
+  window.cohesionVideoProvider=function(id){ return isBunnyId(id)?'bunny':ytIdFromLink(id)?'youtube':''; };
+  // the picture for a game tile; the page a viewer can open the video on ('' for Bunny: there is none to send him to)
+  window.cohesionVideoThumb=function(id){ return isBunnyId(id)?'https://'+BUNNY.host+'/'+String(id).toLowerCase()+'/thumbnail.jpg':id?'https://img.youtube.com/vi/'+id+'/hqdefault.jpg':''; };
+  window.cohesionVideoWatchUrl=function(id, t){ return isBunnyId(id)||!id?'':'https://www.youtube.com/watch?v='+encodeURIComponent(id)+(t?'&t='+Math.round(t)+'s':''); };
+
+  // a <video> on a Bunny file, in the contract (+ loadVideoById with start / end, as YouTube's). `el` is made by the caller.
+  function bunnyCore(v, opts){
+    let cur='', qs=[], endS=null, ended=false, want=null, loaded=false;
+    const fire=d=>{ if(opts.onStateChange) try{ opts.onStateChange({data:d, target:api}); }catch(_){} };
+    v.crossOrigin='anonymous'; v.controls=true; v.playsInline=true; v.setAttribute('playsinline',''); v.preload='metadata';
+    v.addEventListener('playing',()=>{ ended=false; fire(1); });
+    v.addEventListener('pause',()=>{ if(!ended&&!v.seeking) fire(2); });
+    v.addEventListener('waiting',()=>fire(3));
+    v.addEventListener('ended',()=>{ ended=true; fire(0); });
+    v.addEventListener('loadedmetadata',()=>{ loaded=true; if(want){ const w=want; want=null; try{ v.currentTime=w.t; }catch(_){} if(w.play) v.play().catch(()=>{}); } });
+    v.addEventListener('error',()=>{ if(qs.length){ const t=v.currentTime||0, play=!v.paused; if(!want) want={t:t, play:play}; loaded=false; v.src=bunnyUrl(cur, qs.shift()); v.load(); }   // that quality is not there: the next one
+      else if(opts.onError) try{ opts.onError({data:'bunny', target:api}); }catch(_){} });
+    setInterval(()=>{ if(endS!=null&&!v.paused&&!ended&&v.currentTime>=endS){ ended=true; v.pause(); fire(0); } }, 80);   // the clip's end, as YouTube's endSeconds
+    const src=(id, t, play)=>{ id=String(id).toLowerCase();
+      if(id===cur&&loaded){ try{ v.currentTime=t; }catch(_){} if(play) v.play().catch(()=>{}); return; }
+      cur=id; loaded=false; want={t:t, play:play}; qs=bunnyQualities(); v.src=bunnyUrl(id, qs.shift()); v.load(); };
+    const api={
+      getCurrentTime:()=>want&&!loaded?want.t:(v.currentTime||0),
+      getDuration:()=>isFinite(v.duration)?v.duration:0,
+      seekTo:t=>{ t=Math.max(0,+t||0); if(!loaded){ if(want) want.t=t; else want={t:t, play:false}; return; } try{ v.currentTime=t; }catch(_){} if(ended){ ended=false; v.play().catch(()=>{}); } },
+      playVideo:()=>{ ended=false; if(!loaded&&want){ want.play=true; return; } v.play().catch(()=>{}); },
+      pauseVideo:()=>{ if(!loaded&&want) want.play=false; v.pause(); },
+      getPlayerState:()=>!cur?-1:ended?0:v.paused?2:1,
+      setPlaybackRate:r=>{ v.playbackRate=r; },
+      loadVideoById:a=>{ a=a||{}; endS=a.endSeconds!=null?+a.endSeconds:null; ended=false; fire(3); src(a.videoId, Math.max(0,+a.startSeconds||0), true); },
+      cueVideoById:a=>{ a=a||{}; endS=null; ended=false; src(a.videoId, Math.max(0,+a.startSeconds||0), false); },
+      stop:()=>{ try{ v.pause(); }catch(_){} endS=null; },
+      _el:v, _bunny:true
+    };
+    return api;
+  }
+  const CONTRACT=['getCurrentTime','getDuration','seekTo','playVideo','pauseVideo','getPlayerState','setPlaybackRate'];
+  // The player a page holds can play BOTH: `host` is the YouTube player (or null until one is needed), the Bunny <video>
+  // sits where it sits and only one of them shows. The page's object keeps its identity; its contract methods follow
+  // whichever is showing. A YouTube-only page never reaches any of this beyond the loadVideoById check.
+  function bunnyVideoEl(){ const v=document.createElement('video'); v.style.cssText='width:100%;height:100%;background:#000;object-fit:contain;display:block;'; return v; }
+  function hybridOverYT(p, opts){
+    // p = the YT.Player the page already holds: give it a Bunny side, made on the first Bunny clip
+    const yt={}; CONTRACT.concat(['loadVideoById','cueVideoById']).forEach(k=>{ if(typeof p[k]==='function') yt[k]=p[k].bind(p); });
+    let b=null, on=false;
+    const frame=()=>{ try{ return p.getIframe(); }catch(_){ return null; } };
+    const show=bunny=>{ const f=frame(); if(!f) return;
+      if(bunny&&!b){ const v=bunnyVideoEl(), cs=getComputedStyle(f);
+        if(cs.position==='absolute'||cs.position==='fixed'){ v.style.position=cs.position; v.style.left=cs.left; v.style.top=cs.top; v.style.width=cs.width; v.style.height=cs.height; }
+        f.parentNode.insertBefore(v, f.nextSibling); b=bunnyCore(v, opts); }
+      if(bunny){ if(f.style.display!=='none'){ f._cohDisp=f.style.display; f.style.display='none'; } b._el.style.display='block'; p._el=b._el; try{ yt.pauseVideo(); }catch(_){} }
+      else{ if(b){ b.stop(); b._el.style.display='none'; } f.style.display=f._cohDisp||''; delete p._el; }
+      on=bunny; };
+    CONTRACT.forEach(k=>{ p[k]=function(){ return (on&&b?b[k]:yt[k]).apply(null, arguments); }; });
+    ['loadVideoById','cueVideoById'].forEach(k=>{ p[k]=function(a){ const id=a&&typeof a==='object'?a.videoId:a;
+      if(isBunnyId(id)){ show(true); return b[k](typeof a==='object'?a:{videoId:a, startSeconds:arguments[1]}); }
+      if(on) show(false); return yt[k].apply(null, arguments); }; });
+    return p;
+  }
+  function hybridBunnyFirst(opts){
+    // the page starts on a Bunny video: the <video> is built in the mount; a YouTube player joins it only if a YouTube id is loaded later
+    const mount=document.getElementById(opts.mount); if(!mount) return null;
+    mount.innerHTML=''; const v=bunnyVideoEl(); mount.appendChild(v);
+    const b=bunnyCore(v, opts); let yt=null, ytWait=null, ytBuilding=false, on='bunny';
+    const api={_el:v, _bunny:true};
+    const act=()=>on==='yt'&&yt?yt:b;
+    CONTRACT.forEach(k=>{ api[k]=function(){ const t=act(); return t[k].apply(t, arguments); }; });
+    const toYT=(k, args)=>{ b.stop(); v.style.display='none'; on='yt'; delete api._el;
+      if(yt){ const f=yt.getIframe&&yt.getIframe(); if(f) f.style.display=''; return yt[k].apply(yt, args); }
+      ytWait=[k, args]; if(ytBuilding) return; ytBuilding=true;
+      const d=document.createElement('div'); d.style.cssText='width:100%;height:100%;'; mount.appendChild(d);
+      withYT(function(){ const ev={ onReady:function(e){ yt=e.target; const f=yt.getIframe&&yt.getIframe(); if(f){ f.style.width='100%'; f.style.height='100%'; if(on!=='yt') f.style.display='none'; }
+          const w=ytWait; ytWait=null; if(on==='yt'&&w) yt[w[0]].apply(yt, w[1]); } };
+        if(opts.onStateChange) ev.onStateChange=function(e){ if(on==='yt') opts.onStateChange(e); };
+        if(opts.onError) ev.onError=opts.onError;
+        new YT.Player(d, {playerVars:opts.playerVars||{rel:0,modestbranding:1,enablejsapi:1,origin:window.location.origin}, events:ev}); }); };
+    ['loadVideoById','cueVideoById'].forEach(k=>{ api[k]=function(a){ const id=a&&typeof a==='object'?a.videoId:a;
+      if(!isBunnyId(id)) return toYT(k, arguments);
+      if(on==='yt'){ try{ if(yt){ yt.pauseVideo(); const f=yt.getIframe&&yt.getIframe(); if(f) f.style.display='none'; } }catch(_){} ytWait=null; on='bunny'; v.style.display='block'; api._el=v; }
+      return b[k](a); }; });
+    const start=opts.playerVars&&+opts.playerVars.start||0;
+    b.cueVideoById({videoId:opts.videoId, startSeconds:start});
+    setTimeout(()=>{ if(opts.onReady) opts.onReady(api); },0);
+    return api;
+  }
+
   window.cohesionCreatePlayer=function(opts){
     opts=opts||{};
     if(opts.provider==='file') return fileAdapter(opts);
+    if(isBunnyId(opts.videoId)){ hybridBunnyFirst(opts); return undefined; }   // (the page takes it in onReady, as YouTube's)
     // default: youtube
     withYT(function(){
       let p=null;
       const events={
         // p is assigned right after construction; ev.target covers the
         // (theoretical) synchronous-onReady case so the adapter is never null
-        onReady:function(ev){ if(opts.onReady) opts.onReady(p||(ev&&ev.target)||null, ev); }
+        onReady:function(ev){ const pl=p||(ev&&ev.target)||null; if(pl) try{ hybridOverYT(pl, opts); }catch(_){} if(opts.onReady) opts.onReady(pl, ev); }
       };
       if(opts.onStateChange) events.onStateChange=opts.onStateChange;
       if(opts.onError) events.onError=opts.onError;

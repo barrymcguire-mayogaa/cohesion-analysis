@@ -345,6 +345,7 @@ select option{background:var(--card);}
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="cohesion-ink.js"></script>
 <script src="cohesion-labels.js"></script>
+<script src="cohesion-player.js"></script>
 <script src="cohesion-edit.js"></script>
 <script src="cohesion-photos.js"></script>
 <script src="cohesion-teamsheet.js"></script>
@@ -534,7 +535,7 @@ select option{background:var(--card);}
     </div>
     <div class="edit-field">
       <label>Main video (YouTube link)</label>
-      <input type="text" id="eMainVideo" placeholder="https://youtu.be/… or the 11-character video ID" autocomplete="off" spellcheck="false">
+      <input type="text" id="eMainVideo" placeholder="https://youtu.be/… , the 11-character video ID, or a Bunny Stream link" autocomplete="off" spellcheck="false">
       <div id="eMainVideoNote" style="font-size:12px;color:var(--t3);margin-top:5px;line-height:1.45;"></div>
     </div>
     <div class="edit-field">
@@ -939,13 +940,13 @@ function renderGames(games){
         const away = g.awayTeam || 'Unknown';
         const title = g.title || `${home} v ${away}`;
         const comp = g.competition || '—';
-        const thumbUrl = g.thumbnail || `https://img.youtube.com/vi/${g.youtubeId}/hqdefault.jpg`;
+        const thumbUrl = g.thumbnail || libThumb(g.youtubeId);
         const ytId = g.youtubeId || '';
         return `
         <a class="game-card" href="dashboard.html?game=${g.id}">
           <div class="card-thumb">
             <img src="${thumbUrl}" alt="${title}"
-                 onerror="this.onerror=null;this.src='https://img.youtube.com/vi/${ytId}/hqdefault.jpg'">
+                 onerror="this.onerror=null;this.src='${libThumb(ytId)}'">
             <div class="card-thumb-overlay">
               <div class="card-competition">${comp}</div>
               ${g.angles&&g.angles.length>1?`<div class="card-angles">📹 ${g.angles.length}</div>`:''}
@@ -1059,6 +1060,7 @@ function fmtTimeVal(secs){
   return(neg?'-':'')+String(Math.floor(abs/60)).padStart(2,'0')+':'+String(abs%60).padStart(2,'0');
 }
 function extractYtIdOrRaw(val){
+  const bn=(window.cohesionBunnyIdFromLink?cohesionBunnyIdFromLink(val):''); if(bn) return bn;
   const m=(val||'').match(/(?:youtu\.be\/|v=|embed\/)([A-Za-z0-9_-]{11})/);
   return m?m[1]:val.trim();
 }
@@ -1198,7 +1200,8 @@ function libTSRefresh(g){
 // For a game uploaded without its video yet ("Add later" in the COHESION Code Room desktop app), or a wrong
 // link. Only the link changes: the half start times are shown, not edited here — changing them would not
 // move the coded events (they are stored on the video's clock), so they stay as uploaded.
-function libYtIdOf(v){ v=String(v||'').trim(); if(!v) return ''; const m=v.match(/(?:youtu\.be\/|[?&]v=|embed\/|shorts\/|live\/)([A-Za-z0-9_-]{11})/); if(m) return m[1]; return /^[A-Za-z0-9_-]{11}$/.test(v)?v:null; }
+function libThumb(id){ return window.cohesionVideoThumb?cohesionVideoThumb(id):'https://img.youtube.com/vi/'+id+'/hqdefault.jpg'; }   // YouTube's picture, or Bunny Stream's
+function libYtIdOf(v){ v=String(v||'').trim(); if(!v) return ''; const bn=(window.cohesionBunnyIdFromLink?cohesionBunnyIdFromLink(v):''); if(bn) return bn; const m=v.match(/(?:youtu\.be\/|[?&]v=|embed\/|shorts\/|live\/)([A-Za-z0-9_-]{11})/); if(m) return m[1]; return /^[A-Za-z0-9_-]{11}$/.test(v)?v:null; }
 function libMainVideoFill(g){
   const id=(g.angles&&g.angles[0]&&g.angles[0].youtubeId)||g.youtubeId||'';
   document.getElementById('eMainVideo').value=id?'https://youtu.be/'+id:'';
@@ -1222,11 +1225,11 @@ async function confirmEdit(){
   const awayTeam = document.getElementById('eAwayTeam').value.trim();
   if(!homeTeam||!awayTeam){ alert('Please enter both team names.'); return; }
   const ytRaw=document.getElementById('eMainVideo').value, ytId=libYtIdOf(ytRaw), ytWas=(g.angles&&g.angles[0]&&g.angles[0].youtubeId)||g.youtubeId||'';
-  if(ytId===null){ alert('That doesn\'t look like a YouTube link — paste the video\'s address (youtube.com/watch?v=… or youtu.be/…) or its 11-character ID.'); return; }
+  if(ytId===null){ alert('That doesn\'t look like a video link — paste the video\'s address (youtube.com/watch?v=… or youtu.be/…), its 11-character ID, or a Bunny Stream video link.'); return; }
   if(!ytId&&ytWas&&!confirm('Remove this game\'s video link? The game will show no video until a link is added again.')) return;
   const oldHome=(g.homeTeam||''), oldAway=(g.awayTeam||'');
   if(ytId!==ytWas){
-    g.youtubeId=ytId; g.thumbnail=ytId?'https://img.youtube.com/vi/'+ytId+'/hqdefault.jpg':'';
+    g.youtubeId=ytId; g.thumbnail=ytId?libThumb(ytId):'';
     if(g.angles&&g.angles[0]) g.angles[0]=Object.assign({}, g.angles[0], {youtubeId:ytId});
   }
   g.homeTeam    = homeTeam;

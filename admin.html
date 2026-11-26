@@ -1747,7 +1747,7 @@ function igcRenderBox(){
 function prefillFromCarry(carry){
   if(!carry) return;
   const R=carry.rosters||{}, K=carry.keepers||{}, n=o=>((o.home||[]).length+(o.away||[]).length);
-  const yt=/^[A-Za-z0-9_-]{11}$/.test(String(carry.youtubeId||''))?carry.youtubeId:'';
+  const yt=(/^[A-Za-z0-9_-]{11}$/.test(String(carry.youtubeId||''))||cohesionIsBunnyId(carry.youtubeId))?carry.youtubeId:'';
   const sec=k=>{ const v=carry[k]; return (v!=null&&v!==''&&isFinite(+v)&&+v>=0)?+v:null; };
   const bits=[]; if(n(R)) bits.push('team sheets'); if(n(K)) bits.push('goalkeepers'); if(carry.homeColor||carry.awayColor) bits.push('colours');
   if(yt) bits.push('YouTube link'); if(yt&&(sec('half1Start')!=null||sec('half2Start')!=null)) bits.push('half start times');
@@ -1833,6 +1833,7 @@ function secsToHHMMSSInput(secs){
 
 // ── YouTube ID extraction ─────────────────────────────────────
 function extractYtId(url){
+  const bn=(window.cohesionBunnyIdFromLink?cohesionBunnyIdFromLink(url):''); if(bn) return bn;   // a Bunny Stream link or video id
   const m = url.match(/(?:youtu\.be\/|v=|embed\/)([A-Za-z0-9_-]{11})/);
   return m ? m[1] : null;
 }
@@ -1990,7 +1991,7 @@ async function processGame(){
   }
 
   const ytId = extractYtId(ytUrl);
-  if(!ytId){ showError('Could not read YouTube video ID from that URL. Please use a standard YouTube or youtu.be link.'); return; }
+  if(!ytId){ showError('Could not read a video from that link. Please use a standard YouTube or youtu.be link, or a Bunny Stream video link.'); return; }
 
   const half1Video = parseTime(t1Str);
   const half2Video = parseTime(t2Str);
@@ -2939,7 +2940,7 @@ async function processGame(){
       half2Start: half2Video,
       et1Start: et1Video,
       et2Start: et2Video,
-      thumbnail: `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`,
+      thumbnail: cohesionVideoThumb(ytId),
       eventCount: events.length,
       ...(anglesField ? {angles: anglesField} : {}),
       ...(existingPlayerRoster ? {playerRoster: existingPlayerRoster} : {}),
@@ -4160,7 +4161,7 @@ function buildGameMetaFromExcel(row) {
   const weather = String(row['weather'] || row['Weather'] || row['conditions'] || '').trim().slice(0, 60);
   const homeColor = row['home_color'] || row['Home Color'] || '#0B2447';
   const awayColor = row['away_color'] || row['Away Color'] || '#22C55E';
-  const thumbnail = youtubeId ? `https://img.youtube.com/vi/${youtubeId}/hqdefault.jpg` : '';
+  const thumbnail = youtubeId ? cohesionVideoThumb(youtubeId) : '';
 
   // Build angles array from Excel columns
   const angles = [];

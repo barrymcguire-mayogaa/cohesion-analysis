@@ -326,7 +326,7 @@ function switchAngle(idx){
   const tgtVT=driveToAngle(curDrive,idx);
   if(YTP&&YTP.loadVideoById){YTP.loadVideoById({videoId:ang.youtubeId,startSeconds:Math.max(0,tgtVT)});}
   document.querySelectorAll('#angleGrp .sbtn').forEach((b,i)=>b.classList.toggle('on',i===idx));
-  const ytbEl=document.getElementById('YTB');if(ytbEl)ytbEl.href=`https://youtu.be/${ang.youtubeId}`;
+  dashYtbSet(ang.youtubeId, 0);
 }
 function makeYTP(){
   if(!GAME.angles||!document.getElementById('ytPlayerDiv'))return;
@@ -582,7 +582,7 @@ function buildHTML(H,A){
       <div class="v-spacer"></div>
       <div class="tbtn" id="sbBtn" onclick="sbToggle()" title="Scoreboard overlay — live score and half clock over the video. Turn off when the footage has its own scoreboard.">🏁 Score</div>
       <div class="tbtn tbtn-fs" onclick="goFS()"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h6v2H5v4H3V3zm12 0h6v6h-2V5h-4V3zM3 15h2v4h4v2H3v-6zm16 4h-4v2h6v-6h-2v4z"/></svg> Fullscreen</div>
-      <a id="YTB" class="tbtn tbtn-yt" href="https://youtu.be/${(GAME.angles&&GAME.angles[0]?.youtubeId)||GAME.youtubeId||''}" target="_blank" rel="noopener"><svg width="11" height="11" viewBox="0 0 24 24" fill="white"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2C0 8.1 0 12 0 12s0 3.9.5 5.8a3 3 0 0 0 2.1 2.1C4.5 20.5 12 20.5 12 20.5s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1C24 15.9 24 12 24 12s0-3.9-.5-5.8zM9.8 15.5V8.5l6.4 3.5-6.4 3.5z"/></svg> Open In Youtube</a>
+      <a id="YTB" class="tbtn tbtn-yt" ${cohesionIsBunnyId((GAME.angles&&GAME.angles[0]?.youtubeId)||GAME.youtubeId)?'style="display:none"':''} href="https://youtu.be/${(GAME.angles&&GAME.angles[0]?.youtubeId)||GAME.youtubeId||''}" target="_blank" rel="noopener"><svg width="11" height="11" viewBox="0 0 24 24" fill="white"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2C0 8.1 0 12 0 12s0 3.9.5 5.8a3 3 0 0 0 2.1 2.1C4.5 20.5 12 20.5 12 20.5s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1C24 15.9 24 12 24 12s0-3.9-.5-5.8zM9.8 15.5V8.5l6.4 3.5-6.4 3.5z"/></svg> Open In Youtube</a>
     </div>
     <div class="vid-area" id="VA" style="height:240px">
       <div id="ytPlayerDiv" style="width:100%;height:100%;"></div>
@@ -965,7 +965,7 @@ function pickI(id){
   seekV(ev.driveT);
   const _ang=GAME.angles?GAME.angles[currentAngleIdx]:GAME;
   const _ytVT=driveToAngle(ev.driveT,currentAngleIdx);
-  document.getElementById('YTB').href=`https://www.youtube.com/watch?v=${_ang.youtubeId}&t=${Math.round(_ytVT)}s`;
+  dashYtbSet(_ang.youtubeId, _ytVT);
   document.getElementById('NPN').textContent=tc(ev.code);
   document.getElementById('NPM').textContent=[ev.gameTime,dashSubRaw(ev)?'':dashPlayersTxt(ev),dashOutcomeTxt(ev),dashSubRaw(ev)].filter(Boolean).join(' · ');
   document.getElementById('NPT').textContent='Video: '+fmt(ev.driveT);
@@ -1326,7 +1326,9 @@ function setH(h){
   document.querySelectorAll('.sbtn').forEach((b,i)=>b.classList.toggle('on',HH[i]===h));
   const v=document.getElementById('VA');if(v)v.style.height=h+'px';
 }
-function goFS(){const el=document.getElementById('VA');const r=el.requestFullscreen||el.webkitRequestFullscreen||el.mozRequestFullScreen;if(r)r.call(el);else{const ang=GAME.angles?GAME.angles[currentAngleIdx]:GAME;window.open(`https://www.youtube.com/watch?v=${ang.youtubeId}&t=${curT}s`,'_blank','noopener');}}
+// the "open on YouTube" button: only for a YouTube video (a Bunny Stream video has no page to open)
+function dashYtbSet(id, t){ const b=document.getElementById('YTB'); if(!b) return; const u=cohesionVideoWatchUrl(id, t); b.style.display=u?'':'none'; if(u) b.href=u; }
+function goFS(){const el=document.getElementById('VA');const r=el.requestFullscreen||el.webkitRequestFullscreen||el.mozRequestFullScreen;if(r)r.call(el);else{const ang=GAME.angles?GAME.angles[currentAngleIdx]:GAME;const u=cohesionVideoWatchUrl(ang.youtubeId, curT); if(u) window.open(u,'_blank','noopener');}}
 /* ── Video controls bar ── */
 function vcSeek(delta){if(!YTP||!YTP.seekTo)return;const t=Math.max(0,(YTP.getCurrentTime?YTP.getCurrentTime():0)+delta);YTP.seekTo(t,true);}
 function vcTogglePlay(){if(!YTP)return;const s=YTP.getPlayerState?YTP.getPlayerState():-1;if(s===1)YTP.pauseVideo();else YTP.playVideo();}
