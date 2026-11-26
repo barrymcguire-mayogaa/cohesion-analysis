@@ -93,23 +93,58 @@
     if (big < 20) return null;
     return H;
   }
+  // ── the pitch's straight LINES, for "on this line" clicks (Barry, Nov 2026) ──
+  // In most frames a line is in view but its ends are not, so there is no named point to click. A click anywhere ALONG a
+  // known line still pins the view: id → {X | Y (metres), label}. A/B = the left / right goal's end (as keypoints), 0 = the
+  // goal line itself, H = halfway, S0 / S1 = the sideline nearest the camera / the far one.
+  function lineDefs(len, wid) {
+    len = +len || DEF_LEN; wid = +wid || DEF_WID; const out = {};
+    ['A', 'B'].forEach(E => { const nm = E === 'A' ? 'Left goal' : 'Right goal';
+      out[E + '0'] = { X: E === 'A' ? 0 : len, label: nm + ' · goal line' };
+      [13, 20, 45, 65].forEach(d => { out[E + d] = { X: E === 'A' ? d : len - d, label: nm + ' · ' + d + ' m line' }; }); });
+    out.H = { X: len / 2, label: 'Halfway line' };
+    out.S0 = { Y: 0, label: 'Sideline, camera side' }; out.S1 = { Y: wid, label: 'Sideline, far side' };
+    return out;
+  }
+  // The view from point pairs AND line clicks. Fitted the other way round (frame → pitch, G): "this click is on the line
+  // X = c" is then ONE linear equation (the click's pitch X is c), as a point pair is two. H = G⁻¹. null when it cannot be solved.
+  function homographyLines(P, L, len, wid) {       // P: [{X, Y, x, y}] · L: [{X | Y, x, y}] (x, y in frame px)
+    const Ti = norm(P.map(p => [p.x, p.y]).concat(L.map(l => [l.x, l.y]))), k = 1 / 50, cx = len / 2, cy = wid / 2;
+    const AtA = Array.from({ length: 8 }, () => new Array(8).fill(0)), Atb = new Array(8).fill(0);
+    const row = (r, v) => { for (let i = 0; i < 8; i++) { Atb[i] += r[i] * v; for (let j = 0; j < 8; j++) AtA[i][j] += r[i] * r[j]; } };
+    const eqX = (u, v, X) => row([u, v, 1, 0, 0, 0, -X * u, -X * v], X), eqY = (u, v, Y) => row([0, 0, 0, u, v, 1, -Y * u, -Y * v], Y);
+    P.forEach(p => { const [u, v] = ap(Ti, [p.x, p.y]); eqX(u, v, (p.X - cx) * k); eqY(u, v, (p.Y - cy) * k); });
+    L.forEach(l => { const [u, v] = ap(Ti, [l.x, l.y]); if (l.X != null) eqX(u, v, (l.X - cx) * k); else eqY(u, v, (l.Y - cy) * k); });
+    const g = solve(AtA, Atb); if (!g || g.some(v => !Number.isFinite(v))) return null;
+    const G = mul3(mul3([1 / k, 0, cx, 0, 1 / k, cy, 0, 0, 1], g.concat([1])), Ti), H = inv3(G); if (!H || Math.abs(H[8]) < 1e-14) return null;
+    return H.map(v => v / H[8]);
+  }
   function proj(H, X, Y) { const w = H[6] * X + H[7] * Y + H[8]; if (!(w > 1e-9)) return null; return [(H[0] * X + H[1] * Y + H[2]) / w, (H[3] * X + H[4] * Y + H[5]) / w]; }
 
   // a calibration shape → its model {len, wid, H (metres → frame px), Hi, err (rms px of 1600), n, kp} or null
   const _cache = new Map();
   function model(p) {
     if (!p || !Array.isArray(p.pts)) return null;
-    const key = JSON.stringify([p.len, p.wid, p.pts]);
+    const key = JSON.stringify([p.len, p.wid, p.pts, p.ln || null]);
     if (_cache.has(key)) return _cache.get(key);
     const len = clamp(+p.len || DEF_LEN, 100, 160), wid = clamp(+p.wid || DEF_WID, 60, 100), kp = keypoints(len, wid);
     const pairs = p.pts.filter(q => q && kp[q.k] && Number.isFinite(+q.x) && Number.isFinite(+q.y));
+    const LD = lineDefs(len, wid), lns = (Array.isArray(p.ln) ? p.ln : []).filter(q => q && LD[q.l] && Number.isFinite(+q.x) && Number.isFinite(+q.y));
     let M = null;
-    if (pairs.length >= 4) {
-      const H = homography(pairs.map(q => [kp[q.k].X, kp[q.k].Y]), pairs.map(q => [q.x * FW, q.y * FH]));
+    // with line clicks: 3 or more points and at least 9 equations (a point = 2, a line click = 1); without: 4 points, as ever
+    const withLines = lns.length > 0 && pairs.length >= 3 && pairs.length * 2 + lns.length >= 9;
+    if (withLines || pairs.length >= 4) {
+      const H = withLines ? homographyLines(pairs.map(q => ({ X: kp[q.k].X, Y: kp[q.k].Y, x: q.x * FW, y: q.y * FH })), lns.map(q => Object.assign({ x: q.x * FW, y: q.y * FH }, LD[q.l].X != null ? { X: LD[q.l].X } : { Y: LD[q.l].Y })), len, wid)
+        : homography(pairs.map(q => [kp[q.k].X, kp[q.k].Y]), pairs.map(q => [q.x * FW, q.y * FH]));
       const Hi = H && inv3(H);
       if (H && Hi) {
         const errs = pairs.map(q => { const r = proj(H, kp[q.k].X, kp[q.k].Y); return r ? Math.hypot(r[0] - q.x * FW, r[1] - q.y * FH) : 1e4; });
-        M = { len, wid, H, Hi, n: pairs.length, kp, err: Math.sqrt(errs.reduce((s, e) => s + e * e, 0) / errs.length), errs };
+        // a line click's error: how far it sits from the fitted line on the picture
+        const lerrs = withLines ? lns.map(q => { const d = LD[q.l], a = d.X != null ? proj(H, d.X, 0) : proj(H, 0, d.Y), b = d.X != null ? proj(H, d.X, wid) : proj(H, len, d.Y); if (!a || !b) return 1e4;
+          const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1; return Math.abs((q.x * FW - a[0]) * dy - (q.y * FH - a[1]) * dx) / n; }) : [];
+        const all = errs.concat(lerrs);
+        M = { len, wid, H, Hi, n: pairs.length, nl: withLines ? lns.length : 0, kp, lines: LD, err: Math.sqrt(all.reduce((s, e) => s + e * e, 0) / all.length), errs, lerrs };
+        if (withLines && !(M.err < 400)) M = null;             // a wild answer: these clicks do not pin the view down
       }
     }
     if (_cache.size > 50) _cache.clear();
@@ -184,8 +219,12 @@
     const kp = keypoints(len, wid), placed = new Set(o.placed || []);
     const dots = Object.keys(kp).map(id => { const p = kp[id], on = id === o.sel, pl = placed.has(id);
       return '<circle class="cp-kp' + (on ? ' sel' : '') + (pl ? ' set' : '') + '" data-k="' + id + '" cx="' + f1(X(p.X)) + '" cy="' + f1(Y(p.Y)) + '" r="' + (on ? 5.2 : 4.2) + '"><title>' + p.label + '</title></circle>'; }).join('');
+    // o.lines: every straight line can be picked too (a wide invisible stroke over it; the picked one is drawn bold) — {id: clicks placed}
+    let lsvg = '';
+    if (o.lines) { const LD = lineDefs(len, wid); Object.keys(LD).forEach(id => { const L = LD[id], a = L.X != null ? [L.X, 0] : [0, L.Y], b = L.X != null ? [L.X, wid] : [len, L.Y], on = id === o.selLine, n = (o.lines && o.lines[id]) || 0;
+      lsvg += '<line class="cp-ln' + (on ? ' sel' : '') + (n ? ' set' : '') + '" data-l="' + id + '" x1="' + f1(X(a[0])) + '" y1="' + f1(Y(a[1])) + '" x2="' + f1(X(b[0])) + '" y2="' + f1(Y(b[1])) + '"><title>' + L.label + ' — click anywhere along it' + (n ? ' (' + n + ' placed)' : '') + '</title></line>'; }); }
     return '<svg class="cp-diag" viewBox="0 0 ' + w + ' ' + f1(h) + '" width="' + w + '" height="' + f1(h) + '"><rect x="' + pad + '" y="' + pad + '" width="' + f1(len * s) + '" height="' + f1(wid * s) + '" fill="#2f6b3a" rx="2"/>'
-      + '<path d="' + d + '" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1"/>'
+      + '<path d="' + d + '" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="1"/>' + lsvg
       + '<text x="' + f1(X(0)) + '" y="' + f1(Y(0) + 9) + '" font-size="7.5" fill="#9aa0b4" font-family="Barlow,sans-serif">◀ LEFT GOAL</text><text x="' + f1(X(len / 2)) + '" y="' + f1(Y(0) + 9) + '" text-anchor="middle" font-size="7.5" fill="#9aa0b4" font-family="Barlow,sans-serif">📷 CAMERA SIDE</text><text x="' + f1(X(len)) + '" y="' + f1(Y(0) + 9) + '" text-anchor="end" font-size="7.5" fill="#9aa0b4" font-family="Barlow,sans-serif">RIGHT GOAL ▶</text>'
       + dots + '</svg>';
   }
@@ -336,7 +375,7 @@
     return posMap(M, pos, x, y, w, { caption: true, hull: pos.hull }).svg;
   }
 
-  const API = { DEF_LEN, DEF_WID, FW, FH, keypoints, homography, model, toFrame, toGround, groundDist, groundEllipse, markings, linesSvg, diagramSvg,
+  const API = { DEF_LEN, DEF_WID, FW, FH, keypoints, lineDefs, homography, model, toFrame, toGround, groundDist, groundEllipse, markings, linesSvg, diagramSvg,
     shotChartToMetres, koChartToMetres, chartToPitch, seenEnd, periodOf, attacksLeft, spotEnd,
     hullOf, areaOf, onGrass, positions, figureLines, posMap, posFrameSvg, posMapOnFrame, teamOf };
   root.CohPitch = API;

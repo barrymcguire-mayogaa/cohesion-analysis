@@ -80,7 +80,12 @@ function cleanShape(s, budget) {
       if (!Array.isArray(s.pts)) return null; const P = [], seen = new Set();
       for (const q of s.pts) { if (P.length >= 16 || budget.n <= 0) break; if (!q || typeof q !== 'object' || typeof q.k !== 'string' || !/^[ABH][a-z0-9]{1,6}$/.test(q.k) || seen.has(q.k)) continue;
         const x = handle(q.x), y = handle(q.y); if (x == null || y == null) continue; seen.add(q.k); P.push({ k: q.k, x, y }); budget.n--; }
-      if (!P.length) return null; o.pts = P; if (s.show === false) o.show = false; if (s.rev === true) o.rev = true; delete o.color; delete o.alpha; break; }
+      if (!P.length) return null; o.pts = P;
+      if (Array.isArray(s.ln)) { const Ln = [];              // "on this line" clicks: a line's id and a spot along it, up to 24
+        for (const q of s.ln) { if (Ln.length >= 24 || budget.n <= 0) break; if (!q || typeof q !== 'object' || typeof q.l !== 'string' || !/^(?:[AB](?:0|13|20|45|65)|H|S[01])$/.test(q.l)) continue;
+          const x = handle(q.x), y = handle(q.y); if (x == null || y == null) continue; Ln.push({ l: q.l, x, y }); budget.n--; }
+        if (Ln.length) o.ln = Ln; else delete o.ln; } else delete o.ln;
+      if (s.show === false) o.show = false; if (s.rev === true) o.rev = true; delete o.color; delete o.alpha; break; }
     case 'pos': {                                               // 👥 the players marked on the lined-up frame: two teams (name, colour), up to 30 players and a ball
       delete o.w; delete o.color; delete o.alpha;
       ['a', 'b'].forEach(t => { const T = s['t' + t]; if (!T || typeof T !== 'object' || Array.isArray(T)) return; const q = {}; const nm = cleanText(T.name, 40); if (nm) q.name = nm; const c = color(T.color); if (c) q.color = c; o['t' + t] = q; });

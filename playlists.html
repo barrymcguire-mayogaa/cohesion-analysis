@@ -353,6 +353,9 @@ body.pl-offline .cmrow,body.pl-offline .cmops,body.pl-offline #cmDrawBtn,body.pl
 .pp-h{display:flex;align-items:center;gap:8px;cursor:move;margin-bottom:6px;user-select:none;} .pp-h b{font:800 14px 'Barlow Condensed',sans-serif;letter-spacing:.6px;} .pp-h span{flex:1;color:#6f7588;font-size:11px;}
 .pp-x{border:none;background:none;color:#9aa0b4;font-size:15px;cursor:pointer;}
 .pp-step{margin:0 0 6px;color:#cfd3e0;} .pp-step b{color:#ffd600;}
+.cp-ln{stroke:#ffb155;stroke-opacity:0;stroke-width:7;cursor:pointer;} .cp-ln:hover{stroke-opacity:.55;} .cp-ln.set{stroke-opacity:.45;stroke-width:3;} .cp-ln.sel{stroke:#ffd600;stroke-opacity:1;stroke-width:3.2;}
+.pcloupe{position:fixed;z-index:2147483600;width:150px;height:150px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 2px #000,0 8px 22px rgba(0,0,0,.6);background-color:#000;background-repeat:no-repeat;pointer-events:none;display:none;overflow:hidden;}
+.pcloupe i,.pcloupe b{position:absolute;background:rgba(255,214,0,.9);} .pcloupe i{left:50%;top:0;width:1px;height:100%;} .pcloupe b{top:50%;left:0;height:1px;width:100%;}
 .cp-diag{display:block;margin:0 auto 6px;} .cp-kp{fill:#0b0d12;stroke:#fff;stroke-width:1.3;cursor:pointer;} .cp-kp:hover{fill:#4fc3f7;} .cp-kp.set{fill:#22c55e;stroke:#22c55e;} .cp-kp.sel{fill:#ffd600;stroke:#fff;stroke-width:2;}
 .pp-msg{color:#ff9100;margin:0 0 4px;}
 .pp-q{padding:5px 8px;border-radius:7px;background:#1a1d27;margin:2px 0 8px;} .pp-q.ok{background:rgba(34,197,94,.14);} .pp-q.bad{background:rgba(255,82,82,.16);}
@@ -1975,33 +1978,45 @@ function dSetTilt(f){ dTilt=f; if(ED) ED.set('tilt',f); }
 // drawing (cohesion-pitch.js; one Undo). Then rings / spotlights lie on the grass at the right size and angle, and 📏
 // Distance shows metres. The pitch size is set here (GAA pitches are 130–145 × 80–90 m).
 let PC=null;
-function pcModel(){ return PC&&window.CohPitch?CohPitch.model({len:PC.len, wid:PC.wid, pts:PC.pts}):null; }
+function pcModel(){ return PC&&window.CohPitch?CohPitch.model({len:PC.len, wid:PC.wid, pts:PC.pts, ln:PC.ln}):null; }
 function dPitchOpen(){
   if(!ED||!window.CohPitch) return;
   if(PP) dPosClose(false);
   if(ED.hasCurrent()) ED.finishCurrent();
   const p=ED.getPitch();
   const ang=(ITEMS[playIdx]&&ITEMS[playIdx].angle)||'';
-  PC={len:(p&&p.len)||CohPitch.DEF_LEN, wid:(p&&p.wid)||CohPitch.DEF_WID, pts:p?p.pts.map(q=>Object.assign({},q)):[], show:p?p.show!==false:true, rev:!!(p&&p.rev), ang, sel:p?null:'A20a', drag:null, msg:''};
+  PC={len:(p&&p.len)||CohPitch.DEF_LEN, wid:(p&&p.wid)||CohPitch.DEF_WID, pts:p?p.pts.map((q,i)=>Object.assign({},q,{seq:i+1})):[], ln:p&&Array.isArray(p.ln)?p.ln.map((q,i)=>Object.assign({},q,{seq:1000+i})):[], selL:null, dragL:null, seq:2000, toolsWas:DPANEL.min, show:p?p.show!==false:true, rev:!!(p&&p.rev), ang, sel:p?null:'A20a', drag:null, msg:''};
   let pn=document.getElementById('pitchPanel');
   if(!pn){ pn=document.createElement('div'); pn.id='pitchPanel'; pn.className='pitchpanel'; document.body.appendChild(pn);
-    pn.addEventListener('click',e=>{ const k=e.target.closest&&e.target.closest('.cp-kp'); if(k&&PC){ PC.sel=k.getAttribute('data-k'); PC.msg=''; pcRender(); } });
+    pn.addEventListener('click',e=>{ if(!PC||!e.target.closest) return; const k=e.target.closest('.cp-kp'), l=!k&&e.target.closest('.cp-ln');
+      if(k){ PC.sel=k.getAttribute('data-k'); PC.selL=null; PC.msg=''; pcRender(); } else if(l){ PC.selL=l.getAttribute('data-l'); PC.sel=null; PC.msg=''; pcRender(); } });
     let dg=null; pn.addEventListener('pointerdown',e=>{ if(!e.target.closest('.pp-h')||e.target.closest('button')) return; dg={x:e.clientX-pn.offsetLeft, y:e.clientY-pn.offsetTop}; pn.setPointerCapture(e.pointerId); });
     pn.addEventListener('pointermove',e=>{ if(dg){ pn.style.left=Math.max(4,Math.min(innerWidth-60,e.clientX-dg.x))+'px'; pn.style.top=Math.max(4,Math.min(innerHeight-40,e.clientY-dg.y))+'px'; } });
     pn.addEventListener('pointerup',()=>{ dg=null; });
     const ov=document.getElementById('pitchSvg');
     const fr=e=>{ const r=ov.getBoundingClientRect(); return [(e.clientX-r.left)/(r.width||1), (e.clientY-r.top)/(r.height||1)]; };
     ov.addEventListener('pointerdown',e=>{ if(!PC) return; e.preventDefault(); const [x,y]=fr(e), r=ov.getBoundingClientRect();
-      const near=PC.pts.find(q=>Math.hypot((q.x-x)*r.width,(q.y-y)*r.height)<=12);
-      if(near){ PC.sel=near.k; PC.drag=near.k; try{ ov.setPointerCapture(e.pointerId); }catch(_){} pcRender(); return; }
-      if(!PC.sel){ PC.msg='Pick a point on the little pitch first, then click the same spot here.'; pcRender(); return; }
-      const q=PC.pts.find(t=>t.k===PC.sel); if(q){ q.x=x; q.y=y; } else PC.pts.push({k:PC.sel, x, y});
-      PC.drag=PC.sel; try{ ov.setPointerCapture(e.pointerId); }catch(_){} PC.msg=''; pcRender(); });
-    ov.addEventListener('pointermove',e=>{ if(!PC||!PC.drag) return; const [x,y]=fr(e), q=PC.pts.find(t=>t.k===PC.drag); if(q){ q.x=Math.max(-0.5,Math.min(1.5,x)); q.y=Math.max(-0.5,Math.min(1.5,y)); pcRender(true); } });
-    ov.addEventListener('pointerup',()=>{ if(PC&&PC.drag){ PC.drag=null; PC.sel=null; pcRender(); } });
+      const near=PC.pts.find(q=>Math.hypot((q.x-x)*r.width,(q.y-y)*r.height)<=12), nearL=near?null:PC.ln.find(q=>Math.hypot((q.x-x)*r.width,(q.y-y)*r.height)<=11);
+      if(near){ PC.sel=near.k; PC.selL=null; PC.drag=near.k; try{ ov.setPointerCapture(e.pointerId); }catch(_){} pcRender(); pcLoupe(e); return; }
+      if(nearL){ PC.sel=null; PC.selL=nearL.l; PC.dragL=nearL; try{ ov.setPointerCapture(e.pointerId); }catch(_){} pcRender(); pcLoupe(e); return; }
+      if(PC.selL){                                   // an "on this line" click: as many as you like along the line
+        if(PC.ln.length>=24){ PC.msg='That is the most line clicks a line-up can hold (24).'; pcRender(); return; }
+        const q={l:PC.selL, x, y, seq:++PC.seq}; PC.ln.push(q); PC.dragL=q; try{ ov.setPointerCapture(e.pointerId); }catch(_){} PC.msg=''; pcRender(); pcLoupe(e); return; }
+      if(!PC.sel){ PC.msg='Pick a point or a line on the little pitch first, then click it here.'; pcRender(); return; }
+      const q=PC.pts.find(t=>t.k===PC.sel); if(q){ q.x=x; q.y=y; } else PC.pts.push({k:PC.sel, x, y, seq:++PC.seq});
+      PC.drag=PC.sel; try{ ov.setPointerCapture(e.pointerId); }catch(_){} PC.msg=''; pcRender(); pcLoupe(e); });
+    ov.addEventListener('pointermove',e=>{ if(!PC) return; pcLoupe(e); if(!PC.drag&&!PC.dragL) return; const [x,y]=fr(e), q=PC.dragL||PC.pts.find(t=>t.k===PC.drag); if(q){ q.x=Math.max(-0.5,Math.min(1.5,x)); q.y=Math.max(-0.5,Math.min(1.5,y)); pcRender(true); } });
+    ov.addEventListener('pointerup',()=>{ if(PC&&(PC.drag||PC.dragL)){ if(PC.drag){ PC.nudge=PC.drag; PC.sel=null; } else PC.nudge=PC.dragL; PC.drag=null; PC.dragL=null; pcRender(); } });
+    ov.addEventListener('pointerleave',()=>pcLoupe(null));
+    // ← ↑ → ↓ move the point just placed by one pixel (Shift: five) — fine adjustment without the mouse
+    document.addEventListener('keydown',e=>{ if(!PC||!PC.nudge||!/^Arrow/.test(e.key)||e.metaKey||e.ctrlKey||e.altKey) return; const t=e.target, tag=(t&&t.tagName)||''; if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT') return;
+      const q=typeof PC.nudge==='string'?PC.pts.find(z=>z.k===PC.nudge):(PC.ln.indexOf(PC.nudge)>=0?PC.nudge:null); if(!q) return; e.preventDefault(); e.stopPropagation();
+      const r=ov.getBoundingClientRect(), d=(e.shiftKey?5:1), dx=e.key==='ArrowLeft'?-d:e.key==='ArrowRight'?d:0, dy=e.key==='ArrowUp'?-d:e.key==='ArrowDown'?d:0;
+      q.x+=dx/(r.width||1); q.y+=dy/(r.height||1); pcRender(); }, true);
     document.addEventListener('keydown',e=>{ if(PC&&e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); dPitchClose(false); } }, true);
   }
   pn.style.display='block';
+  if(!DPANEL.min) dPanel({min:true});               // the drawing tools fold away while lining up (they come back on Done / ✕), so they never cover a spot
   const v=document.querySelector('.stage .vid'), vr=v?v.getBoundingClientRect():{left:20, bottom:400};
   if(!pn.style.left){ const beside=vr.left>=340;   // beside the video (over the clip list) when there is room, so it never hides the points
     pn.style.left=(beside?Math.max(8, vr.left-336):Math.max(8,Math.min(innerWidth-340, vr.left+12)))+'px'; pn.style.top=Math.max(70,Math.min(innerHeight-470, beside?vr.top:vr.top+60))+'px'; }
@@ -2009,8 +2024,24 @@ function dPitchOpen(){
   pcRender();
 }
 function pcSize(k,v){ if(!PC) return; const n=+v; if(!Number.isFinite(n)) return; PC[k]=Math.max(k==='len'?100:60, Math.min(k==='len'?160:100, n)); pcRender(); }
-function pcUndoPoint(){ if(PC&&PC.pts.length){ PC.pts.pop(); pcRender(); } }
-function pcReset(){ if(PC){ PC.pts=[]; PC.sel='A20a'; pcRender(); } }
+function pcUndoPoint(){ if(!PC) return; const all=PC.pts.map(q=>[q,PC.pts]).concat(PC.ln.map(q=>[q,PC.ln])); if(!all.length) return;   // the last one placed, a point or a line click
+  const last=all.reduce((a,b)=>(b[0].seq||0)>=(a[0].seq||0)?b:a); last[1].splice(last[1].indexOf(last[0]),1); PC.nudge=null; pcRender(); }
+function pcReset(){ if(PC){ PC.pts=[]; PC.ln=[]; PC.sel='A20a'; PC.selL=null; PC.nudge=null; pcRender(); } }
+// 🔍 a zoomed view of the picture round the cursor while a point is being placed or moved (needs a real still of the
+// frame — a video COHESION can read: Bunny Stream, a local file, the desktop app; YouTube on the website has none)
+function pcLoupe(e){
+  let lp=document.getElementById('pcLoupe');
+  const src=e&&PC&&(PC.sel||PC.selL||PC.drag||PC.dragL)?teleFrame():null;
+  if(!src){ if(lp) lp.style.display='none'; return; }
+  if(!lp){ lp=document.createElement('div'); lp.id='pcLoupe'; lp.className='pcloupe'; lp.innerHTML='<i></i><b></b>'; document.body.appendChild(lp); }
+  const ov=document.getElementById('pitchSvg'), r=ov.getBoundingClientRect(), Z=4, S=150;
+  const fx=(e.clientX-r.left)/(r.width||1), fy=(e.clientY-r.top)/(r.height||1);
+  if(lp._src!==src){ lp.style.backgroundImage='url("'+src+'")'; lp._src=src; }
+  lp.style.backgroundSize=(r.width*Z)+'px '+(r.height*Z)+'px';
+  lp.style.backgroundPosition=(S/2-fx*r.width*Z)+'px '+(S/2-fy*r.height*Z)+'px';
+  let x=e.clientX+26, y=e.clientY-S-26; if(x+S>innerWidth-6) x=e.clientX-S-26; if(y<6) y=e.clientY+26;
+  lp.style.left=x+'px'; lp.style.top=y+'px'; lp.style.display='block';
+}
 function pcRender(fast){
   const pn=document.getElementById('pitchPanel'), ov=document.getElementById('pitchSvg'), ds=document.getElementById('drawSvg'); if(!PC||!pn||!ov||!ds) return;
   const W=+ds.getAttribute('width')||1, H=+ds.getAttribute('height')||1;
@@ -2020,23 +2051,35 @@ function pcRender(fast){
   PC.pts.forEach(q=>{ const x=q.x*W, y=q.y*H, on=q.k===PC.sel, e=M&&M.errs?M.errs[PC.pts.indexOf(q)]:0;
     o+='<g class="pc-pt"><circle cx="'+x+'" cy="'+y+'" r="'+(on?9:7)+'" fill="'+(on?'#ffd600':'#22c55e')+'" fill-opacity=".35" stroke="'+(on?'#ffd600':'#22c55e')+'" stroke-width="2.4"/><circle cx="'+x+'" cy="'+y+'" r="1.8" fill="#fff"/>'
       +'<text x="'+(x+11)+'" y="'+(y-9)+'" font-family="Barlow Condensed,sans-serif" font-weight="800" font-size="12" fill="#fff" stroke="#000" stroke-width="3" paint-order="stroke">'+esc((kp[q.k]||{label:q.k}).label.replace(/^Left goal · /,'L · ').replace(/^Right goal · /,'R · ').replace(' line, camera side',' cam side').replace(' line, far side',' far').replace('Halfway line, ','Halfway '))+(e>12?' ⚠':'')+'</text></g>'; });
+  const LD=CohPitch.lineDefs(PC.len, PC.wid), shortL=t=>String(t).replace(/^Left goal · /,'L · ').replace(/^Right goal · /,'R · ').replace('Sideline, camera side','Sideline cam side').replace('Sideline, far side','Sideline far');
+  PC.ln.forEach((q,i)=>{ const x=q.x*W, y=q.y*H, on=q.l===PC.selL, e=M&&M.lerrs&&M.nl?M.lerrs[i]:0, c=on?'#ffd600':'#ff9f43';
+    o+='<g class="pc-pt"><rect x="'+(x-6)+'" y="'+(y-6)+'" width="12" height="12" transform="rotate(45 '+x+' '+y+')" fill="'+c+'" fill-opacity=".35" stroke="'+c+'" stroke-width="2.2"/><circle cx="'+x+'" cy="'+y+'" r="1.6" fill="#fff"/>'
+      +'<text x="'+(x+11)+'" y="'+(y+15)+'" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="11" fill="#ffe0b8" stroke="#000" stroke-width="3" paint-order="stroke">on '+esc(shortL((LD[q.l]||{label:q.l}).label))+(e>12?' ⚠':'')+'</text></g>'; });
   ov.innerHTML=o;
   if(fast) return;
-  const n=PC.pts.length, need=Math.max(0,4-n);
-  const q=M?(n===4?'4 points fit exactly — add a 5th or 6th to check the line-up':M.err<5?'✓ Good fit — the points sit '+M.err.toFixed(1)+' px from the lines':M.err<12?'Fair fit ('+M.err.toFixed(1)+' px) — check the points marked ⚠':'⚠ Poor fit ('+M.err.toFixed(0)+' px) — a point may be on the wrong mark, or the pitch size is off'):
-    (n>=4?'⚠ These points can’t pin the view down — spread them out (not all on one line)':'Place '+need+' more point'+(need===1?'':'s'));
-  const sel=PC.sel&&kp[PC.sel];
+  const n=PC.pts.length, nl=PC.ln.length, need=nl?Math.max(0,3-n):Math.max(0,4-n);
+  // are the clicks spread across the pitch? (all of them along one sideline leave the other side of the picture to guesswork)
+  let spread='';
+  if(M){ const ys=PC.pts.map(q=>(M.kp[q.k]||{}).Y).concat(PC.ln.map(q=>{ const g=CohPitch.toGround(M,q.x,q.y); return g?g[1]:null; })).filter(v=>v!=null);
+    const near=ys.filter(v=>v<M.wid*0.45).length, far=ys.filter(v=>v>M.wid*0.55).length;
+    if(near<2) spread='Only '+(near?'one click is':'no clicks are')+' on the camera side of the pitch, so the lines there are a guess. Add a point there, or pick a line on the little pitch and click along it nearer the camera.';
+    else if(far<2) spread='Only '+(far?'one click is':'no clicks are')+' on the far side of the pitch, so the lines there are a guess. Add a point there, or pick a line and click along it on the far side.'; }
+  const q=M?(n===4&&!nl?'4 points fit exactly — add a 5th or 6th, or clicks along a line, to check the line-up':M.err<5?'✓ Good fit — the points sit '+M.err.toFixed(1)+' px from the lines':M.err<12?'Fair fit ('+M.err.toFixed(1)+' px) — check the points marked ⚠':'⚠ Poor fit ('+M.err.toFixed(0)+' px) — a point may be on the wrong mark, or the pitch size is off'):
+    (n>=4||(nl&&n>=3)?'⚠ These points can’t pin the view down — spread them out (not all on one line)':'Place '+need+' more point'+(need===1?'':'s'));
+  const sel=PC.sel&&kp[PC.sel], selL=PC.selL&&LD[PC.selL];
+  const lc={}; PC.ln.forEach(t=>{ lc[t.l]=(lc[t.l]||0)+1; });
   pn.innerHTML='<div class="pp-h"><b>📐 Line up the pitch</b><span>drag here to move</span><button type="button" class="pp-x" onclick="dPitchClose(false)" title="Close without changing (Esc)">✕</button></div>'
-    +'<div class="pp-step">'+(sel?'<b>Now click: '+esc(sel.label)+'</b> on the picture':'1. Pick a point on the pitch below · 2. click the same spot on the picture · drag a placed point to adjust')+'</div>'
-    +CohPitch.diagramSvg(PC.len, PC.wid, 300, {sel:PC.sel, placed:PC.pts.map(t=>t.k)})
+    +'<div class="pp-step">'+(sel?'<b>Now click: '+esc(sel.label)+'</b> on the picture':selL?'<b>Now click anywhere along: '+esc(selL.label)+'</b> — several clicks, spread along it, are best':'1. Pick a point (dot) or a line on the pitch below · 2. click it on the picture · drag to adjust, ← ↑ → ↓ to nudge')+'</div>'
+    +CohPitch.diagramSvg(PC.len, PC.wid, 300, {sel:PC.sel, placed:PC.pts.map(t=>t.k), lines:lc, selLine:PC.selL})
     +(PC.msg?'<div class="pp-msg">'+esc(PC.msg)+'</div>':'')
-    +'<div class="pp-q'+(M&&M.err>=12?' bad':M?' ok':'')+'">'+esc(n+' point'+(n===1?'':'s')+' · '+q)+'</div>'
+    +'<div class="pp-q'+(M&&M.err>=12?' bad':M?' ok':'')+'">'+esc(n+' point'+(n===1?'':'s')+(nl?' + '+nl+' line click'+(nl===1?'':'s'):'')+' · '+q)+'</div>'
+    +(spread?'<div class="pp-q bad">⚠ '+esc(spread)+'</div>':'')
     +(PC.ang?'<div class="pp-cam"><b>This clip is from the '+esc(PC.ang)+' camera.</b> Does it see the pitch the same way as the main camera (left goal on the left)?<div class="pp-seg"><button type="button" class="'+(PC.rev?'':'on')+'" onclick="PC.rev=false;pcRender()">Same way</button><button type="button" class="'+(PC.rev?'on':'')+'" onclick="PC.rev=true;pcRender()">The other way round</button></div></div>'
       :'<label class="pp-chk pp-rev"><input type="checkbox"'+(PC.rev?' checked':'')+' onchange="PC.rev=this.checked"> This camera sees the pitch the other way round from the main camera</label>')
     +'<div class="pp-row"><label>Pitch <input type="number" min="100" max="160" step="0.5" value="'+PC.len+'" onchange="pcSize(\'len\',this.value)"> × <input type="number" min="60" max="100" step="0.5" value="'+PC.wid+'" onchange="pcSize(\'wid\',this.value)"> m</label>'
     +'<label class="pp-chk"><input type="checkbox"'+(PC.show?' checked':'')+' onchange="PC.show=this.checked"> Show the lines</label></div>'
-    +'<div class="pp-row pp-btns"><button type="button" onclick="pcUndoPoint()"'+(n?'':' disabled')+'>↶ Last point</button><button type="button" onclick="pcReset()"'+(n?'':' disabled')+'>Reset</button><span style="flex:1"></span><button type="button" class="pri" onclick="dPitchClose(true)">✓ Done</button></div>'
-    +'<div class="pp-tip">Left / right goal and “camera side” are as the camera sees the pitch. Points spread across the picture give the best fit — e.g. both ends of the 20 m line and of the 45.</div>';
+    +'<div class="pp-row pp-btns"><button type="button" onclick="pcUndoPoint()"'+(n+nl?'':' disabled')+'>↶ Last point</button><button type="button" onclick="pcReset()"'+(n+nl?'':' disabled')+'>Reset</button><span style="flex:1"></span><button type="button" class="pri" onclick="dPitchClose(true)">✓ Done</button></div>'
+    +'<div class="pp-tip">Left / right goal and “camera side” are as the camera sees the pitch. Clicks spread across the picture give the best fit. When a line’s end is out of the picture, pick the <b>line</b> itself on the little pitch and click anywhere along it.</div>';
 }
 // ── 📍 THE CLIP'S TAGGED SPOT (Nov 2026) ───────────────────────────────────────────────────────────────────────────
 // With the pitch lined up (📐), the clip's own event — a shot's location or a kickout's landing, as tagged in Code
@@ -2128,11 +2171,14 @@ async function spotAnswer(v){
 function dPitchClose(save){
   if(!PC) return;
   if(save&&ED){ const keep=PC.pts.length?{len:PC.len, wid:PC.wid, pts:PC.pts.map(q=>({k:q.k, x:Math.round(q.x*10000)/10000, y:Math.round(q.y*10000)/10000}))}:null;
+    if(keep&&PC.ln.length) keep.ln=PC.ln.map(q=>({l:q.l, x:Math.round(q.x*10000)/10000, y:Math.round(q.y*10000)/10000}));
     if(keep&&!PC.show) keep.show=false;
     if(keep&&PC.rev) keep.rev=true;
     const was=JSON.stringify(ED.getPitch()), now=keep?JSON.stringify(Object.assign({}, keep, {type:'pitch'})):'null';
     if(was!==now) ED.setPitch(keep); }
-  PC=null;
+  const toolsWas=PC.toolsWas;
+  PC=null; pcLoupe(null);
+  if(!toolsWas&&DPANEL.min&&drawMode) dPanel({min:false});      // the drawing tools come back as they were
   const pn=document.getElementById('pitchPanel'); if(pn) pn.style.display='none';
   const ov=document.getElementById('pitchSvg'); if(ov){ ov.style.display='none'; ov.innerHTML=''; }
   const ds=document.getElementById('drawSvg'); if(ds&&drawMode) ds.style.pointerEvents='auto';
