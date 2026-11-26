@@ -119,6 +119,15 @@
     const G = mul3(mul3([1 / k, 0, cx, 0, 1 / k, cy, 0, 0, 1], g.concat([1])), Ti), H = inv3(G); if (!H || Math.abs(H[8]) < 1e-14) return null;
     return H.map(v => v / H[8]);
   }
+  // What a line-up's clicks say about the pitch. The 13 / 20 / 45 / 65 m lines are measured from each goal, so clicks at ONE
+  // end say nothing about the pitch's length: where the halfway line and the other end's lines are is then unknown. The
+  // length is known once two of the three groups have a click — the left end, the right end, the halfway line.
+  // → {A, B, H: draw this part, lenKnown}
+  function partsOf(p) {
+    const ks = (p && Array.isArray(p.pts) ? p.pts : []).map(q => q && String(q.k || '')[0]).concat((p && Array.isArray(p.ln) ? p.ln : []).map(q => q && (/^[AB]/.test(q.l) ? q.l[0] : q.l === 'H' ? 'H' : '')));
+    const A = ks.includes('A'), B = ks.includes('B'), H = ks.includes('H'), lenKnown = (A ? 1 : 0) + (B ? 1 : 0) + (H ? 1 : 0) >= 2;
+    return lenKnown || (!A && !B) ? { A: true, B: true, H: true, lenKnown } : { A, B, H: false, lenKnown: false };
+  }
   function proj(H, X, Y) { const w = H[6] * X + H[7] * Y + H[8]; if (!(w > 1e-9)) return null; return [(H[0] * X + H[1] * Y + H[2]) / w, (H[3] * X + H[4] * Y + H[5]) / w]; }
 
   // a calibration shape → its model {len, wid, H (metres → frame px), Hi, err (rms px of 1600), n, kp} or null
@@ -143,7 +152,7 @@
         const lerrs = withLines ? lns.map(q => { const d = LD[q.l], a = d.X != null ? proj(H, d.X, 0) : proj(H, 0, d.Y), b = d.X != null ? proj(H, d.X, wid) : proj(H, len, d.Y); if (!a || !b) return 1e4;
           const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1; return Math.abs((q.x * FW - a[0]) * dy - (q.y * FH - a[1]) * dx) / n; }) : [];
         const all = errs.concat(lerrs);
-        M = { len, wid, H, Hi, n: pairs.length, nl: withLines ? lns.length : 0, kp, lines: LD, err: Math.sqrt(all.reduce((s, e) => s + e * e, 0) / all.length), errs, lerrs };
+        M = { len, wid, H, Hi, n: pairs.length, nl: withLines ? lns.length : 0, kp, lines: LD, parts: partsOf(p), err: Math.sqrt(all.reduce((s, e) => s + e * e, 0) / all.length), errs, lerrs };
         if (withLines && !(M.err < 400)) M = null;             // a wild answer: these clicks do not pin the view down
       }
     }
@@ -174,11 +183,16 @@
   }
 
   // ── the pitch markings, as polylines in metres ──
-  function markings(len, wid) {
+  // parts {A, B, H} (optional): which of the pitch is KNOWN from the line-up (partsOf) — an end whose lines were never clicked,
+  // and the halfway line when the pitch's length is not known, are left out instead of being drawn as a guess.
+  function markings(len, wid, parts) {
     const m = wid / 2, L = [], line = (a, b) => L.push([a, b]);
-    line([0, 0], [len, 0]); line([len, 0], [len, wid]); line([len, wid], [0, wid]); line([0, wid], [0, 0]);
-    line([len / 2, 0], [len / 2, wid]);
+    const P = parts || { A: true, B: true, H: true }, x0 = P.A ? 0 : Math.max(0, len - 72), x1 = P.B ? len : Math.min(len, 72);
+    line([x0, 0], [x1, 0]); line([x1, wid], [x0, wid]);                          // the sidelines, as far as the pitch is known
+    if (P.A) line([0, wid], [0, 0]); if (P.B) line([len, 0], [len, wid]);        // the goal lines
+    if (P.H) line([len / 2, 0], [len / 2, wid]);
     [0, 1].forEach(e => {
+      if (!(e ? P.B : P.A)) return;
       const X = d => e ? len - d : d, dir = e ? -1 : 1;
       // a curve centred on the centre line `cx` m out from this end, radius r, through angles ±t (0 = straight out)
       const curve = (cx, r, t) => { const pts = []; for (let i = 0; i <= 64; i++) { const a = -t + 2 * t * i / 64; pts.push([X(cx + r * Math.cos(a)), m + r * Math.sin(a)]); } L.push(pts); };
@@ -190,7 +204,7 @@
     });
     return L;
   }
-  const spots = (len, wid) => [[11, wid / 2], [len - 11, wid / 2], [len / 2, wid / 2]];
+  const spots = (len, wid, parts) => { const P = parts || { A: true, B: true, H: true }; return [P.A && [11, wid / 2], P.B && [len - 11, wid / 2], P.H && [len / 2, wid / 2]].filter(Boolean); };
   // straight runs are split, so a line crossing the horizon breaks instead of wrapping
   function sample(poly) { const out = []; for (let i = 0; i < poly.length - 1; i++) { const a = poly[i], b = poly[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4));
     for (let k = 0; k < n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); } out.push(poly[poly.length - 1]); return out; }
@@ -200,11 +214,11 @@
     if (!M) return '';
     o = o || {}; const col = o.color || '#ffffff', op = o.opacity != null ? o.opacity : 0.72, k = clamp(H / 480, 0.6, 2.4);
     let d = '';
-    markings(M.len, M.wid).forEach(poly => { let pen = false;
+    markings(M.len, M.wid, M.parts).forEach(poly => { let pen = false;
       sample(poly).forEach(p => { const r = proj(M.H, p[0], p[1]); const ok = r && r[0] > -FW && r[0] < 2 * FW && r[1] > -FH && r[1] < 2 * FH;
         if (!ok) { pen = false; return; } d += (pen ? 'L' : 'M') + f1(r[0] / FW * W) + ' ' + f1(r[1] / FH * H); pen = true; }); });
     let dots = '';
-    spots(M.len, M.wid).forEach(p => { const r = proj(M.H, p[0], p[1]); if (r) dots += '<circle cx="' + f1(r[0] / FW * W) + '" cy="' + f1(r[1] / FH * H) + '" r="' + f1(2.4 * k) + '" fill="' + col + '" fill-opacity="' + op + '"/>'; });
+    spots(M.len, M.wid, M.parts).forEach(p => { const r = proj(M.H, p[0], p[1]); if (r) dots += '<circle cx="' + f1(r[0] / FW * W) + '" cy="' + f1(r[1] / FH * H) + '" r="' + f1(2.4 * k) + '" fill="' + col + '" fill-opacity="' + op + '"/>'; });
     // o.faint — the lined-up pitch as it is SHOWN on a drawing (Barry, Nov 2026): barely there, a thin light line with no dark
     // edge, so it reads as the pitch's own paint and never competes with the drawing. (Lining up itself keeps the bold lines.)
     if (o.faint) return '<g class="ct-pitch" pointer-events="none"><path d="' + d + '" fill="none" stroke="' + col + '" stroke-opacity="' + op + '" stroke-width="' + f1(1.1 * k) + '" stroke-linejoin="round"/></g>';
@@ -375,7 +389,7 @@
     return posMap(M, pos, x, y, w, { caption: true, hull: pos.hull }).svg;
   }
 
-  const API = { DEF_LEN, DEF_WID, FW, FH, keypoints, lineDefs, homography, model, toFrame, toGround, groundDist, groundEllipse, markings, linesSvg, diagramSvg,
+  const API = { DEF_LEN, DEF_WID, FW, FH, keypoints, lineDefs, partsOf, homography, model, toFrame, toGround, groundDist, groundEllipse, markings, linesSvg, diagramSvg,
     shotChartToMetres, koChartToMetres, chartToPitch, seenEnd, periodOf, attacksLeft, spotEnd,
     hullOf, areaOf, onGrass, positions, figureLines, posMap, posFrameSvg, posMapOnFrame, teamOf };
   root.CohPitch = API;

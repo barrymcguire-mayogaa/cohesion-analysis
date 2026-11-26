@@ -353,6 +353,7 @@ body.pl-offline .cmrow,body.pl-offline .cmops,body.pl-offline #cmDrawBtn,body.pl
 .pp-h{display:flex;align-items:center;gap:8px;cursor:move;margin-bottom:6px;user-select:none;} .pp-h b{font:800 14px 'Barlow Condensed',sans-serif;letter-spacing:.6px;} .pp-h span{flex:1;color:#6f7588;font-size:11px;}
 .pp-x{border:none;background:none;color:#9aa0b4;font-size:15px;cursor:pointer;}
 .pp-step{margin:0 0 6px;color:#cfd3e0;} .pp-step b{color:#ffd600;}
+.pp-size{font-size:12px;line-height:1.45;} .pp-size a{color:#7fd4ff;white-space:nowrap;}
 .pp-hint{background:rgba(79,195,247,.14)!important;color:#d9f2ff!important;} .pp-hint button{margin-left:6px;background:#4fc3f7;color:#04202d;border:0;border-radius:6px;padding:3px 9px;font:800 12px 'Barlow Condensed',sans-serif;cursor:pointer;}
 .cp-ln{stroke:#ffb155;stroke-opacity:0;stroke-width:7;cursor:pointer;} .cp-ln:hover{stroke-opacity:.55;} .cp-ln.set{stroke-opacity:.45;stroke-width:3;} .cp-ln.sel{stroke:#ffd600;stroke-opacity:1;stroke-width:3.2;}
 .pcloupe{position:fixed;z-index:2147483600;width:150px;height:150px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 2px #000,0 8px 22px rgba(0,0,0,.6);background-color:#000;background-repeat:no-repeat;pointer-events:none;display:none;overflow:hidden;}
@@ -1986,7 +1987,7 @@ function dPitchOpen(){
   if(ED.hasCurrent()) ED.finishCurrent();
   const p=ED.getPitch();
   const ang=(ITEMS[playIdx]&&ITEMS[playIdx].angle)||'';
-  PC={len:(p&&p.len)||CohPitch.DEF_LEN, wid:(p&&p.wid)||CohPitch.DEF_WID, pts:p?p.pts.map((q,i)=>Object.assign({},q,{seq:i+1})):[], ln:p&&Array.isArray(p.ln)?p.ln.map((q,i)=>Object.assign({},q,{seq:1000+i})):[], selL:null, dragL:null, seq:2000, toolsWas:DPANEL.min, show:p?p.show!==false:true, rev:!!(p&&p.rev), ang, sel:p?null:'A20a', drag:null, msg:''};
+  PC={len:(p&&p.len)||CohPitch.DEF_LEN, wid:(p&&p.wid)||CohPitch.DEF_WID, pts:p?p.pts.map((q,i)=>Object.assign({},q,{seq:i+1})):[], ln:p&&Array.isArray(p.ln)?p.ln.map((q,i)=>Object.assign({},q,{seq:1000+i})):[], selL:null, dragL:null, seq:2000, toolsWas:DPANEL.min, manual:!!(p&&p.man), sizeOpen:!!(p&&p.man), show:p?p.show!==false:true, rev:!!(p&&p.rev), ang, sel:p?null:'A20a', drag:null, msg:''};
   let pn=document.getElementById('pitchPanel');
   if(!pn){ pn=document.createElement('div'); pn.id='pitchPanel'; pn.className='pitchpanel'; document.body.appendChild(pn);
     pn.addEventListener('click',e=>{ if(!PC||!e.target.closest) return; const k=e.target.closest('.cp-kp'), l=!k&&e.target.closest('.cp-ln');
@@ -2024,7 +2025,7 @@ function dPitchOpen(){
   const ds=document.getElementById('drawSvg'); if(ds) ds.style.pointerEvents='none';
   pcRender();
 }
-function pcSize(k,v){ if(!PC) return; const n=+v; if(!Number.isFinite(n)) return; PC[k]=Math.max(k==='len'?100:60, Math.min(k==='len'?160:100, n)); pcRender(); }
+function pcSize(k,v){ if(!PC) return; const n=+v; if(!Number.isFinite(n)) return; PC.manual=true; PC[k]=Math.max(k==='len'?100:60, Math.min(k==='len'?160:100, n)); pcRender(); }
 // ↔ THE PITCH'S SIZE FROM THE CLICKS (Barry, Nov 2026). The 13 / 20 / 45 / 65 m lines are measured from each goal, so the
 // halfway line and the far end's lines sit where the pitch's LENGTH puts them (a 150 m pitch has its halfway line 10 m past
 // the 65, a 140 m one 5 m); the rectangles, D and arcs sit where its WIDTH puts them. When the clicks agree much better with
@@ -2044,6 +2045,23 @@ function pcSizeHint(M){
   PC.hintKey=key; PC.hint=good?pick:null; return PC.hint;
 }
 function pcUseSize(len,wid){ if(!PC) return; PC.len=len; PC.wid=wid; pcRender(); }
+// THE SIZE IS WORKED OUT, NOT TYPED (Barry, Nov 2026): nobody at the game knows the pitch's length. Once the clicks pin it
+// down (two of: left end, right end, halfway line — CohPitch.partsOf) the length that fits them best is used (125–155 m,
+// to half a metre: on a 130 m pitch the two 65s and the halfway line are then one line); the width only when the clicks
+// fit another one much better (pcSizeHint). Until the length is known the halfway line and the other end are not drawn.
+// "Set the size by hand" (PC.manual) switches this off for the drawing.
+function pcAutoSize(){
+  if(!PC||PC.manual||!window.CohPitch) return;
+  const shape=()=>({len:PC.len, wid:PC.wid, pts:PC.pts, ln:PC.ln});
+  const key=JSON.stringify([PC.pts.map(q=>[q.k,q.x,q.y]),PC.ln.map(q=>[q.l,q.x,q.y])]); if(PC.autoKey===key) return; PC.autoKey=key;
+  if(CohPitch.partsOf(shape()).lenKnown&&PC.pts.length>=4){
+    let best={e:Infinity, len:PC.len};
+    for(let len=125;len<=155;len+=0.5){ const m=CohPitch.model({len, wid:PC.wid, pts:PC.pts, ln:PC.ln}); if(m&&m.err<best.e-1e-9) best={e:m.err, len}; }
+    if(best.e<Infinity) PC.len=best.len;
+  } else if(!CohPitch.partsOf(shape()).lenKnown) PC.len=CohPitch.DEF_LEN;
+  const M=CohPitch.model(shape()), h=M?pcSizeHint(M):null;
+  if(h&&h.len===PC.len) PC.wid=h.wid;               // (a width the clicks fit much better; the length was settled above)
+}
 function pcUndoPoint(){ if(!PC) return; const all=PC.pts.map(q=>[q,PC.pts]).concat(PC.ln.map(q=>[q,PC.ln])); if(!all.length) return;   // the last one placed, a point or a line click
   const last=all.reduce((a,b)=>(b[0].seq||0)>=(a[0].seq||0)?b:a); last[1].splice(last[1].indexOf(last[0]),1); PC.nudge=null; pcRender(); }
 function pcReset(){ if(PC){ PC.pts=[]; PC.ln=[]; PC.sel='A20a'; PC.selL=null; PC.nudge=null; pcRender(); } }
@@ -2066,6 +2084,7 @@ function pcRender(fast){
   const pn=document.getElementById('pitchPanel'), ov=document.getElementById('pitchSvg'), ds=document.getElementById('drawSvg'); if(!PC||!pn||!ov||!ds) return;
   const W=+ds.getAttribute('width')||1, H=+ds.getAttribute('height')||1;
   ov.style.left=ds.style.left; ov.style.top=ds.style.top; ov.setAttribute('width',W); ov.setAttribute('height',H); ov.setAttribute('viewBox','0 0 '+W+' '+H); ov.style.display='block';
+  if(!fast) pcAutoSize();
   const M=pcModel(), kp=CohPitch.keypoints(PC.len, PC.wid);
   let o=M?CohPitch.linesSvg(M,W,H,{color:'#7fe9ff', opacity:.9}):'';
   PC.pts.forEach(q=>{ const x=q.x*W, y=q.y*H, on=q.k===PC.sel, e=M&&M.errs?M.errs[PC.pts.indexOf(q)]:0;
@@ -2086,7 +2105,7 @@ function pcRender(fast){
     else if(far<2) spread='Only '+(far?'one click is':'no clicks are')+' on the far side of the pitch, so the lines there are a guess. Add a point there, or pick a line and click along it on the far side.'; }
   const q=M?(n===4&&!nl?'4 points fit exactly — add a 5th or 6th, or clicks along a line, to check the line-up':M.err<5?'✓ Good fit — the points sit '+M.err.toFixed(1)+' px from the lines':M.err<12?'Fair fit ('+M.err.toFixed(1)+' px) — check the points marked ⚠':'⚠ Poor fit ('+M.err.toFixed(0)+' px) — a point may be on the wrong mark, or the pitch size is off'):
     (n>=4||(nl&&n>=3)?'⚠ These points can’t pin the view down — spread them out (not all on one line)':'Place '+need+' more point'+(need===1?'':'s'));
-  const sel=PC.sel&&kp[PC.sel], selL=PC.selL&&LD[PC.selL], hint=pcSizeHint(M);
+  const sel=PC.sel&&kp[PC.sel], selL=PC.selL&&LD[PC.selL], hint=PC.manual?pcSizeHint(M):null, parts=CohPitch.partsOf({pts:PC.pts, ln:PC.ln});
   const lc={}; PC.ln.forEach(t=>{ lc[t.l]=(lc[t.l]||0)+1; });
   pn.innerHTML='<div class="pp-h"><b>📐 Line up the pitch</b><span>drag here to move</span><button type="button" class="pp-x" onclick="dPitchClose(false)" title="Close without changing (Esc)">✕</button></div>'
     +'<div class="pp-step">'+(sel?'<b>Now click: '+esc(sel.label)+'</b> on the picture':selL?'<b>Now click anywhere along: '+esc(selL.label)+'</b> — several clicks, spread along it, are best':'1. Pick a point (dot) or a line on the pitch below · 2. click it on the picture · drag to adjust, ← ↑ → ↓ to nudge')+'</div>'
@@ -2097,7 +2116,11 @@ function pcRender(fast){
     +(hint?'<div class="pp-q pp-hint">↔ Your clicks fit a pitch <b>'+hint.len+' × '+hint.wid+' m</b> much better ('+hint.e.toFixed(1)+' px against '+M.err.toFixed(1)+')'+(hint.wid===PC.wid?': the halfway line and the far end’s lines move, the rest stay':hint.len===PC.len?': the rectangles, D and arcs move':'')+'. <button type="button" onclick="pcUseSize('+hint.len+','+hint.wid+')">Use '+hint.len+' × '+hint.wid+'</button></div>':'')
     +(PC.ang?'<div class="pp-cam"><b>This clip is from the '+esc(PC.ang)+' camera.</b> Does it see the pitch the same way as the main camera (left goal on the left)?<div class="pp-seg"><button type="button" class="'+(PC.rev?'':'on')+'" onclick="PC.rev=false;pcRender()">Same way</button><button type="button" class="'+(PC.rev?'on':'')+'" onclick="PC.rev=true;pcRender()">The other way round</button></div></div>'
       :'<label class="pp-chk pp-rev"><input type="checkbox"'+(PC.rev?' checked':'')+' onchange="PC.rev=this.checked"> This camera sees the pitch the other way round from the main camera</label>')
-    +'<div class="pp-row"><label>Pitch <input type="number" min="100" max="160" step="0.5" value="'+PC.len+'" onchange="pcSize(\'len\',this.value)"> × <input type="number" min="60" max="100" step="0.5" value="'+PC.wid+'" onchange="pcSize(\'wid\',this.value)"> m</label>'
+    +'<div class="pp-q pp-size">'+(PC.manual?'Pitch size set by hand.':!n?'The pitch’s size is worked out from your clicks.'
+        :parts.lenKnown?'Pitch worked out from your clicks: <b>'+PC.len+' × '+PC.wid+' m</b>'+(PC.len<=131?' (the two 65 m lines and the halfway line are one line here)':'')+'.'
+        :'<b>Length not known yet</b>, so the halfway line and the '+(parts.A?'right':'left')+' end are not drawn. If they are in the picture, click the <b>halfway line</b> (or a line at the other end) and they are added in the right place.')
+      +' <a href="#" onclick="PC.sizeOpen=!PC.sizeOpen;pcRender();return false">'+(PC.sizeOpen?'hide':'set by hand')+'</a></div>'
+    +'<div class="pp-row">'+(PC.sizeOpen?'<label>Pitch <input type="number" min="100" max="160" step="0.5" value="'+PC.len+'" onchange="pcSize(\'len\',this.value)"> × <input type="number" min="60" max="100" step="0.5" value="'+PC.wid+'" onchange="pcSize(\'wid\',this.value)"> m</label>'+(PC.manual?'<button type="button" onclick="PC.manual=false;PC.autoKey=null;pcRender()">Work it out again</button>':''):'')
     +'<label class="pp-chk"><input type="checkbox"'+(PC.show?' checked':'')+' onchange="PC.show=this.checked"> Show the lines</label></div>'
     +'<div class="pp-row pp-btns"><button type="button" onclick="pcUndoPoint()"'+(n+nl?'':' disabled')+'>↶ Last point</button><button type="button" onclick="pcReset()"'+(n+nl?'':' disabled')+'>Reset</button><span style="flex:1"></span><button type="button" class="pri" onclick="dPitchClose(true)">✓ Done</button></div>'
     +'<div class="pp-tip">Left / right goal and “camera side” are as the camera sees the pitch. Clicks spread across the picture give the best fit. When a line’s end is out of the picture, pick the <b>line</b> itself on the little pitch and click anywhere along it.</div>';
@@ -2195,6 +2218,7 @@ function dPitchClose(save){
     if(keep&&PC.ln.length) keep.ln=PC.ln.map(q=>({l:q.l, x:Math.round(q.x*10000)/10000, y:Math.round(q.y*10000)/10000}));
     if(keep&&!PC.show) keep.show=false;
     if(keep&&PC.rev) keep.rev=true;
+    if(keep&&PC.manual) keep.man=true;
     const was=JSON.stringify(ED.getPitch()), now=keep?JSON.stringify(Object.assign({}, keep, {type:'pitch'})):'null';
     if(was!==now) ED.setPitch(keep); }
   const toolsWas=PC.toolsWas;

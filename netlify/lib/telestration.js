@@ -85,6 +85,7 @@ function cleanShape(s, budget) {
         for (const q of s.ln) { if (Ln.length >= 24 || budget.n <= 0) break; if (!q || typeof q !== 'object' || typeof q.l !== 'string' || !/^(?:[AB](?:0|13|20|45|65)|H|S[01])$/.test(q.l)) continue;
           const x = handle(q.x), y = handle(q.y); if (x == null || y == null) continue; Ln.push({ l: q.l, x, y }); budget.n--; }
         if (Ln.length) o.ln = Ln; else delete o.ln; } else delete o.ln;
+      if (s.man === true) o.man = true; else delete o.man;      // the pitch size was typed by hand (otherwise COHESION works it out from the clicks)
       if (s.show === false) o.show = false; if (s.rev === true) o.rev = true; delete o.color; delete o.alpha; break; }
     case 'pos': {                                               // 👥 the players marked on the lined-up frame: two teams (name, colour), up to 30 players and a ball
       delete o.w; delete o.color; delete o.alpha;
