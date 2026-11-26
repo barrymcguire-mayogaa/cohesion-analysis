@@ -170,6 +170,9 @@
         if (!ok) { pen = false; return; } d += (pen ? 'L' : 'M') + f1(r[0] / FW * W) + ' ' + f1(r[1] / FH * H); pen = true; }); });
     let dots = '';
     spots(M.len, M.wid).forEach(p => { const r = proj(M.H, p[0], p[1]); if (r) dots += '<circle cx="' + f1(r[0] / FW * W) + '" cy="' + f1(r[1] / FH * H) + '" r="' + f1(2.4 * k) + '" fill="' + col + '" fill-opacity="' + op + '"/>'; });
+    // o.faint — the lined-up pitch as it is SHOWN on a drawing (Barry, Nov 2026): barely there, a thin light line with no dark
+    // edge, so it reads as the pitch's own paint and never competes with the drawing. (Lining up itself keeps the bold lines.)
+    if (o.faint) return '<g class="ct-pitch" pointer-events="none"><path d="' + d + '" fill="none" stroke="' + col + '" stroke-opacity="' + op + '" stroke-width="' + f1(1.1 * k) + '" stroke-linejoin="round"/></g>';
     return '<g class="ct-pitch" pointer-events="none"><path d="' + d + '" fill="none" stroke="#000" stroke-opacity="' + (op * 0.45) + '" stroke-width="' + f1(3.4 * k) + '" stroke-linejoin="round"/>'
       + '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-opacity="' + op + '" stroke-width="' + f1(1.7 * k) + '" stroke-linejoin="round"' + (o.dash ? ' stroke-dasharray="' + f1(7 * k) + ' ' + f1(5 * k) + '"' : '') + '/>' + dots + '</g>';
   }

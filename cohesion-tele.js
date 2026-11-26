@@ -204,7 +204,7 @@
       }
       case 'pitch': {                                          // 📐 the lined-up pitch markings (drawn first, under everything)
         const C = CP(), M = opts.pitchM; if (!C || !M || s.show === false) break;
-        o = C.linesSvg(M, W, H);
+        o = C.linesSvg(M, W, H, { faint: true, opacity: 0.22 });
         break;
       }
       case 'pos': {                                            // 👥 the players at their spots (discs on the grass, numbers, team shapes)
