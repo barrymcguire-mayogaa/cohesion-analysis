@@ -128,13 +128,16 @@
     const A = ks.includes('A'), B = ks.includes('B'), H = ks.includes('H'), lenKnown = (A ? 1 : 0) + (B ? 1 : 0) + (H ? 1 : 0) >= 2;
     return lenKnown || (!A && !B) ? { A: true, B: true, H: true, lenKnown } : { A, B, H: false, lenKnown: false };
   }
-  // ── lens bend: one number k. A point r from the picture's centre (r = 1 at the corners) is shown at r·(1 + k·r²):
-  // k < 0 bows lines outward (a wide "barrel" lens), k = 0 is a straight lens. dist = straight → as shown; undist = back.
+  // ── lens bend: one number k ≥ 0, a FISHEYE (equidistant) lens. A point at true distance r from the picture's centre
+  // (r = 1 at the corners) is shown at atan(k·r) / k: k = 0 is a straight lens; about 1 is an action-camera wide shot,
+  // where straight lines bow more and more toward the edges. (A simple r·(1 + k·r²) bend was tried first, Nov 2026: on a
+  // real wide shot it fitted the clicks but curled the pitch up at the picture's edge; the fisheye form stays sensible
+  // out there.) dist = straight → as shown; undist = back.
   const LCX = FW / 2, LCY = FH / 2, LR = Math.hypot(FW, FH) / 2;
-  function dist(p, k) { if (!k) return p; const x = (p[0] - LCX) / LR, y = (p[1] - LCY) / LR, f = 1 + k * (x * x + y * y); return [LCX + x * f * LR, LCY + y * f * LR]; }
+  function dist(p, k) { if (!k) return p; const x = (p[0] - LCX) / LR, y = (p[1] - LCY) / LR, ru = Math.hypot(x, y); if (ru < 1e-9) return p;
+    const s = Math.atan(k * ru) / (k * ru); return [LCX + x * s * LR, LCY + y * s * LR]; }
   function undist(p, k) { if (!k) return p; const x = (p[0] - LCX) / LR, y = (p[1] - LCY) / LR, rd = Math.hypot(x, y); if (rd < 1e-9) return p;
-    let ru = rd; for (let i = 0; i < 12; i++) { const f = ru * (1 + k * ru * ru) - rd, d = 1 + 3 * k * ru * ru; if (Math.abs(d) < 1e-6) break; ru -= f / d; }
-    const s = ru / rd; return [LCX + x * s * LR, LCY + y * s * LR]; }
+    const s = Math.tan(Math.min(k * rd, 1.55)) / (k * rd); return [LCX + x * s * LR, LCY + y * s * LR]; }
   // pitch metres → where it is SHOWN on the picture (nominal px), through the model's view and its lens bend
   function projM(M, X, Y) { const r = proj(M.H, X, Y); return r && M.k ? dist(r, M.k) : r; }
   function proj(H, X, Y) { const w = H[6] * X + H[7] * Y + H[8]; if (!(w > 1e-9)) return null; return [(H[0] * X + H[1] * Y + H[2]) / w, (H[3] * X + H[4] * Y + H[5]) / w]; }
@@ -171,11 +174,11 @@
       // more clicks, and a plain fit that is not already good, the bend that fits the clicks best is looked for; it is used
       // only when it fits them much better (a third less error, and 2 px), so an ordinary camera is never bent by noise.
       // p.kfix (a number) uses that bend without looking — for the editor's pitch-size search.
-      if (typeof p.kfix === 'number' && Number.isFinite(p.kfix)) { if (p.kfix) M = fitK(clamp(p.kfix, -0.8, 0.5)) || M; }
+      if (typeof p.kfix === 'number' && Number.isFinite(p.kfix)) { if (p.kfix > 0) M = fitK(clamp(p.kfix, 0, 2.5)) || M; }
       else if (M && pairs.length + lns.length >= 7 && M.err >= 3) {
         let best = M;
-        for (let k = -0.6; k <= 0.3001; k += 0.02) { if (Math.abs(k) < 1e-9) continue; const m = fitK(+k.toFixed(4)); if (m && m.err < best.err) best = m; }
-        if (best !== M) for (let k = best.k - 0.015; k <= best.k + 0.0151; k += 0.005) { const m = fitK(+k.toFixed(4)); if (m && m.err < best.err) best = m; }
+        for (let k = 0.1; k <= 2.0001; k += 0.05) { const m = fitK(+k.toFixed(4)); if (m && m.err < best.err) best = m; }
+        if (best !== M) for (let k = Math.max(0.02, best.k - 0.04); k <= best.k + 0.0401; k += 0.01) { const m = fitK(+k.toFixed(4)); if (m && m.err < best.err) best = m; }
         if (best !== M && best.err < M.err * 0.65 && M.err - best.err >= 2) { best.err0 = M.err; M = best; }
       }
       if (M && withLines && !(M.err < 400)) M = null;             // a wild answer: these clicks do not pin the view down
