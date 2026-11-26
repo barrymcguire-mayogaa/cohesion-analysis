@@ -2114,8 +2114,17 @@ function pcRender(fast){
     +'<div class="pp-q'+(M&&M.err>=12?' bad':M?' ok':'')+'">'+esc(n+' point'+(n===1?'':'s')+(nl?' + '+nl+' line click'+(nl===1?'':'s'):'')+' · '+q)+'</div>'
     +(spread?'<div class="pp-q bad">⚠ '+esc(spread)+'</div>':'')
     +(hint?'<div class="pp-q pp-hint">↔ Your clicks fit a pitch <b>'+hint.len+' × '+hint.wid+' m</b> much better ('+hint.e.toFixed(1)+' px against '+M.err.toFixed(1)+')'+(hint.wid===PC.wid?': the halfway line and the far end’s lines move, the rest stay':hint.len===PC.len?': the rectangles, D and arcs move':'')+'. <button type="button" onclick="pcUseSize('+hint.len+','+hint.wid+')">Use '+hint.len+' × '+hint.wid+'</button></div>':'')
-    +(PC.ang?'<div class="pp-cam"><b>This clip is from the '+esc(PC.ang)+' camera.</b> Does it see the pitch the same way as the main camera (left goal on the left)?<div class="pp-seg"><button type="button" class="'+(PC.rev?'':'on')+'" onclick="PC.rev=false;pcRender()">Same way</button><button type="button" class="'+(PC.rev?'on':'')+'" onclick="PC.rev=true;pcRender()">The other way round</button></div></div>'
-      :'<label class="pp-chk pp-rev"><input type="checkbox"'+(PC.rev?' checked':'')+' onchange="PC.rev=this.checked"> This camera sees the pitch the other way round from the main camera</label>')
+    // WHICH GOAL IS WHICH (Barry, Nov 2026): the line-up names a goal "left" or "right" as THIS camera shows it; a camera behind a
+    // goal or on the far side shows them differently from the main camera. Asked in the main camera's terms, about the
+    // goal the user has actually clicked: "the goal you marked as the LEFT goal: on the main camera is it the left goal
+    // or the right goal?" (rev = this line-up's left goal is the main camera's right goal).
+    +(function(){ const hasA=PC.pts.some(q=>q.k[0]==='A')||PC.ln.some(q=>q.l[0]==='A'), hasB=PC.pts.some(q=>q.k[0]==='B')||PC.ln.some(q=>q.l[0]==='B');
+        if(!hasA&&!hasB) return '';
+        const about=hasA?'LEFT':'RIGHT', isLeftOnMain=hasA?!PC.rev:PC.rev;     // the asked goal is the main camera's left goal?
+        const set=l=>'PC.rev='+(hasA?(l?'false':'true'):(l?'true':'false'))+';pcRender()';
+        return '<div class="pp-cam">'+(PC.ang?'<b>This clip is from the '+esc(PC.ang)+' camera.</b> ':'')+'The goal you marked here as the <b>'+about+' goal</b>: on the <b>main camera</b>, which goal is it?'
+          +'<div class="pp-seg"><button type="button" class="'+(isLeftOnMain?'on':'')+'" onclick="'+set(true)+'">◀ Its left goal</button><button type="button" class="'+(isLeftOnMain?'':'on')+'" onclick="'+set(false)+'">Its right goal ▶</button></div>'
+          +'<div style="font-size:11px;opacity:.75;margin-top:4px">Needed for 📍 Tagged spot and the team directions. If this is the main camera, leave it as it is.</div></div>'; })()
     +'<div class="pp-q pp-size">'+(PC.manual?'Pitch size set by hand.':!n?'The pitch’s size is worked out from your clicks.'
         :parts.lenKnown?'Pitch worked out from your clicks: <b>'+PC.len+' × '+PC.wid+' m</b>'+(PC.len<=131?' (the two 65 m lines and the halfway line are one line here)':'')+'.'
         :'<b>Length not known yet</b>, so the halfway line and the '+(parts.A?'right':'left')+' end are not drawn. If they are in the picture, click the <b>halfway line</b> (or a line at the other end) and they are added in the right place.')
