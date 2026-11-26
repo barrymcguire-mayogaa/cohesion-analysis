@@ -868,7 +868,7 @@ function initDrag(){
 }
 
 // ── save / delete ─────────────────────────────────────────────
-async function savePlaylist(){
+async function savePlaylist(o){   // o.quiet: no pop-up if it fails (the automatic save after a drawing) — the status line says so instead
   if(!CUR) return;
   const btn=document.getElementById('saveBtn'); btn.disabled=true; btn.textContent='Saving…';
   try{
@@ -878,7 +878,8 @@ async function savePlaylist(){
     CUR.data=Object.assign({}, CUR.data, {items:ITEMS.map(x=>({...x}))}); if(COVER) CUR.data.cover=COVER; else delete CUR.data.cover; dirty=false;
     const st=document.getElementById('plStatus'); st.textContent='Saved ✓'; st.style.color='var(--green)';
     renderPlRows();
-  }catch(e){ alert('Could not save: '+e.message); }
+  }catch(e){ if(o&&o.quiet){ const st=document.getElementById('plStatus'); if(st){ st.textContent='Drawing kept on this page, but the playlist could not be saved ('+e.message+') — press 💾 Save'; st.style.color='var(--orange)'; } btn.disabled=false; btn.textContent='💾 Save changes'; renderSaveBar(); return; }
+    alert('Could not save: '+e.message); }
   btn.disabled=false; btn.textContent='💾 Save changes';
   renderSaveBar(); if(!dirty){ const st=document.getElementById('plStatus'); st.textContent='Saved ✓'; st.style.color='var(--green)'; }
 }
@@ -2634,7 +2635,7 @@ async function saveDraw(){
   const st=document.getElementById('plStatus'); if(st){ st.textContent=draws.length?'Drawing saved — remember 💾 Save':'Drawing removed — remember 💾 Save'; st.style.color='var(--orange)'; }
   // A saved drawing is kept at once (Barry, Nov 2026): "Save drawing" then forgetting 💾 Save lost line-ups three times. The
   // playlist is saved straight away, with whatever else was waiting to be saved; if that fails the reminder above stays.
-  if(CUR&&CAN_EDIT&&typeof savePlaylist==='function') await savePlaylist();
+  if(CUR&&CAN_EDIT&&typeof savePlaylist==='function') await savePlaylist({quiet:true});
 }
 // ── drawing on a comment (anyone who can comment) ──
 function nextCmColor(){
