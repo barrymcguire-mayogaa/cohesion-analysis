@@ -2632,6 +2632,9 @@ async function saveDraw(){
   delete it.draw;
   markDirty(); renderClips(); paintTimeline();
   const st=document.getElementById('plStatus'); if(st){ st.textContent=draws.length?'Drawing saved — remember 💾 Save':'Drawing removed — remember 💾 Save'; st.style.color='var(--orange)'; }
+  // A saved drawing is kept at once (Barry, Nov 2026): "Save drawing" then forgetting 💾 Save lost line-ups three times. The
+  // playlist is saved straight away, with whatever else was waiting to be saved; if that fails the reminder above stays.
+  if(CUR&&CAN_EDIT&&typeof savePlaylist==='function') await savePlaylist();
 }
 // ── drawing on a comment (anyone who can comment) ──
 function nextCmColor(){

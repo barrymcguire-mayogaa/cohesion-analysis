@@ -75,10 +75,10 @@ function cleanShape(s, budget) {
   switch (s.type) {
     case 'free': { const p = pts(s.pts, budget); if (!p || p.length < 2) return null; o.pts = p; break; }
     case 'line': case 'arrow': case 'darrow': case 'dist': if (!XY(['x1', 'y1', 'x2', 'y2'])) return null; break;
-    case 'pitch': {                                             // 📐 the line-up with the pitch: its size and up to 16 matched points; rev = this camera sees the pitch the other way round from the main camera
+    case 'pitch': {                                             // 📐 the line-up with the pitch: its size and up to 30 matched points (a wide, bent lens needs many); rev = this camera sees the pitch the other way round from the main camera
       o.len = num(s.len, 100, 160) || 140; o.wid = num(s.wid, 60, 100) || 85; delete o.w;
       if (!Array.isArray(s.pts)) return null; const P = [], seen = new Set();
-      for (const q of s.pts) { if (P.length >= 16 || budget.n <= 0) break; if (!q || typeof q !== 'object' || typeof q.k !== 'string' || !/^[ABH][a-z0-9]{1,6}$/.test(q.k) || seen.has(q.k)) continue;
+      for (const q of s.pts) { if (P.length >= 30 || budget.n <= 0) break; if (!q || typeof q !== 'object' || typeof q.k !== 'string' || !/^[ABH][a-z0-9]{1,6}$/.test(q.k) || seen.has(q.k)) continue;
         const x = handle(q.x), y = handle(q.y); if (x == null || y == null) continue; seen.add(q.k); P.push({ k: q.k, x, y }); budget.n--; }
       if (!P.length) return null; o.pts = P;
       if (Array.isArray(s.ln)) { const Ln = [];              // "on this line" clicks: a line's id and a spot along it, up to 24
