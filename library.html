@@ -120,6 +120,15 @@ select option{background:var(--card);}
 }
 .card-thumb{position:relative;aspect-ratio:16/9;overflow:hidden;background:#000;}
 .card-thumb img{width:100%;height:100%;object-fit:cover;transition:transform .3s;}
+/* a tile COHESION draws itself (a Bunny Stream game: no title-card picture) — the two teams' colours and crests */
+.card-drawn{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-around;padding:0 6%;transition:transform .3s;}
+.game-card:hover .card-drawn{transform:scale(1.03);}
+.card-drawn::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.45));pointer-events:none;}
+.card-drawn .cd-side{position:relative;z-index:1;width:34%;display:flex;flex-direction:column;align-items:center;gap:6px;}
+.card-thumb .card-drawn img.cd-crest{width:auto;height:auto;max-width:100%;max-height:74px;object-fit:contain;filter:drop-shadow(0 2px 6px rgba(0,0,0,.55));}
+.card-drawn .cd-ini{width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.35);border:2px solid rgba(255,255,255,.75);color:#fff;display:flex;align-items:center;justify-content:center;font:800 24px 'Barlow Condensed',sans-serif;letter-spacing:.5px;}
+.card-drawn .cd-name{font:800 13px 'Barlow Condensed',sans-serif;letter-spacing:.6px;text-transform:uppercase;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8);text-align:center;line-height:1.1;}
+.card-drawn .cd-v{position:relative;z-index:1;font:800 20px 'Barlow Condensed',sans-serif;color:#fff;background:rgba(0,0,0,.55);border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;}
 .game-card:hover .card-thumb img{transform:scale(1.03);}
 .card-thumb-overlay{
   position:absolute;inset:0;
@@ -347,6 +356,8 @@ select option{background:var(--card);}
 <script src="cohesion-labels.js"></script>
 <script src="cohesion-player.js"></script>
 <script src="cohesion-edit.js"></script>
+<script src="crests/index.js"></script>
+<script src="cohesion-crests.js"></script>
 <script src="cohesion-photos.js"></script>
 <script src="cohesion-teamsheet.js"></script>
 </head>
@@ -945,8 +956,8 @@ function renderGames(games){
         return `
         <a class="game-card" href="dashboard.html?game=${g.id}">
           <div class="card-thumb">
-            <img src="${thumbUrl}" alt="${title}"
-                 onerror="this.onerror=null;this.src='${libThumb(ytId)}'">
+            ${libDrawnTile(g)||`<img src="${thumbUrl}" alt="${title}"
+                 onerror="this.onerror=null;this.src='${libThumb(ytId)}'">`}
             <div class="card-thumb-overlay">
               <div class="card-competition">${comp}</div>
               ${g.angles&&g.angles.length>1?`<div class="card-angles">📹 ${g.angles.length}</div>`:''}
@@ -1200,6 +1211,21 @@ function libTSRefresh(g){
 // For a game uploaded without its video yet ("Add later" in the COHESION Code Room desktop app), or a wrong
 // link. Only the link changes: the half start times are shown, not edited here — changing them would not
 // move the coded events (they are stored on the video's clock), so they stay as uploaded.
+// A game whose main video is on Bunny Stream has no title-card picture: COHESION draws the tile from the game's own
+// team colours (home left, away right) and crests (cohesion-crests.js; a team with no crest shows its initials).
+function libDrawnTile(g){
+  const id=(g.angles&&g.angles[0]&&g.angles[0].youtubeId)||g.youtubeId||'';
+  if(!window.cohesionIsBunnyId||!cohesionIsBunnyId(id)) return '';
+  const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const col=c=>/^#[0-9a-f]{3,8}$/i.test(String(c||''))?c:'#1c1c26';
+  const side=n=>{ const src=window.cohCrestSrc?cohCrestSrc(n):null, ini=E(String(n||'?').split(/\s+/).map(w=>w[0]||'').join('').slice(0,3).toUpperCase());
+    return `<div class="cd-side" data-team="${E(n)}">${src?`<img class="cd-crest" src="${E(src)}" alt="" onerror="this.outerHTML='<div class=&quot;cd-ini&quot;>${ini}</div>'">`:`<div class="cd-ini">${ini}</div>`}<div class="cd-name">${E(n)}</div></div>`; };
+  return `<div class="card-drawn" style="background:linear-gradient(105deg, ${col(g.homeColor)} 0 50%, ${col(g.awayColor)} 50% 100%)">${side(g.homeTeam||'Home')}<div class="cd-v">v</div>${side(g.awayTeam||'Away')}</div>`;
+}
+// crests uploaded in Admin Hub arrive a moment after the page: put them on the drawn tiles that showed initials
+function libDrawnCrests(){ document.querySelectorAll('.card-drawn .cd-side').forEach(el=>{ const ini=el.querySelector('.cd-ini'), src=ini&&window.cohCrestSrc?cohCrestSrc(el.dataset.team):null;
+  if(src){ const im=document.createElement('img'); im.className='cd-crest'; im.alt=''; im.src=src; ini.replaceWith(im); } }); }
+if(window.cohCrestsReady) cohCrestsReady().then(()=>{ try{ libDrawnCrests(); }catch(_){} });
 function libThumb(id){ return window.cohesionVideoThumb?cohesionVideoThumb(id):'https://img.youtube.com/vi/'+id+'/hqdefault.jpg'; }   // YouTube's picture, or Bunny Stream's
 function libYtIdOf(v){ v=String(v||'').trim(); if(!v) return ''; const bn=(window.cohesionBunnyIdFromLink?cohesionBunnyIdFromLink(v):''); if(bn) return bn; const m=v.match(/(?:youtu\.be\/|[?&]v=|embed\/|shorts\/|live\/)([A-Za-z0-9_-]{11})/); if(m) return m[1]; return /^[A-Za-z0-9_-]{11}$/.test(v)?v:null; }
 function libMainVideoFill(g){
