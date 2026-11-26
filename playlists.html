@@ -353,6 +353,7 @@ body.pl-offline .cmrow,body.pl-offline .cmops,body.pl-offline #cmDrawBtn,body.pl
 .pp-h{display:flex;align-items:center;gap:8px;cursor:move;margin-bottom:6px;user-select:none;} .pp-h b{font:800 14px 'Barlow Condensed',sans-serif;letter-spacing:.6px;} .pp-h span{flex:1;color:#6f7588;font-size:11px;}
 .pp-x{border:none;background:none;color:#9aa0b4;font-size:15px;cursor:pointer;}
 .pp-step{margin:0 0 6px;color:#cfd3e0;} .pp-step b{color:#ffd600;}
+.pp-hint{background:rgba(79,195,247,.14)!important;color:#d9f2ff!important;} .pp-hint button{margin-left:6px;background:#4fc3f7;color:#04202d;border:0;border-radius:6px;padding:3px 9px;font:800 12px 'Barlow Condensed',sans-serif;cursor:pointer;}
 .cp-ln{stroke:#ffb155;stroke-opacity:0;stroke-width:7;cursor:pointer;} .cp-ln:hover{stroke-opacity:.55;} .cp-ln.set{stroke-opacity:.45;stroke-width:3;} .cp-ln.sel{stroke:#ffd600;stroke-opacity:1;stroke-width:3.2;}
 .pcloupe{position:fixed;z-index:2147483600;width:150px;height:150px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 2px #000,0 8px 22px rgba(0,0,0,.6);background-color:#000;background-repeat:no-repeat;pointer-events:none;display:none;overflow:hidden;}
 .pcloupe i,.pcloupe b{position:absolute;background:rgba(255,214,0,.9);} .pcloupe i{left:50%;top:0;width:1px;height:100%;} .pcloupe b{top:50%;left:0;height:1px;width:100%;}
@@ -2024,6 +2025,25 @@ function dPitchOpen(){
   pcRender();
 }
 function pcSize(k,v){ if(!PC) return; const n=+v; if(!Number.isFinite(n)) return; PC[k]=Math.max(k==='len'?100:60, Math.min(k==='len'?160:100, n)); pcRender(); }
+// ↔ THE PITCH'S SIZE FROM THE CLICKS (Barry, Nov 2026). The 13 / 20 / 45 / 65 m lines are measured from each goal, so the
+// halfway line and the far end's lines sit where the pitch's LENGTH puts them (a 150 m pitch has its halfway line 10 m past
+// the 65, a 140 m one 5 m); the rectangles, D and arcs sit where its WIDTH puts them. When the clicks agree much better with
+// another size than the one typed in, the panel says so and offers it — the smallest change that does it (length only, width
+// only, or both). Nothing changes until "Use" is pressed.
+function pcSizeHint(M){
+  if(!PC||!M||PC.pts.length+PC.ln.length<5) return null;
+  const key=JSON.stringify([PC.len,PC.wid,PC.pts.map(q=>[q.k,q.x,q.y]),PC.ln.map(q=>[q.l,q.x,q.y])]);
+  if(PC.hintKey===key) return PC.hint;
+  const errAt=(len,wid)=>{ const m=CohPitch.model({len, wid, pts:PC.pts, ln:PC.ln}); return m?m.err:Infinity; };
+  let bl={e:Infinity}, bw={e:Infinity}, bj={e:Infinity};
+  for(let len=125;len<=155;len+=0.5){ const e=errAt(len,PC.wid); if(e<bl.e) bl={e, len, wid:PC.wid}; }
+  for(let wid=70;wid<=95;wid+=0.5){ const e=errAt(PC.len,wid); if(e<bw.e) bw={e, len:PC.len, wid}; }
+  for(let len=125;len<=155;len+=1) for(let wid=70;wid<=95;wid+=1){ const e=errAt(len,wid); if(e<bj.e) bj={e, len, wid}; }
+  const min=Math.min(bl.e,bw.e,bj.e), pick=bl.e<=min*1.15+0.3?bl:bw.e<=min*1.15+0.3?bw:bj;
+  const good=pick.e<M.err*0.65&&M.err-pick.e>=2&&(pick.len!==PC.len||pick.wid!==PC.wid);
+  PC.hintKey=key; PC.hint=good?pick:null; return PC.hint;
+}
+function pcUseSize(len,wid){ if(!PC) return; PC.len=len; PC.wid=wid; pcRender(); }
 function pcUndoPoint(){ if(!PC) return; const all=PC.pts.map(q=>[q,PC.pts]).concat(PC.ln.map(q=>[q,PC.ln])); if(!all.length) return;   // the last one placed, a point or a line click
   const last=all.reduce((a,b)=>(b[0].seq||0)>=(a[0].seq||0)?b:a); last[1].splice(last[1].indexOf(last[0]),1); PC.nudge=null; pcRender(); }
 function pcReset(){ if(PC){ PC.pts=[]; PC.ln=[]; PC.sel='A20a'; PC.selL=null; PC.nudge=null; pcRender(); } }
@@ -2066,7 +2086,7 @@ function pcRender(fast){
     else if(far<2) spread='Only '+(far?'one click is':'no clicks are')+' on the far side of the pitch, so the lines there are a guess. Add a point there, or pick a line and click along it on the far side.'; }
   const q=M?(n===4&&!nl?'4 points fit exactly — add a 5th or 6th, or clicks along a line, to check the line-up':M.err<5?'✓ Good fit — the points sit '+M.err.toFixed(1)+' px from the lines':M.err<12?'Fair fit ('+M.err.toFixed(1)+' px) — check the points marked ⚠':'⚠ Poor fit ('+M.err.toFixed(0)+' px) — a point may be on the wrong mark, or the pitch size is off'):
     (n>=4||(nl&&n>=3)?'⚠ These points can’t pin the view down — spread them out (not all on one line)':'Place '+need+' more point'+(need===1?'':'s'));
-  const sel=PC.sel&&kp[PC.sel], selL=PC.selL&&LD[PC.selL];
+  const sel=PC.sel&&kp[PC.sel], selL=PC.selL&&LD[PC.selL], hint=pcSizeHint(M);
   const lc={}; PC.ln.forEach(t=>{ lc[t.l]=(lc[t.l]||0)+1; });
   pn.innerHTML='<div class="pp-h"><b>📐 Line up the pitch</b><span>drag here to move</span><button type="button" class="pp-x" onclick="dPitchClose(false)" title="Close without changing (Esc)">✕</button></div>'
     +'<div class="pp-step">'+(sel?'<b>Now click: '+esc(sel.label)+'</b> on the picture':selL?'<b>Now click anywhere along: '+esc(selL.label)+'</b> — several clicks, spread along it, are best':'1. Pick a point (dot) or a line on the pitch below · 2. click it on the picture · drag to adjust, ← ↑ → ↓ to nudge')+'</div>'
@@ -2074,6 +2094,7 @@ function pcRender(fast){
     +(PC.msg?'<div class="pp-msg">'+esc(PC.msg)+'</div>':'')
     +'<div class="pp-q'+(M&&M.err>=12?' bad':M?' ok':'')+'">'+esc(n+' point'+(n===1?'':'s')+(nl?' + '+nl+' line click'+(nl===1?'':'s'):'')+' · '+q)+'</div>'
     +(spread?'<div class="pp-q bad">⚠ '+esc(spread)+'</div>':'')
+    +(hint?'<div class="pp-q pp-hint">↔ Your clicks fit a pitch <b>'+hint.len+' × '+hint.wid+' m</b> much better ('+hint.e.toFixed(1)+' px against '+M.err.toFixed(1)+')'+(hint.wid===PC.wid?': the halfway line and the far end’s lines move, the rest stay':hint.len===PC.len?': the rectangles, D and arcs move':'')+'. <button type="button" onclick="pcUseSize('+hint.len+','+hint.wid+')">Use '+hint.len+' × '+hint.wid+'</button></div>':'')
     +(PC.ang?'<div class="pp-cam"><b>This clip is from the '+esc(PC.ang)+' camera.</b> Does it see the pitch the same way as the main camera (left goal on the left)?<div class="pp-seg"><button type="button" class="'+(PC.rev?'':'on')+'" onclick="PC.rev=false;pcRender()">Same way</button><button type="button" class="'+(PC.rev?'on':'')+'" onclick="PC.rev=true;pcRender()">The other way round</button></div></div>'
       :'<label class="pp-chk pp-rev"><input type="checkbox"'+(PC.rev?' checked':'')+' onchange="PC.rev=this.checked"> This camera sees the pitch the other way round from the main camera</label>')
     +'<div class="pp-row"><label>Pitch <input type="number" min="100" max="160" step="0.5" value="'+PC.len+'" onchange="pcSize(\'len\',this.value)"> × <input type="number" min="60" max="100" step="0.5" value="'+PC.wid+'" onchange="pcSize(\'wid\',this.value)"> m</label>'
