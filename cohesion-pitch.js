@@ -128,13 +128,22 @@
     const A = ks.includes('A'), B = ks.includes('B'), H = ks.includes('H'), lenKnown = (A ? 1 : 0) + (B ? 1 : 0) + (H ? 1 : 0) >= 2;
     return lenKnown || (!A && !B) ? { A: true, B: true, H: true, lenKnown } : { A, B, H: false, lenKnown: false };
   }
+  // ── lens bend: one number k. A point r from the picture's centre (r = 1 at the corners) is shown at r·(1 + k·r²):
+  // k < 0 bows lines outward (a wide "barrel" lens), k = 0 is a straight lens. dist = straight → as shown; undist = back.
+  const LCX = FW / 2, LCY = FH / 2, LR = Math.hypot(FW, FH) / 2;
+  function dist(p, k) { if (!k) return p; const x = (p[0] - LCX) / LR, y = (p[1] - LCY) / LR, f = 1 + k * (x * x + y * y); return [LCX + x * f * LR, LCY + y * f * LR]; }
+  function undist(p, k) { if (!k) return p; const x = (p[0] - LCX) / LR, y = (p[1] - LCY) / LR, rd = Math.hypot(x, y); if (rd < 1e-9) return p;
+    let ru = rd; for (let i = 0; i < 12; i++) { const f = ru * (1 + k * ru * ru) - rd, d = 1 + 3 * k * ru * ru; if (Math.abs(d) < 1e-6) break; ru -= f / d; }
+    const s = ru / rd; return [LCX + x * s * LR, LCY + y * s * LR]; }
+  // pitch metres → where it is SHOWN on the picture (nominal px), through the model's view and its lens bend
+  function projM(M, X, Y) { const r = proj(M.H, X, Y); return r && M.k ? dist(r, M.k) : r; }
   function proj(H, X, Y) { const w = H[6] * X + H[7] * Y + H[8]; if (!(w > 1e-9)) return null; return [(H[0] * X + H[1] * Y + H[2]) / w, (H[3] * X + H[4] * Y + H[5]) / w]; }
 
   // a calibration shape → its model {len, wid, H (metres → frame px), Hi, err (rms px of 1600), n, kp} or null
   const _cache = new Map();
   function model(p) {
     if (!p || !Array.isArray(p.pts)) return null;
-    const key = JSON.stringify([p.len, p.wid, p.pts, p.ln || null]);
+    const key = JSON.stringify([p.len, p.wid, p.pts, p.ln || null, p.kfix == null ? null : p.kfix]);
     if (_cache.has(key)) return _cache.get(key);
     const len = clamp(+p.len || DEF_LEN, 100, 160), wid = clamp(+p.wid || DEF_WID, 60, 100), kp = keypoints(len, wid);
     const pairs = p.pts.filter(q => q && kp[q.k] && Number.isFinite(+q.x) && Number.isFinite(+q.y));
@@ -142,36 +151,51 @@
     let M = null;
     // with line clicks: 3 or more points and at least 9 equations (a point = 2, a line click = 1); without: 4 points, as ever
     const withLines = lns.length > 0 && pairs.length >= 3 && pairs.length * 2 + lns.length >= 9;
+    // the fit for a given lens bend k (0 = a straight lens): the clicks are straightened first, the view is fitted to those,
+    // and every error is measured where the click really is on the picture
+    const fitK = k => {
+      const U = q => undist([q.x * FW, q.y * FH], k);
+      const H = withLines ? homographyLines(pairs.map(q => { const u = U(q); return { X: kp[q.k].X, Y: kp[q.k].Y, x: u[0], y: u[1] }; }), lns.map(q => { const u = U(q); return Object.assign({ x: u[0], y: u[1] }, LD[q.l].X != null ? { X: LD[q.l].X } : { Y: LD[q.l].Y }); }), len, wid)
+        : homography(pairs.map(q => [kp[q.k].X, kp[q.k].Y]), pairs.map(q => U(q)));
+      const Hi = H && inv3(H); if (!H || !Hi) return null;
+      const errs = pairs.map(q => { const r0 = proj(H, kp[q.k].X, kp[q.k].Y), r = r0 && dist(r0, k); return r ? Math.hypot(r[0] - q.x * FW, r[1] - q.y * FH) : 1e4; });
+      // a line click's error: how far it sits from the fitted line (measured on the straightened picture)
+      const lerrs = withLines ? lns.map(q => { const d = LD[q.l], a = d.X != null ? proj(H, d.X, 0) : proj(H, 0, d.Y), b = d.X != null ? proj(H, d.X, wid) : proj(H, len, d.Y); if (!a || !b) return 1e4;
+        const u = U(q), dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1; return Math.abs((u[0] - a[0]) * dy - (u[1] - a[1]) * dx) / n; }) : [];
+      const all = errs.concat(lerrs);
+      return { len, wid, H, Hi, k, n: pairs.length, nl: withLines ? lns.length : 0, kp, lines: LD, parts: partsOf(p), err: Math.sqrt(all.reduce((s, e) => s + e * e, 0) / all.length), errs, lerrs };
+    };
     if (withLines || pairs.length >= 4) {
-      const H = withLines ? homographyLines(pairs.map(q => ({ X: kp[q.k].X, Y: kp[q.k].Y, x: q.x * FW, y: q.y * FH })), lns.map(q => Object.assign({ x: q.x * FW, y: q.y * FH }, LD[q.l].X != null ? { X: LD[q.l].X } : { Y: LD[q.l].Y })), len, wid)
-        : homography(pairs.map(q => [kp[q.k].X, kp[q.k].Y]), pairs.map(q => [q.x * FW, q.y * FH]));
-      const Hi = H && inv3(H);
-      if (H && Hi) {
-        const errs = pairs.map(q => { const r = proj(H, kp[q.k].X, kp[q.k].Y); return r ? Math.hypot(r[0] - q.x * FW, r[1] - q.y * FH) : 1e4; });
-        // a line click's error: how far it sits from the fitted line on the picture
-        const lerrs = withLines ? lns.map(q => { const d = LD[q.l], a = d.X != null ? proj(H, d.X, 0) : proj(H, 0, d.Y), b = d.X != null ? proj(H, d.X, wid) : proj(H, len, d.Y); if (!a || !b) return 1e4;
-          const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1; return Math.abs((q.x * FW - a[0]) * dy - (q.y * FH - a[1]) * dx) / n; }) : [];
-        const all = errs.concat(lerrs);
-        M = { len, wid, H, Hi, n: pairs.length, nl: withLines ? lns.length : 0, kp, lines: LD, parts: partsOf(p), err: Math.sqrt(all.reduce((s, e) => s + e * e, 0) / all.length), errs, lerrs };
-        if (withLines && !(M.err < 400)) M = null;             // a wild answer: these clicks do not pin the view down
+      M = fitK(0);
+      // LENS BEND (Barry, Nov 2026): a very wide lens bows straight lines, and no straight-lens view can match that. With 7 or
+      // more clicks, and a plain fit that is not already good, the bend that fits the clicks best is looked for; it is used
+      // only when it fits them much better (a third less error, and 2 px), so an ordinary camera is never bent by noise.
+      // p.kfix (a number) uses that bend without looking — for the editor's pitch-size search.
+      if (typeof p.kfix === 'number' && Number.isFinite(p.kfix)) { if (p.kfix) M = fitK(clamp(p.kfix, -0.8, 0.5)) || M; }
+      else if (M && pairs.length + lns.length >= 7 && M.err >= 3) {
+        let best = M;
+        for (let k = -0.6; k <= 0.3001; k += 0.02) { if (Math.abs(k) < 1e-9) continue; const m = fitK(+k.toFixed(4)); if (m && m.err < best.err) best = m; }
+        if (best !== M) for (let k = best.k - 0.015; k <= best.k + 0.0151; k += 0.005) { const m = fitK(+k.toFixed(4)); if (m && m.err < best.err) best = m; }
+        if (best !== M && best.err < M.err * 0.65 && M.err - best.err >= 2) { best.err0 = M.err; M = best; }
       }
+      if (M && withLines && !(M.err < 400)) M = null;             // a wild answer: these clicks do not pin the view down
     }
     if (_cache.size > 50) _cache.clear();
     _cache.set(key, M);
     return M;
   }
   // frame fraction ↔ pitch metres
-  function toFrame(M, X, Y) { const r = proj(M.H, X, Y); return r ? [r[0] / FW, r[1] / FH] : null; }
-  function toGround(M, x, y) { const w = M.Hi[6] * x * FW + M.Hi[7] * y * FH + M.Hi[8]; if (Math.abs(w) < 1e-12) return null;
-    const X = (M.Hi[0] * x * FW + M.Hi[1] * y * FH + M.Hi[2]) / w, Y = (M.Hi[3] * x * FW + M.Hi[4] * y * FH + M.Hi[5]) / w;
+  function toFrame(M, X, Y) { const r = projM(M, X, Y); return r ? [r[0] / FW, r[1] / FH] : null; }
+  function toGround(M, x, y) { const u = undist([x * FW, y * FH], M.k || 0), px = u[0], py = u[1], w = M.Hi[6] * px + M.Hi[7] * py + M.Hi[8]; if (Math.abs(w) < 1e-12) return null;
+    const X = (M.Hi[0] * px + M.Hi[1] * py + M.Hi[2]) / w, Y = (M.Hi[3] * px + M.Hi[4] * py + M.Hi[5]) / w;
     return toFrame(M, X, Y) ? [X, Y] : null; }        // a point above the horizon is not on the grass
   function groundDist(M, a, b) { const g1 = toGround(M, a[0], a[1]), g2 = toGround(M, b[0], b[1]); return g1 && g2 ? Math.hypot(g2[0] - g1[0], g2[1] - g1[1]) : null; }
   // a circle of `metres` radius on the grass at frame point (x, y) → its ellipse on the picture {cx, cy, rx, ry, rot}
   // (rx, ry as fractions of the frame's width / height; rot in degrees) — from the projected circle's principal axes
   function groundEllipse(M, x, y, metres) {
     const g = toGround(M, x, y); if (!g) return null;
-    const P = []; for (let i = 0; i < 48; i++) { const a = i / 48 * 2 * Math.PI, q = proj(M.H, g[0] + metres * Math.cos(a), g[1] + metres * Math.sin(a)); if (!q) return null; P.push(q); }
-    const c = proj(M.H, g[0], g[1]); if (!c) return null;
+    const P = []; for (let i = 0; i < 48; i++) { const a = i / 48 * 2 * Math.PI, q = projM(M, g[0] + metres * Math.cos(a), g[1] + metres * Math.sin(a)); if (!q) return null; P.push(q); }
+    const c = projM(M, g[0], g[1]); if (!c) return null;
     const mx = P.reduce((s, p) => s + p[0], 0) / P.length, my = P.reduce((s, p) => s + p[1], 0) / P.length;
     let sxx = 0, syy = 0, sxy = 0; P.forEach(p => { const dx = p[0] - mx, dy = p[1] - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; });
     sxx /= P.length; syy /= P.length; sxy /= P.length;
@@ -215,10 +239,10 @@
     o = o || {}; const col = o.color || '#ffffff', op = o.opacity != null ? o.opacity : 0.72, k = clamp(H / 480, 0.6, 2.4);
     let d = '';
     markings(M.len, M.wid, M.parts).forEach(poly => { let pen = false;
-      sample(poly).forEach(p => { const r = proj(M.H, p[0], p[1]); const ok = r && r[0] > -FW && r[0] < 2 * FW && r[1] > -FH && r[1] < 2 * FH;
+      sample(poly).forEach(p => { const r = projM(M, p[0], p[1]); const ok = r && r[0] > -FW && r[0] < 2 * FW && r[1] > -FH && r[1] < 2 * FH;
         if (!ok) { pen = false; return; } d += (pen ? 'L' : 'M') + f1(r[0] / FW * W) + ' ' + f1(r[1] / FH * H); pen = true; }); });
     let dots = '';
-    spots(M.len, M.wid, M.parts).forEach(p => { const r = proj(M.H, p[0], p[1]); if (r) dots += '<circle cx="' + f1(r[0] / FW * W) + '" cy="' + f1(r[1] / FH * H) + '" r="' + f1(2.4 * k) + '" fill="' + col + '" fill-opacity="' + op + '"/>'; });
+    spots(M.len, M.wid, M.parts).forEach(p => { const r = projM(M, p[0], p[1]); if (r) dots += '<circle cx="' + f1(r[0] / FW * W) + '" cy="' + f1(r[1] / FH * H) + '" r="' + f1(2.4 * k) + '" fill="' + col + '" fill-opacity="' + op + '"/>'; });
     // o.faint — the lined-up pitch as it is SHOWN on a drawing (Barry, Nov 2026): barely there, a thin light line with no dark
     // edge, so it reads as the pitch's own paint and never competes with the drawing. (Lining up itself keeps the bold lines.)
     if (o.faint) return '<g class="ct-pitch" pointer-events="none"><path d="' + d + '" fill="none" stroke="' + col + '" stroke-opacity="' + op + '" stroke-width="' + f1(1.1 * k) + '" stroke-linejoin="round"/></g>';
@@ -369,7 +393,7 @@
     o = o || {}; if (!M || !pos || !Array.isArray(pos.pl)) return '';
     const R = positions(M, pos), k = clamp(H / 480, 0.6, 2.4); let g = '';
     if (pos.hull) ['a', 'b'].forEach(t => { const T = R[t]; if (!T || !T.hull || T.hull.length < 3) return; const c = teamOf(pos, t).color;
-      let d = '', pen = false; sample(T.hull.concat([T.hull[0]])).forEach(p => { const q = proj(M.H, p[0], p[1]); if (!q) { pen = false; return; } d += (pen ? 'L' : 'M') + f1(q[0] / FW * W) + ' ' + f1(q[1] / FH * H); pen = true; });
+      let d = '', pen = false; sample(T.hull.concat([T.hull[0]])).forEach(p => { const q = projM(M, p[0], p[1]); if (!q) { pen = false; return; } d += (pen ? 'L' : 'M') + f1(q[0] / FW * W) + ' ' + f1(q[1] / FH * H); pen = true; });
       g += '<path d="' + d + 'Z" fill="' + c + '" fill-opacity="0.16" stroke="' + c + '" stroke-width="' + f1(2 * k) + '" stroke-dasharray="' + f1(8 * k) + ' ' + f1(6 * k) + '" stroke-linejoin="round"/>'; });
     if (pos.dots !== false) {
       R.pl.forEach(q => { const e = groundEllipse(M, q.x, q.y, 1); if (!e) return; const c = teamOf(pos, q.s).color, on = o.sel === q.i;

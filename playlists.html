@@ -2035,7 +2035,7 @@ function pcSizeHint(M){
   if(!PC||!M||PC.pts.length+PC.ln.length<5) return null;
   const key=JSON.stringify([PC.len,PC.wid,PC.pts.map(q=>[q.k,q.x,q.y]),PC.ln.map(q=>[q.l,q.x,q.y])]);
   if(PC.hintKey===key) return PC.hint;
-  const errAt=(len,wid)=>{ const m=CohPitch.model({len, wid, pts:PC.pts, ln:PC.ln}); return m?m.err:Infinity; };
+  const errAt=(len,wid)=>{ const m=CohPitch.model({len, wid, pts:PC.pts, ln:PC.ln, kfix:M.k||0}); return m?m.err:Infinity; };   // (the lens bend already found is kept while sizes are tried)
   let bl={e:Infinity}, bw={e:Infinity}, bj={e:Infinity};
   for(let len=125;len<=155;len+=0.5){ const e=errAt(len,PC.wid); if(e<bl.e) bl={e, len, wid:PC.wid}; }
   for(let wid=70;wid<=95;wid+=0.5){ const e=errAt(PC.len,wid); if(e<bw.e) bw={e, len:PC.len, wid}; }
@@ -2056,7 +2056,8 @@ function pcAutoSize(){
   const key=JSON.stringify([PC.pts.map(q=>[q.k,q.x,q.y]),PC.ln.map(q=>[q.l,q.x,q.y])]); if(PC.autoKey===key) return; PC.autoKey=key;
   if(CohPitch.partsOf(shape()).lenKnown&&PC.pts.length>=4){
     let best={e:Infinity, len:PC.len};
-    for(let len=125;len<=155;len+=0.5){ const m=CohPitch.model({len, wid:PC.wid, pts:PC.pts, ln:PC.ln}); if(m&&m.err<best.e-1e-9) best={e:m.err, len}; }
+    const k0=(CohPitch.model(shape())||{}).k||0;                         // the lens bend at the size so far, kept while lengths are tried
+    for(let len=125;len<=155;len+=0.5){ const m=CohPitch.model({len, wid:PC.wid, pts:PC.pts, ln:PC.ln, kfix:k0}); if(m&&m.err<best.e-1e-9) best={e:m.err, len}; }
     if(best.e<Infinity) PC.len=best.len;
   } else if(!CohPitch.partsOf(shape()).lenKnown) PC.len=CohPitch.DEF_LEN;
   const M=CohPitch.model(shape()), h=M?pcSizeHint(M):null;
@@ -2113,6 +2114,7 @@ function pcRender(fast){
     +(PC.msg?'<div class="pp-msg">'+esc(PC.msg)+'</div>':'')
     +'<div class="pp-q'+(M&&M.err>=12?' bad':M?' ok':'')+'">'+esc(n+' point'+(n===1?'':'s')+(nl?' + '+nl+' line click'+(nl===1?'':'s'):'')+' · '+q)+'</div>'
     +(spread?'<div class="pp-q bad">⚠ '+esc(spread)+'</div>':'')
+    +(M&&M.k?'<div class="pp-q pp-hint">🔍 Wide lens: this camera bends straight lines, so the pitch lines are drawn with the same bend (it fits your clicks '+M.err.toFixed(1)+' px against '+(M.err0||0).toFixed(1)+' for a straight lens). Clicks near the left and right edges of the picture help most.</div>':'')
     +(hint?'<div class="pp-q pp-hint">↔ Your clicks fit a pitch <b>'+hint.len+' × '+hint.wid+' m</b> much better ('+hint.e.toFixed(1)+' px against '+M.err.toFixed(1)+')'+(hint.wid===PC.wid?': the halfway line and the far end’s lines move, the rest stay':hint.len===PC.len?': the rectangles, D and arcs move':'')+'. <button type="button" onclick="pcUseSize('+hint.len+','+hint.wid+')">Use '+hint.len+' × '+hint.wid+'</button></div>':'')
     // WHICH GOAL IS WHICH (Barry, Nov 2026): the line-up names a goal "left" or "right" as THIS camera shows it; a camera behind a
     // goal or on the far side shows them differently from the main camera. Asked in the main camera's terms, about the
