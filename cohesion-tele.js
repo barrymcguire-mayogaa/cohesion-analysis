@@ -209,7 +209,7 @@
       }
       case 'pos': {                                            // 👥 the players at their spots (discs on the grass, numbers, team shapes)
         const C = CP(), M = opts.pitchM; if (!C || !M) break;
-        o = C.posFrameSvg(M, s, W, H, { sel: opts.posSel });
+        o = C.posFrameSvg(M, opts.posHull == null ? s : Object.assign({}, s, { hull: !!opts.posHull }), W, H, { sel: opts.posSel });   // (posHull: a viewer's own team-shapes on / off)
         break;
       }
       case 'dist': {                                           // 📏 a distance on the grass

@@ -187,6 +187,15 @@ header{height:54px;background:var(--panel);border-bottom:1px solid var(--border)
 /* telestration (cohesion-tele.js) — broadcast-style drawing on the video's 16:9 picture */
 #drawSvg{position:absolute;display:none;z-index:6;overflow:visible;touch-action:none;}
 #drawSvg.author{cursor:crosshair;}
+/* 👥 the overhead map as the viewer's own window over the video */
+.pvmap{position:absolute;z-index:7;display:none;background:rgba(11,13,18,.9);border:1px solid rgba(255,255,255,.22);border-radius:8px;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.45);touch-action:none;user-select:none;-webkit-user-select:none;}
+.pvmap.drag{opacity:.85;}
+.pvmap .pv-bar{display:flex;align-items:center;gap:6px;padding:4px 6px;background:rgba(255,255,255,.08);cursor:grab;font:800 11px 'Barlow Condensed',sans-serif;letter-spacing:.8px;color:#e6e7ee;}
+.pvmap.drag .pv-bar{cursor:grabbing;}
+.pvmap .pv-bar span{flex:1;white-space:nowrap;}
+.pvmap .pv-bar button{font:800 11px 'Barlow Condensed',sans-serif;letter-spacing:.4px;color:#e6e7ee;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);border-radius:5px;padding:2px 7px;min-height:22px;cursor:pointer;}
+.pvmap .pv-bar button.on{background:#4fc3f7;border-color:#4fc3f7;color:#04202d;}
+.pvmap svg{display:block;}
 #drawSvg.author.t-select{cursor:default;}
 /* the freeze: YouTube held on the exact frame; our layer covers its pause overlays and catches the pointer */
 .freeze{position:absolute;inset:0;z-index:5;display:none;pointer-events:auto;cursor:default;overflow:hidden;}
@@ -1611,6 +1620,46 @@ function vidRect(){
   let w=W,h=W/ar; if(h>H){ h=H; w=H*ar; }
   return {x:(W-w)/2, y:(H-h)/2, w, h};
 }
+// ── 👥 THE VIEWER'S OWN VIEW OF MARKED PLAYERS (Barry, Nov 2026) ───────────────────────────────────────────────────────
+// When a drawing with marked players is SHOWN (not while it is being drawn), the overhead map is its own little window
+// over the video instead of part of the picture: drag it by its bar, ▁ folds it to the bar, ▢ opens it again, and
+// "Shapes" turns the dashed team shapes on / off (on the picture and on the map) — just the players, or the grouping.
+// These are each viewer's own choices (kept in this browser); the drawing itself is not changed. The map starts in the
+// corner the drawing's author chose (top right for new drawings).
+let PV={hull:null, x:null, y:null, min:false};
+try{ const j=JSON.parse(localStorage.getItem('coh_pvMap')||'null'); if(j&&typeof j==='object') PV=Object.assign(PV, {hull:typeof j.hull==='boolean'?j.hull:null, min:!!j.min}); }catch(_){}
+function pvKeep(){ try{ localStorage.setItem('coh_pvMap', JSON.stringify({hull:PV.hull, min:PV.min})); }catch(_){} }
+function pvHull(pos){ return PV.hull==null?!!pos.hull:PV.hull; }
+// the first shown drawing that has marked players on a lined-up pitch → {pos, M}
+function pvFind(){
+  if(drawMode||!dispLayers||!window.CohPitch) return null;
+  for(const L of dispLayers){ const sh=(L&&L.shapes)||[], pos=sh.find(x=>x&&x.type==='pos'), pit=sh.find(x=>x&&x.type==='pitch'), M=pos&&pit?CohPitch.model(pit):null; if(pos&&M) return {pos, M}; }
+  return null;
+}
+function pvMapRender(pv){
+  const host=document.querySelector('.stage .vid'); let b=document.getElementById('pvMap');
+  if(!pv||!host||!pv.pos.map||pv.pos.map==='off'){ if(b) b.style.display='none'; return; }
+  if(!b){ b=document.createElement('div'); b.id='pvMap'; b.className='pvmap'; host.appendChild(b);
+    let dg=null;
+    b.addEventListener('pointerdown',e=>{ if(!e.target.closest('.pv-bar')||e.target.closest('button')) return; e.preventDefault(); const r=vidRect(); dg={dx:e.clientX-b.offsetLeft, dy:e.clientY-b.offsetTop, r}; try{ b.setPointerCapture(e.pointerId); }catch(_){} b.classList.add('drag'); });
+    b.addEventListener('pointermove',e=>{ if(!dg) return; const r=dg.r, x=Math.max(r.x, Math.min(r.x+r.w-b.offsetWidth, e.clientX-dg.dx)), y=Math.max(r.y, Math.min(r.y+r.h-b.offsetHeight, e.clientY-dg.dy));
+      b.style.left=x+'px'; b.style.top=y+'px'; PV.x=(x-r.x)/r.w; PV.y=(y-r.y)/r.h; });
+    const up=()=>{ dg=null; b.classList.remove('drag'); }; b.addEventListener('pointerup',up); b.addEventListener('pointercancel',up);
+    b.addEventListener('click',e=>{ const a=e.target.closest('button'); if(!a) return; e.stopPropagation();
+      if(a.dataset.pv==='min'){ PV.min=!PV.min; } else if(a.dataset.pv==='hull'){ const cur=pvFind(); PV.hull=!(cur?pvHull(cur.pos):true); }
+      pvKeep(); dRender(); });
+  }
+  const r=vidRect(), w=Math.round(Math.max(150, Math.min(360, r.w*0.26))), hull=pvHull(pv.pos);
+  const map=CohPitch.posMap(pv.M, pv.pos, 0, 0, w, {caption:true, hull});
+  b.innerHTML='<div class="pv-bar" title="Drag to move the map"><span>⠿ MAP</span><button type="button" data-pv="hull" class="'+(hull?'on':'')+'" title="Team shapes (the dashed outlines) on / off — on the picture and on the map">Shapes</button>'
+    +'<button type="button" data-pv="min" title="'+(PV.min?'Open the map':'Fold the map away')+'" aria-label="'+(PV.min?'Open the map':'Fold the map away')+'">'+(PV.min?'▢':'▁')+'</button></div>'
+    +(PV.min?'':'<svg width="'+w+'" height="'+Math.ceil(map.h)+'" viewBox="0 0 '+w+' '+Math.ceil(map.h)+'">'+map.svg+'</svg>');
+  b.style.width=w+'px'; b.style.display='block';
+  const m=Math.round(r.w*0.015), bh=b.offsetHeight, c=pv.pos.map;
+  let x=PV.x!=null?r.x+PV.x*r.w:(c[1]==='l'?r.x+m:r.x+r.w-w-m), y=PV.y!=null?r.y+PV.y*r.h:(c[0]==='t'?r.y+m:r.y+r.h-bh-m);
+  x=Math.max(r.x, Math.min(r.x+r.w-w, x)); y=Math.max(r.y, Math.min(r.y+r.h-bh, y));
+  b.style.left=x+'px'; b.style.top=y+'px';
+}
 const photoOf=(team,name)=>{ try{ return team&&typeof cohPhotoSrc==='function'?cohPhotoSrc(team,name):null; }catch(_){ return null; } };
 function tagTeams(layers){ const s=new Set(); (layers||[]).forEach(L=>(L.shapes||[]).forEach(x=>{ if(x&&x.type==='tag'&&x.team) s.add(x.team); })); return [...s]; }
 function loadTagPhotos(layers){ const t=tagTeams(layers); if(t.length&&typeof cohPhotosReady==='function') cohPhotosReady(t).then(()=>{ if(drawMode&&ED) ED.render(); else if(dispLayers) dRender(); }).catch(()=>{}); }
@@ -1627,7 +1676,9 @@ function sizeDrawSvg(){
 function dRender(){
   const s=document.getElementById('drawSvg'); if(!s||drawMode) return;
   const W=+s.getAttribute('width')||1, H=+s.getAttribute('height')||1;
-  s.innerHTML=CohTele.render(dispLayers||[],W,H,{id:'cv',photo:photoOf,frame:teleFrame});
+  const pv=pvFind();
+  s.innerHTML=CohTele.render(dispLayers||[],W,H,Object.assign({id:'cv',photo:photoOf,frame:teleFrame}, pv?{posMap:false, posHull:pvHull(pv.pos)}:{}));
+  pvMapRender(pv);
   if(s._shown!==dispLayers){ s._shown=dispLayers; if(dispLayers&&dispLayers.length){ s.classList.remove('ct-fade'); void s.getBoundingClientRect(); s.classList.add('ct-fade'); } }   // a drawing appearing fades in
 }
 // the picture of the frame under the drawing, for magnifiers: the still being drawn on, the moment's saved still, or a
@@ -1716,7 +1767,7 @@ function showMoment(m){
   sizeDrawSvg(); paintTimeline();
 }
 function hideMoment(){
-  dispLayers=null; dispShapes=null; MOMENT=null; freezeHide();
+  dispLayers=null; dispShapes=null; MOMENT=null; freezeHide(); pvMapRender(null);
   if(!drawMode){ const s=document.getElementById('drawSvg'); if(s){ s.style.display='none'; s.innerHTML=''; } }
   const g=document.getElementById('drawGo'); if(g) g.style.display='none';
   document.querySelectorAll('#cmList .cmitem.focus').forEach(x=>x.classList.remove('focus'));
@@ -2117,7 +2168,7 @@ function dPosOpen(){
   const p=ED.getPos(), pit=ED.getPitch(), it=ITEMS[playIdx]||{};
   const names=String(it.gameTitle||'').split(/\s+v(?:s\.?)?\s+/i).map(s=>s.trim()).filter(Boolean);
   const T=p?{ta:Object.assign({name:'Team A', color:'#e53935'}, p.ta||{}), tb:Object.assign({name:'Team B', color:'#1e88e5'}, p.tb||{})}:ppTeams(names);
-  PP={ta:T.ta, tb:T.tb, pl:p?p.pl.map(q=>Object.assign({},q)):[], map:p?(p.map||'br'):'br', hull:p?!!p.hull:true, dots:p?p.dots!==false:true, adef:p&&p.adef||null,
+  PP={ta:T.ta, tb:T.tb, pl:p?p.pl.map(q=>Object.assign({},q)):[], map:p?(p.map||'br'):'tr', hull:p?!!p.hull:true, dots:p?p.dots!==false:true, adef:p&&p.adef||null,
     lines:!!(pit&&pit.show!==false), side:'a', sel:null, drag:null, msg:'', teams:[], orig:p, origLines:!!(pit&&pit.show!==false)};
   // the team sheets (names, numbers) — and the real team names when the clip's game has them
   tagPlayers().then(teams=>{ if(!PP) return; PP.teams=teams||[];
