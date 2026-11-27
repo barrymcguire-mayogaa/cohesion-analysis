@@ -2902,14 +2902,16 @@ async function processGame(){
     // They are RE-READ here (the game list on this page was loaded when the page opened and can be behind).
     // A new game takes them from the file when it is a Code Room export.
     const sidesN = o => (o && typeof o === 'object' && !Array.isArray(o)) ? ['home','away'].reduce((a,s) => a + (Array.isArray(o[s]) ? o[s].length : 0), 0) : 0;
-    let keepRosters = null, keepKeepers = null;
+    let keepRosters = null, keepKeepers = null, keepPitch = null, keepDir = null;   // (📐 Pitch set-up and ⇆ direction of play are set in Code Room and carried forward the same way)
     if(isReparse){
       const rIdxForRoster = parseInt(document.getElementById('reparseGame').value);
       const exMeta = (!isNaN(rIdxForRoster) && reparseGames[rIdxForRoster]) || null;
       existingPlayerRoster = exMeta ? exMeta.playerRoster : undefined;
       let nowMeta = exMeta;
       try{ let fm = (await cohesionRead({ action:'gameBundle', id: gameId })).meta; if(typeof fm === 'string') fm = JSON.parse(fm); if(fm && typeof fm === 'object') nowMeta = fm; }catch(_){}
-      if(nowMeta){ if(sidesN(nowMeta.rosters)) keepRosters = nowMeta.rosters; if(sidesN(nowMeta.keepers)) keepKeepers = nowMeta.keepers; }
+      if(nowMeta){ if(sidesN(nowMeta.rosters)) keepRosters = nowMeta.rosters; if(sidesN(nowMeta.keepers)) keepKeepers = nowMeta.keepers;
+        if(nowMeta.pitchSetup && typeof nowMeta.pitchSetup === 'object' && Object.keys(nowMeta.pitchSetup).length) keepPitch = nowMeta.pitchSetup;
+        if(nowMeta.dirOfPlay && typeof nowMeta.dirOfPlay === 'object') keepDir = nowMeta.dirOfPlay; }
     }
     if(!keepRosters && xmlCarry && sidesN(xmlCarry.rosters)) keepRosters = xmlCarry.rosters;
     if(!keepKeepers && xmlCarry && sidesN(xmlCarry.keepers)) keepKeepers = xmlCarry.keepers;
@@ -2946,6 +2948,8 @@ async function processGame(){
       ...(existingPlayerRoster ? {playerRoster: existingPlayerRoster} : {}),
       ...(keepRosters ? {rosters: keepRosters} : {}),
       ...(keepKeepers ? {keepers: keepKeepers} : {}),
+      ...(keepPitch ? {pitchSetup: keepPitch} : {}),
+      ...(keepDir ? {dirOfPlay: keepDir} : {}),
       ...(metaRows ? {rows: metaRows} : {}),
       ...(metaPeriods ? {scPeriods: metaPeriods} : {}),
     };

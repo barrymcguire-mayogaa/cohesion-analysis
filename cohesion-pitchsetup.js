@@ -64,8 +64,9 @@
     const free = C().cameraFit(refs.map(refOf)), gs = gameSize(); if (!free) return null;
     if (!gs) return free;
     const fx = C().cameraFit(refs.map(refOf), { size: gs }); if (!fx) return free;
-    // the game has one pitch: the size another camera found is used unless this camera's clicks plainly disagree
-    if (!free.parts.lenKnown || fx.err <= Math.max(free.err * 1.5, free.err + 3)) { fx.sizeFrom = 'game'; return fx; }
+    // the game has one pitch: the size another camera found is used unless this camera's clicks plainly disagree with it
+    // (a single wide shot pins the width only loosely, so a fit that is still fair at the game's size takes that size)
+    if (!free.parts.lenKnown || fx.err < 10 || fx.err <= Math.max(free.err * 1.5, free.err + 3)) { fx.sizeFrom = 'game'; return fx; }
     free.sizeClash = gs; return free;
   }
   function draftOK(d) { return !!(d && C().model({ pts: d.pts, ln: d.ln })); }
@@ -82,7 +83,7 @@
     const miss = ['left end', 'middle', 'right end'].filter((_, i) => !hit[i]);
     return miss.length ? 'Nothing clicked at the ' + miss.join(' or the ') + ' yet — a moment looking there would firm that part up.' : 'Clicks at both ends and the middle.';
   }
-  const rate = e => e < 4 ? ['good', '✓ Good'] : e < 8 ? ['fair', 'Fair'] : ['poor', '⚠ Poor'];
+  const rate = e => e < 4 ? ['good', '✓ Good'] : e < 10 ? ['fair', 'Fair'] : ['poor', '⚠ Poor'];
 
   // ── the window ──
   function css() { if (document.getElementById('cpsCss')) return; const st = document.createElement('style'); st.id = 'cpsCss';
