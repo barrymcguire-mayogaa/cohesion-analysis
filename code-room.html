@@ -589,6 +589,8 @@ body.crfit .crsv{flex:1;min-height:0;}
 <script src="crests/counties.js"></script>
 <script src="cohesion-edit.js"></script>
 <script src="cohesion-player.js"></script>
+<script src="cohesion-pitch.js"></script>
+<script src="cohesion-pitchsetup.js"></script>
 <script src="cohesion-xml.js"></script>
 <script src="cohesion-photos.js"></script>
 <script src="cohesion-teamsheet.js"></script>
@@ -664,6 +666,7 @@ body.crfit .crsv{flex:1;min-height:0;}
       <button onclick="crPlayersPopup()" style="border-radius:8px;padding:9px 14px;font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.5px;cursor:pointer;border:1px solid var(--border);background:var(--card);color:var(--t1);" title="Rename a player across every event in this game">👥 Players</button>
       <button onclick="crTeamSheetEdit()" style="border-radius:8px;padding:9px 14px;font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.5px;cursor:pointer;border:1px solid var(--border);background:var(--card);color:var(--t1);" title="This game's team sheets — each team's 1–15 and subs, with jersey numbers">👕 Team sheets</button>
       <button id="crDirBtn" onclick="crDirOpen()" style="border-radius:8px;padding:9px 14px;font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.5px;cursor:pointer;border:1px solid var(--border);background:var(--card);color:var(--t1);" title="Direction of play — which goal each team attacks in each half, as the main camera sees the pitch (used to put tagged shots and kickouts on the frame)">⇆ Direction</button>
+      <button id="crPitchBtn" onclick="cohPitchSetup.open()" style="display:none;border-radius:8px;padding:9px 14px;font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.5px;cursor:pointer;border:1px solid var(--border);background:var(--card);color:var(--t1);" title="Line the pitch up for this camera, once for the game">📐 Pitch set-up</button>
       <button id="crKprBtn" onclick="crKprToggle()" style="border-radius:8px;padding:9px 14px;font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.5px;cursor:pointer;border:1px solid var(--border);background:var(--card);color:var(--t1);" title="Goalkeepers — who takes each team's kickouts in this game (fills Kickout Taken By)">🧤 Goalkeepers</button>
       <button id="crSubsBtn" onclick="crSubsToggle()" style="border-radius:8px;padding:9px 14px;font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.5px;cursor:pointer;border:1px solid var(--border);background:var(--card);color:var(--t1);" title="Subs — type each team's substitutions from the match report (minute, off, on), check each against the video, and they become SUB rows (cohesion-subs.js)">🔁 Subs</button>
       <button onclick="crExportXmlManual()" style="border-radius:8px;padding:9px 14px;font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.5px;cursor:pointer;border:1px solid var(--accent);background:var(--accent-bg);color:var(--accent);">⬇ Export XML</button>
@@ -3906,6 +3909,7 @@ function crLocalExtras(){
   const L={ rosters:{home:Array.isArray(R.home)?R.home:[], away:Array.isArray(R.away)?R.away:[]}, keepers:crKprClean(GAME),
            homeColor:GAME.homeColor||'', awayColor:GAME.awayColor||'', competition:GAME.competition||'', date:GAME.date||'' };
   if(GAME.dirOfPlay) L.dirOfPlay=GAME.dirOfPlay;
+  if(GAME.pitchSetup) L.pitchSetup=GAME.pitchSetup;   // 📐 Pitch set-up (cohesion-pitchsetup.js)
   if(GAME.youtubeId) L.youtubeId=GAME.youtubeId;   // a YouTube-link session: the video it is coded against (never keeps a backup alive on its own)
   return L;
 }
@@ -3955,6 +3959,7 @@ async function crRestoreBackup(){
     GAME.rosters={home:arr(L.rosters,'home'), away:arr(L.rosters,'away')};
     GAME.keepers={home:arr(L.keepers,'home'), away:arr(L.keepers,'away')};
     if(L.dirOfPlay&&typeof L.dirOfPlay==='object') GAME.dirOfPlay=L.dirOfPlay;
+    if(L.pitchSetup&&typeof L.pitchSetup==='object') GAME.pitchSetup=L.pitchSetup;
     if(GAME.youtubeId&&cohesionYtIdFromLink(L.youtubeId)) GAME.youtubeId=L.youtubeId;   // the events are on THAT video's clock
   }
   (bk.updates||[]).forEach(u=>{ const e=EVENTS.find(x=>String(x._rowId)===String(u.id)); if(e){ Object.keys(e).forEach(k=>{if(k!=='_rowId')delete e[k];}); Object.assign(e,u.data); e._dirty=true; } });

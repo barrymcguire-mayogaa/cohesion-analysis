@@ -75,6 +75,15 @@
     const d = P.reduce((s, p) => s + Math.hypot(p[0] - cx, p[1] - cy), 0) / n || 1, k = Math.SQRT2 / d; return [k, 0, -k * cx, 0, k, -k * cy, 0, 0, 1]; }
   const ap = (T, p) => [T[0] * p[0] + T[1] * p[1] + T[2], T[3] * p[0] + T[4] * p[1] + T[5]];
 
+  // A view's scale and SIGN: the clicked marks are in front of the camera, so their depth (the third row) must come out
+  // positive, and is scaled to about 1. (Dividing by the bottom-right number, as until Nov 2026, flips the sign whenever
+  // the pitch's own corner — X = 0, Y = 0 — is behind the camera, e.g. a sideline camera turned well to the right: every
+  // mark then counted as "behind the camera" and a perfectly good line-up was refused.)
+  function hNorm(H, pts) {
+    const w = pts.map(p => H[6] * p[0] + H[7] * p[1] + H[8]).sort((a, b) => a - b); if (!w.length) return null;
+    const m = w[Math.floor(w.length / 2)]; if (!(Math.abs(m) > 1e-14)) return null;
+    return H.map(v => v / m);
+  }
   // the homography taking pitch metres [X, Y] to frame pixels [x, y] (least squares over every pair); null when the
   // points do not pin the view down (fewer than 4, or (nearly) all on one line)
   function homography(src, dst) {
@@ -86,7 +95,7 @@
     const h = solve(AtA, Atb); if (!h) return null;
     const Tdi = inv3(Td); if (!Tdi) return null;
     let H = mul3(mul3(Tdi, h.concat([1])), Ts);
-    const s = H[8]; if (Math.abs(s) < 1e-14) return null; H = H.map(v => v / s);
+    H = hNorm(H, src); if (!H) return null;
     // points (nearly) all on one line fit many views: refuse unless three of them span a real triangle (20 m² or more)
     let big = 0; for (let i = 0; i < src.length && big < 20; i++) for (let j = i + 1; j < src.length && big < 20; j++) for (let k = j + 1; k < src.length; k++) {
       const a = Math.abs((src[j][0] - src[i][0]) * (src[k][1] - src[i][1]) - (src[j][1] - src[i][1]) * (src[k][0] - src[i][0])) / 2; if (a > big) big = a; }
@@ -117,7 +126,7 @@
     L.forEach(l => { const [u, v] = ap(Ti, [l.x, l.y]); if (l.X != null) eqX(u, v, (l.X - cx) * k); else eqY(u, v, (l.Y - cy) * k); });
     const g = solve(AtA, Atb); if (!g || g.some(v => !Number.isFinite(v))) return null;
     const G = mul3(mul3([1 / k, 0, cx, 0, 1 / k, cy, 0, 0, 1], g.concat([1])), Ti), H = inv3(G); if (!H || Math.abs(H[8]) < 1e-14) return null;
-    return H.map(v => v / H[8]);
+    return hNorm(H, P.map(p => [p.X, p.Y]).concat(L.filter(l => l.X != null).map(l => [l.X, wid / 2]), L.filter(l => l.X == null).map(l => [len / 2, l.Y])));
   }
   // What a line-up's clicks say about the pitch. The 13 / 20 / 45 / 65 m lines are measured from each goal, so clicks at ONE
   // end say nothing about the pitch's length: where the halfway line and the other end's lines are is then unknown. The
@@ -470,10 +479,30 @@
     }
     return { x, cost: c, r };
   }
+  // a spot on the picture (nominal px) → where it is on the grass, for camera `cam` pointing as `v` (null above the horizon)
+  function camGround(cam, v, x, y) {
+    const u = cam.k ? undist([x, y], cam.k) : [x, y], B = v._b || (v._b = camVec(v)), c = Math.cos(cam.roll || 0), s = Math.sin(cam.roll || 0);
+    const xc = (u[0] - FW / 2) / v.f, yc = (u[1] - FH / 2) / v.f, xr = c * xc - s * yc, yd = s * xc + c * yc;       // undo the lean
+    const d = [B.f[0] + xr * B.r[0] + yd * B.d[0], B.f[1] + xr * B.r[1] + yd * B.d[1], B.f[2] + xr * B.r[2] + yd * B.d[2]];
+    if (!(d[2] < -1e-9)) return null; const t = cam.z / -d[2]; return [cam.x + t * d[0], cam.y + t * d[1]]; }
+  // the pitch markings for a camera fit, as that view shows them (the same drawing as linesSvg)
+  function camLinesSvg(F, v, W, H, o) {
+    if (!F || !v) return '';
+    o = o || {}; const col = o.color || '#ffffff', op = o.opacity != null ? o.opacity : 0.72, k = clamp(H / 480, 0.6, 2.4);
+    let d = '';
+    markings(F.len, F.wid, F.parts).forEach(poly => { let pen = false;
+      sample(poly).forEach(p => { const r = camProject(F.cam, v, p[0], p[1]); const ok = r && r[0] > -FW && r[0] < 2 * FW && r[1] > -FH && r[1] < 2 * FH;
+        if (!ok) { pen = false; return; } d += (pen ? 'L' : 'M') + f1(r[0] / FW * W) + ' ' + f1(r[1] / FH * H); pen = true; }); });
+    return '<g class="ct-pitch" pointer-events="none"><path d="' + d + '" fill="none" stroke="#000" stroke-opacity="' + (op * 0.45) + '" stroke-width="' + f1(3.4 * k) + '" stroke-linejoin="round"/>'
+      + '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-opacity="' + op + '" stroke-width="' + f1(1.7 * k) + '" stroke-linejoin="round"/></g>';
+  }
   // o.size {len, wid}: the pitch's size is already known (from another camera of the same game) — it is not fitted
   function cameraFit(refs, o) {
     refs = (refs || []).filter(R => R && Array.isArray(R.pts) && R.pts.length); if (!refs.length) return null;
-    const own = refs.map(R => model(R)); if (own.some(m => !m)) return null;      // every line-up must stand on its own first
+    // every line-up must stand on its own first — at whichever pitch size suits it best (the default size can be far enough
+    // off to turn a good line-up's own fit to nonsense; this fit only gives the search its starting point)
+    const own = refs.map(R => { let b = null; [null, [130, 80], [137.5, 85], [145, 88], [152.5, 90], [145, 80], [137.5, 90]].forEach(sz => { const m = model(sz ? Object.assign({}, R, { len: sz[0], wid: sz[1] }) : R); if (m && (!b || m.err < b.err)) b = m; }); return b; });
+    if (own.some(m => !m)) return null;
     const ks = own.map(m => m.k || 0).filter(k => k > 0).sort((a, b) => a - b), k0 = ks.length ? ks[Math.floor(ks.length / 2)] : 0;   // a wide lens: its bend is one more shared number
     const parts = partsOf({ pts: [].concat(...refs.map(R => R.pts)), ln: [].concat(...refs.map(R => R.ln || [])) });
     const best0 = own.reduce((a, b) => (b.err < a.err ? b : a)), ini = own.map(m => camFromH(m.H));
@@ -519,7 +548,7 @@
     best.views.forEach(v => { delete v._b; });
     return Object.assign(best, { n: obsN, parts: fixed ? { A: true, B: true, H: true, lenKnown: true } : parts, refs: refs.length, sizeFixed: !!fixed });
   }
-  const API = { DEF_LEN, DEF_WID, FW, FH, keypoints, lineDefs, partsOf, cameraFit, camProject, camFromH, homography, model, toFrame, toGround, groundDist, groundEllipse, markings, linesSvg, diagramSvg,
+  const API = { DEF_LEN, DEF_WID, FW, FH, keypoints, lineDefs, partsOf, cameraFit, camProject, camGround, camLinesSvg, camFromH, homography, model, toFrame, toGround, groundDist, groundEllipse, markings, linesSvg, diagramSvg,
     shotChartToMetres, koChartToMetres, chartToPitch, seenEnd, periodOf, attacksLeft, spotEnd,
     hullOf, areaOf, onGrass, positions, figureLines, posMap, posFrameSvg, posMapOnFrame, teamOf };
   root.CohPitch = API;
