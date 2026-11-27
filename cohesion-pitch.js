@@ -416,7 +416,110 @@
     return posMap(M, pos, x, y, w, { caption: true, hull: pos.hull }).svg;
   }
 
-  const API = { DEF_LEN, DEF_WID, FW, FH, keypoints, lineDefs, partsOf, homography, model, toFrame, toGround, groundDist, groundEllipse, markings, linesSvg, diagramSvg,
+  // ══ ONE CAMERA, SEVERAL LINE-UPS (Pitch set-up, Barry, Nov 2026) ═══════════════════════════════════════════════════════
+  // A camera that stays in one place and only turns and zooms is ONE camera position seen at several pans / tilts / zooms.
+  // cameraFit(refs) fits that directly: the camera's position (3 numbers) and its small sideways lean (1), the pitch's size
+  // (length, width), and for each line-up only where the camera pointed and how far it was zoomed (3). All the clicks of all
+  // the line-ups pull on the same position and the same pitch, so a line-up made at one end helps the other end too — and no
+  // picture matching is needed. Units: metres on the pitch (X along it, Y across from the camera-side sideline, Z up);
+  // pictures in the nominal 1600 × 900 frame, the lens's centre taken as the picture's centre.
+  //   refs: [{pts:[{k,x,y}], ln?:[{l,x,y}], len?, wid?}]   (each as a 📐 line-up shape)
+  //   → {len, wid, cam:{x,y,z,roll}, views:[{pan,tilt,f}], err (rms px), errs:[per ref rms], n (clicks), parts} or null
+  function camVec(v) { const cp = Math.cos(v.pan), sp = Math.sin(v.pan), ct = Math.cos(v.tilt), st = Math.sin(v.tilt);
+    const f = [sp * ct, cp * ct, -st], r = [cp, -sp, 0], d = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
+    return { f, r, d }; }
+  // pitch metres (X, Y on the grass) → nominal px for camera `cam` pointing as `v`; null behind the camera
+  function camProject(cam, v, X, Y) {
+    const B = v._b || (v._b = camVec(v)), dx = X - cam.x, dy = Y - cam.y, dz = -cam.z;
+    const zc = dx * B.f[0] + dy * B.f[1] + dz * B.f[2]; if (!(zc > 0.5)) return null;
+    const xr = dx * B.r[0] + dy * B.r[1] + dz * B.r[2], yd = dx * B.d[0] + dy * B.d[1] + dz * B.d[2];
+    const c = Math.cos(cam.roll || 0), s = Math.sin(cam.roll || 0), xc = c * xr + s * yd, yc = -s * xr + c * yd;
+    const p = [FW / 2 + v.f * xc / zc, FH / 2 + v.f * yc / zc]; return cam.k ? dist(p, cam.k) : p; }
+  // a view (pitch → px homography H) → the camera it implies: {cam:{x,y,z}, view:{pan,tilt,f}} or null
+  function camFromH(H) {
+    const T = [1, 0, -FW / 2, 0, 1, -FH / 2, 0, 0, 1], G = mul3(T, H), a = [G[0], G[3], G[6]], b = [G[1], G[4], G[7]], t = [G[2], G[5], G[8]];
+    const c1 = -(a[0] * b[0] + a[1] * b[1]) / (a[2] * b[2]), c2 = (b[0] * b[0] + b[1] * b[1] - a[0] * a[0] - a[1] * a[1]) / (a[2] * a[2] - b[2] * b[2]);
+    const cand = [c1, c2].filter(v => Number.isFinite(v) && v > 100 * 100 && v < 60000 * 60000); if (!cand.length) return null;
+    const F = Math.sqrt(cand.reduce((s, v) => s + v, 0) / cand.length), K = v => [v[0] / F, v[1] / F, v[2]];
+    let r1 = K(a), r2 = K(b), tt = K(t); const l = (Math.hypot(...r1) + Math.hypot(...r2)) / 2; if (!(l > 1e-12)) return null;
+    r1 = r1.map(v => v / l); r2 = r2.map(v => v / l); tt = tt.map(v => v / l);
+    let r3 = [r1[1] * r2[2] - r1[2] * r2[1], r1[2] * r2[0] - r1[0] * r2[2], r1[0] * r2[1] - r1[1] * r2[0]];
+    // camera centre C = −Rᵀ t  (R's columns are r1, r2, r3)
+    let C = [-(r1[0] * tt[0] + r1[1] * tt[1] + r1[2] * tt[2]), -(r2[0] * tt[0] + r2[1] * tt[1] + r2[2] * tt[2]), -(r3[0] * tt[0] + r3[1] * tt[1] + r3[2] * tt[2])];
+    if (C[2] < 0) { C[2] = -C[2]; r3 = r3.map(v => -v); }            // the camera is above the grass
+    const fw = [r1[2], r2[2], r3[2]], n = Math.hypot(...fw) || 1;     // the camera's forward direction, in pitch axes (R's third row)
+    return { cam: { x: C[0], y: C[1], z: C[2] }, view: { pan: Math.atan2(fw[0] / n, fw[1] / n), tilt: -Math.asin(clamp(fw[2] / n, -1, 1)), f: F } };
+  }
+  // Levenberg–Marquardt on a residual function (numeric Jacobian); small problems only
+  function lmFit(res, x0, iters) {
+    let x = x0.slice(), r = res(x), c = r.reduce((s, v) => s + v * v, 0), lam = 1e-3; const n = x.length;
+    for (let it = 0; it < (iters || 60); it++) {
+      const J = [], m = r.length;
+      for (let j = 0; j < n; j++) { const h = 1e-6 * Math.max(1, Math.abs(x[j])), xj = x.slice(); xj[j] += h; const rj = res(xj); J.push(rj.map((v, i) => (v - r[i]) / h)); }
+      const A = Array.from({ length: n }, () => new Array(n).fill(0)), g = new Array(n).fill(0);
+      for (let i = 0; i < n; i++) { for (let k = 0; k < m; k++) g[i] += J[i][k] * r[k]; for (let j = i; j < n; j++) { let s = 0; for (let k = 0; k < m; k++) s += J[i][k] * J[j][k]; A[i][j] = A[j][i] = s; } }
+      for (let i = 0; i < n; i++) if (!(A[i][i] > 1e-14)) { for (let j = 0; j < n; j++) A[i][j] = A[j][i] = 0; A[i][i] = 1; g[i] = 0; }   // a number nothing depends on (a fixed size, an unused bend) stays put
+      let moved = false;
+      for (let tries = 0; tries < 8; tries++) {
+        const step = solve(A.map((row, i) => row.map((v, j) => i === j ? v * (1 + lam) + 1e-12 : v)), g.map(v => -v)); if (!step) { lam *= 10; continue; }
+        const x2 = x.map((v, i) => v + step[i]), r2 = res(x2), c2 = r2.reduce((s, v) => s + v * v, 0);
+        if (Number.isFinite(c2) && c2 < c) { const gain = c - c2; x = x2; r = r2; c = c2; lam = Math.max(1e-9, lam * 0.3); moved = gain > 1e-10 * (1 + c); break; }
+        lam *= 6;
+      }
+      if (!moved) break;
+    }
+    return { x, cost: c, r };
+  }
+  // o.size {len, wid}: the pitch's size is already known (from another camera of the same game) — it is not fitted
+  function cameraFit(refs, o) {
+    refs = (refs || []).filter(R => R && Array.isArray(R.pts) && R.pts.length); if (!refs.length) return null;
+    const own = refs.map(R => model(R)); if (own.some(m => !m)) return null;      // every line-up must stand on its own first
+    const ks = own.map(m => m.k || 0).filter(k => k > 0).sort((a, b) => a - b), k0 = ks.length ? ks[Math.floor(ks.length / 2)] : 0;   // a wide lens: its bend is one more shared number
+    const parts = partsOf({ pts: [].concat(...refs.map(R => R.pts)), ln: [].concat(...refs.map(R => R.ln || [])) });
+    const best0 = own.reduce((a, b) => (b.err < a.err ? b : a)), ini = own.map(m => camFromH(m.H));
+    const seed = ini.filter(Boolean); if (!seed.length) return null;
+    // where a camera at C must point, and how far it is zoomed, to see a line-up's clicks where they were clicked (a start for the fit)
+    const aim = (C, R, len, wid) => { const kp = keypoints(len, wid), P = R.pts.map(q => kp[q.k] && { X: kp[q.k].X, Y: kp[q.k].Y, x: q.x * FW, y: q.y * FH }).filter(Boolean); if (P.length < 2) return null;
+      const dir = p => { const d = [p.X - C.x, p.Y - C.y, -C.z], n = Math.hypot(...d) || 1; return d.map(v => v / n); };
+      let bi = 0, bj = 1, bd = -1; for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const d = Math.hypot(P[i].x - P[j].x, P[i].y - P[j].y); if (d > bd) { bd = d; bi = i; bj = j; } }
+      const a = dir(P[bi]), b = dir(P[bj]), ang = Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1)), f = clamp(bd / (2 * Math.tan(Math.max(1e-4, ang) / 2)), 150, 60000);
+      // the picture's centre looks along the clicks' mean direction, shifted by how far their mean sits from the centre
+      const m = P.reduce((s, p) => { const d = dir(p); return [s[0] + d[0], s[1] + d[1], s[2] + d[2]]; }, [0, 0, 0]), mx = P.reduce((s, p) => s + p.x, 0) / P.length, my = P.reduce((s, p) => s + p.y, 0) / P.length;
+      const pan0 = Math.atan2(m[0], m[1]), tilt0 = -Math.asin(clamp(m[2] / (Math.hypot(...m) || 1), -1, 1));
+      return { pan: pan0 - Math.atan((mx - FW / 2) / f), tilt: tilt0 - Math.atan((my - FH / 2) / f), f }; };
+    const obsN = refs.reduce((s, R) => s + R.pts.length + (R.ln || []).length, 0);
+    const fitAt = (len0, wid0, freeLen, freeWid, C0, how) => {
+      const x0 = [C0.x, C0.y, Math.max(1, C0.z), 0, len0, wid0];
+      refs.forEach((R, i) => { const v = (how === 'aim' && aim(C0, R, len0, wid0)) || (ini[i] || seed[0]).view; x0.push(v.pan, v.tilt, Math.log(v.f)); });
+      if (k0) x0.push(k0);            // (only a wide lens has this number: an unused one would stall the fit)
+      const kAt = 6 + 3 * refs.length;
+      const unpack = x => ({ cam: { x: x[0], y: x[1], z: Math.max(0.5, x[2]), roll: clamp(x[3], -0.2, 0.2), k: k0 ? clamp(x[kAt], 0, 2.5) : 0 }, len: freeLen ? clamp(x[4], 120, 160) : len0, wid: freeWid ? clamp(x[5], 70, 100) : wid0,
+        views: refs.map((_, i) => ({ pan: x[6 + 3 * i], tilt: x[7 + 3 * i], f: Math.exp(clamp(x[8 + 3 * i], 4, 12)) })) });
+      const res = x => { const P = unpack(x), kp = keypoints(P.len, P.wid), LD = lineDefs(P.len, P.wid), out = [];
+        refs.forEach((R, i) => { const v = P.views[i];
+          R.pts.forEach(q => { const K = kp[q.k]; if (!K) return; const p = camProject(P.cam, v, K.X, K.Y); if (!p) { out.push(2000, 2000); return; } out.push(p[0] - q.x * FW, p[1] - q.y * FH); });
+          (R.ln || []).forEach(q => { const d = LD[q.l]; if (!d) return; const a = d.X != null ? camProject(P.cam, v, d.X, 0) : camProject(P.cam, v, 0, d.Y), b = d.X != null ? camProject(P.cam, v, d.X, P.wid) : camProject(P.cam, v, P.len, d.Y);
+            if (!a || !b) { out.push(2000); return; } const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1; out.push(((q.x * FW - a[0]) * dy - (q.y * FH - a[1]) * dx) / n); }); });
+        // a pitch far from any real one, and a camera leaning over, are gently held back (they should come from the clicks, not from noise)
+        out.push((P.cam.roll || 0) * 40); return out; };
+      const R1 = lmFit(res, x0, 80), P = unpack(R1.x), rr = res(R1.x).slice(0, -1);
+      // per line-up rms, in clicks
+      const errs = []; let at = 0; refs.forEach(R => { let s = 0, n = 0; R.pts.forEach(() => { s += rr[at] * rr[at] + rr[at + 1] * rr[at + 1]; at += 2; n++; }); (R.ln || []).forEach(() => { s += rr[at] * rr[at]; at++; n++; }); errs.push(Math.sqrt(s / Math.max(1, n))); });
+      const tot = Math.sqrt(rr.reduce((s, v) => s + v * v, 0) / Math.max(1, obsN));
+      return Object.assign(P, { err: tot, errs });
+    };
+    // the size: the length only when the clicks pin it (partsOf), from the best single line-up's own size; the width from three starts
+    let best = null;
+    const fixed = o && o.size && +o.size.len > 0 && +o.size.wid > 0 ? { len: +o.size.len, wid: +o.size.wid } : null;
+    const len0 = fixed ? fixed.len : parts.lenKnown ? (own.filter(m => m.parts.lenKnown).sort((a, b) => a.err - b.err)[0] || best0).len : DEF_LEN;
+    // starts: each line-up's own idea of where the camera is, the views either as that line-up saw them or aimed from there
+    seed.forEach(sd => ['own', 'aim'].forEach(how => (fixed ? [fixed.wid] : [80, 85, 90]).forEach(w0 => { const f = fitAt(len0, w0, !fixed && parts.lenKnown, !fixed, sd.cam, how); if (f && Number.isFinite(f.err) && (!best || f.err < best.err)) best = f; })));
+    if (!best) return null;
+    best.len = Math.round(best.len * 2) / 2; best.wid = Math.round(best.wid * 2) / 2;
+    best.views.forEach(v => { delete v._b; });
+    return Object.assign(best, { n: obsN, parts: fixed ? { A: true, B: true, H: true, lenKnown: true } : parts, refs: refs.length, sizeFixed: !!fixed });
+  }
+  const API = { DEF_LEN, DEF_WID, FW, FH, keypoints, lineDefs, partsOf, cameraFit, camProject, camFromH, homography, model, toFrame, toGround, groundDist, groundEllipse, markings, linesSvg, diagramSvg,
     shotChartToMetres, koChartToMetres, chartToPitch, seenEnd, periodOf, attacksLeft, spotEnd,
     hullOf, areaOf, onGrass, positions, figureLines, posMap, posFrameSvg, posMapOnFrame, teamOf };
   root.CohPitch = API;
