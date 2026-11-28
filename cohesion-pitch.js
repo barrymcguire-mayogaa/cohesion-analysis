@@ -689,8 +689,11 @@
   }
   // refs: [{pic (matchPicture of the set-up moment), view}] → {view, score (0–1), second, ref, ms} or null
   function camMatch(img, cam, refs) {
+    // The zoom is searched from 0.6× to 5× the set-up moments' own (it was 3× until a tight shot of the same match, 4.2× the
+    // set-up's zoom, was placed or refused by chance: the right answer lay outside the sweep and was only reached when the
+    // walk happened to wander there. At 5× that moment, and one more of the trial's, are placed every time; +0.35 s).
     const t0 = Date.now(), cur = matchPicture(img); refs = (refs || []).filter(r => r && r.pic && r.view); if (!cur || !refs.length || (cam && cam.k)) return null;
-    const fs = refs.map(r => r.view.f), fmin = Math.min(...fs) * 0.6, fmax = Math.max(...fs) * 3, cands = [], mc = matchScorer(cam, refs, cur, 3, 40, 22), mq = matchScorer(cam, refs, cur, 4, 24, 13);     // mq: the first, coarse sweep (the 60-px picture, steps of ~40 px)
+    const fs = refs.map(r => r.view.f), fmin = Math.min(...fs) * 0.6, fmax = Math.max(...fs) * 5, cands = [], mc = matchScorer(cam, refs, cur, 3, 40, 22), mq = matchScorer(cam, refs, cur, 4, 24, 13);     // mq: the first, coarse sweep (the 60-px picture, steps of ~40 px)
     for (let lf = Math.log(fmin); lf <= Math.log(fmax) + 1e-9; lf += 0.08) { const f = Math.exp(lf), st = 40 / f;
       for (let ri = 0; ri < refs.length; ri++) { const rv = refs[ri].view, hp = Math.atan(800 / rv.f) + 0.02, ht = Math.atan(450 / rv.f) + 0.02;     // the new picture's centre lies inside the set-up moment's picture
         for (let tilt = rv.tilt - ht; tilt <= rv.tilt + ht; tilt += st) for (let pan = rv.pan - hp; pan <= rv.pan + hp; pan += st) { const s = mq(pan, tilt, f, ri); if (s > 0.3) cands.push([s, pan, tilt, lf, ri]); } } }
