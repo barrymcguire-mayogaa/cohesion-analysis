@@ -521,9 +521,9 @@ a.mode-btn{text-align:center;text-decoration:none;}
         <input type="text" id="gameWeather" maxlength="60" list="cohWeatherList" placeholder="e.g. Wet and windy"><datalist id="cohWeatherList"><option value="Dry"><option value="Wet"><option value="Windy"><option value="Wet and windy"><option value="Sunny"><option value="Cold"><option value="Heavy pitch"><option value="Floodlit"></datalist>
       </div>
       <div class="field full">
-        <label>YouTube Video URL</label>
-        <input type="url" id="youtubeUrl" placeholder="https://youtu.be/XXXXXXXXXXX">
-        <div class="help">Paste the YouTube link for this game. Unlisted videos work fine.</div>
+        <label>Video link (YouTube or Bunny Stream)</label>
+        <input type="url" id="youtubeUrl" placeholder="https://youtu.be/XXXXXXXXXXX or a Bunny Stream link">
+        <div class="help">Paste the YouTube or Bunny Stream link for this game. Unlisted YouTube videos work fine.</div>
       </div>
     </div>
   </div>
@@ -1469,7 +1469,7 @@ let gsPre = null; // light pre-scan of the selected XML (anchors + samples)
 function gsLoadVideo(){
   const url = document.getElementById('youtubeUrl').value.trim();
   const id = extractYtId(url);
-  if(!id){ showError('Enter a valid YouTube URL in Step 1 first, then load the video.'); return; }
+  if(!id){ showError('Enter a valid YouTube or Bunny Stream link in Step 1 first, then load the video.'); return; }
   hideError();
   document.getElementById('gsLoadBtn').style.display = 'none';
   document.getElementById('gsPlayerWrap').style.display = '';
@@ -1646,8 +1646,8 @@ function renderAdminAngles(){
           <input type="text" value="${(a.label||'').replace(/"/g,'&quot;')}" placeholder="e.g. Behind Goals" oninput="adminAngles[${i}].label=this.value">
         </div>
         <div class="field">
-          <label>YouTube URL</label>
-          <input type="url" value="${(a.youtubeId||'').replace(/"/g,'&quot;')}" placeholder="https://youtu.be/..." oninput="adminAngles[${i}].youtubeId=extractYtId(this.value)||this.value.trim()">
+          <label>Video link (YouTube or Bunny Stream)</label>
+          <input type="url" value="${(a.youtubeId||'').replace(/"/g,'&quot;')}" placeholder="https://youtu.be/… or a Bunny Stream link" oninput="adminAngles[${i}].youtubeId=extractYtId(this.value)||this.value.trim()">
         </div>
         <div class="field">
           <label>1st Half Start (HH:MM:SS)</label>
@@ -1981,7 +1981,7 @@ async function processGame(){
 
   if(!homeTeam||!awayTeam){ showError('Please enter both team names.'); return; }
   if(!competition){ showError('Please select a competition.'); return; }
-  if(!ytUrl){ showError('Please enter the YouTube video URL.'); return; }
+  if(!ytUrl){ showError('Please enter the video link (YouTube or Bunny Stream).'); return; }
 
   const skipXml = document.getElementById('skipXmlCheck').checked;
   if(!xmlFile && !skipXml){ showError('Please select a match data file.'); return; }

@@ -548,7 +548,7 @@ select option{background:var(--card);}
       <span id="eSectionNote" style="font-size:11px;color:var(--t3);">Moving a game changes who can see it: U20s games only show for the U20 role, never in county lists or stats.</span>
     </div>
     <div class="edit-field">
-      <label>Main video (YouTube link)</label>
+      <label>Main video (YouTube or Bunny Stream link)</label>
       <input type="text" id="eMainVideo" placeholder="https://youtu.be/… , the 11-character video ID, or a Bunny Stream link" autocomplete="off" spellcheck="false">
       <div id="eMainVideoNote" style="font-size:12px;color:var(--t3);margin-top:5px;line-height:1.45;"></div>
     </div>
@@ -1096,7 +1096,7 @@ function renderEditAngles(){
           <input type="text" value="${(a.label||'').replace(/"/g,'&quot;')}" placeholder="e.g. Behind Goals" oninput="editAngles[${i}].label=this.value">
         </div>
         <div class="angle-field">
-          <label>YouTube ID or URL</label>
+          <label>Video link or ID (YouTube or Bunny Stream)</label>
           <input type="text" value="${(a.youtubeId||'').replace(/"/g,'&quot;')}" placeholder="Video ID or full URL" oninput="editAngles[${i}].youtubeId=extractYtIdOrRaw(this.value)">
         </div>
         <div class="angle-field">
@@ -1244,7 +1244,7 @@ function libMainVideoFill(g){
   document.getElementById('eMainVideo').value=id?'https://youtu.be/'+id:'';
   const A=(g.angles&&g.angles[0])||g, t=k=>(A[k]!=null&&A[k]!=='')?fmtTimeVal(+A[k]):'';
   const parts=[['1H','half1Start'],['2H','half2Start'],['ET1','et1Start'],['ET2','et2Start']].map(([l,k])=>t(k)?l+' '+t(k):'').filter(Boolean);
-  document.getElementById('eMainVideoNote').textContent=(id?'':'No video yet — paste the YouTube link. ')+(parts.length?'Start times on the video: '+parts.join(' · ')+' (as uploaded; the coded events stay where they are).':'');
+  document.getElementById('eMainVideoNote').textContent=(id?'':'No video yet — paste the YouTube or Bunny Stream link. ')+(parts.length?'Start times on the video: '+parts.join(' · ')+' (as uploaded; the coded events stay where they are).':'');
 }
 function closeEditModal(){
   document.getElementById('editModal').classList.remove('show');
