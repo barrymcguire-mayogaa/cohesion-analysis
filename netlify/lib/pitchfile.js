@@ -10,8 +10,9 @@
  * (the linked video starts earlier / later than the file the set-up was made on), each moment moves by the shift of
  * its own period (new start − old start), as the game's events do.
  *
- * Only an 'idx<n>' set-up of a camera that now has a link is moved, and never over a set-up already filed under that
- * link. A link CHANGED from one video to another is left alone (it may be different footage).
+ * A camera whose link is REPLACED by another video (the same recording moved from YouTube to Bunny, say) keeps its
+ * set-up too: it follows the camera (Barry, 28 Nov 2026) — with the same shift when the period starts change in that
+ * save. Never over a set-up already filed under the new link, and not when cameras are only re-ordered or removed.
  *
  *   refilePitch(prevMeta, nextMeta) → nextMeta (changed in place when something was re-filed)
  */
@@ -25,19 +26,31 @@ function camera(meta, n) {
   const id = String((a && a.youtubeId) || (n === 0 ? meta.youtubeId : '') || '').trim();
   return { id, starts: PER.map(f => num(src[f] != null ? src[f] : (n === 0 ? meta[f] : null))) };
 }
+const allIds = meta => { const out = []; for (let n = 0; n < 12; n++) { const c = camera(meta, n); if (c && c.id) out.push(c.id); } return out; };
+// the set-up's moments keep their place in the match when the camera's period starts moved in this save
+function shiftRefs(e, was, now) {
+  if (!was || !e || !Array.isArray(e.refs)) return;
+  const steps = was.starts.map((at, i) => ({ at, to: now.starts[i] })).filter(x => x.at !== null && x.to !== null).sort((a, b) => a.at - b.at);
+  if (!steps.some(x => x.to !== x.at)) return;
+  e.refs.forEach(r => { const t = +r.t || 0; let d = steps[0].to - steps[0].at; steps.forEach(x => { if (t >= x.at) d = x.to - x.at; }); r.t = Math.round((t + d) * 100) / 100; });
+}
 function refilePitch(prevMeta, nextMeta) {
   const next = nextMeta, ps = next && next.pitchSetup;
   if (!ps || typeof ps !== 'object' || Array.isArray(ps)) return next;
-  const prev = obj(prevMeta);
+  const prev = obj(prevMeta), prevIds = allIds(prev), nextIds = allIds(next);
+  // 1. a camera whose link was REPLACED by a new one in this save: its set-up follows the camera
+  for (let n = 0; n < 12; n++) {
+    const was = camera(prev, n), now = camera(next, n); if (!was || !now || !was.id || !now.id || was.id === now.id) continue;
+    if (nextIds.includes(was.id) || prevIds.includes(now.id)) continue;      // (cameras re-ordered or one removed: not a replaced link)
+    if (!ps[was.id] || ps[now.id]) continue;
+    shiftRefs(ps[was.id], was, now); ps[now.id] = ps[was.id]; delete ps[was.id];
+  }
+  // 2. a camera that had no link when its set-up was made ('idx<n>') and has one now
   Object.keys(ps).forEach(k => {
     const m = /^idx(\d+)$/.exec(k); if (!m) return;
     const n = +m[1], now = camera(next, n); if (!now || !now.id || ps[now.id]) return;
     const was = camera(prev, n), e = ps[k];
-    // the moments keep their place in the match: shifted only when this camera had no link before and its starts moved
-    if (was && !was.id && e && Array.isArray(e.refs)) {
-      const steps = was.starts.map((at, i) => ({ at, to: now.starts[i] })).filter(x => x.at !== null && x.to !== null).sort((a, b) => a.at - b.at);
-      if (steps.some(x => x.to !== x.at)) e.refs.forEach(r => { const t = +r.t || 0; let d = steps[0].to - steps[0].at; steps.forEach(x => { if (t >= x.at) d = x.to - x.at; }); r.t = Math.round((t + d) * 100) / 100; });
-    }
+    if (was && !was.id) shiftRefs(e, was, now);
     ps[now.id] = e; delete ps[k];
   });
   return next;
