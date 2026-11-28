@@ -147,6 +147,7 @@ exports.handler = async (event, context) => {
     if (prev && uploaderOf(prev.meta)) gameMeta.uploadedBy = metaObj(prev.meta).uploadedBy;
     else if (prev) delete gameMeta.uploadedBy;
     else if (email) gameMeta.uploadedBy = email;
+    if (prev) { try { require('../lib/pitchfile').refilePitch(prev.meta, gameMeta); } catch (_) {} }   // 📐 a set-up made before the camera had a link follows the link
 
     // ========================================================================
     // STEP 5: Create/update game metadata FIRST (required for foreign key)

@@ -24,6 +24,7 @@
  */
 const { verifiedClaims, UNAUTH } = require('../lib/identity');
 const { rolesOf, allowedSections, sectionOf, can, isAdmin, uploaderOf, metaObj } = require('../lib/access');
+const { refilePitch } = require('../lib/pitchfile');
 
 
 const { createClient } = require('@supabase/supabase-js');
@@ -79,6 +80,7 @@ exports.handler = async (event, context) => {
         if (!allowed.includes(sectionOf(meta))) return { statusCode: 403, body: JSON.stringify({ error: 'Forbidden: you cannot move a game to the ' + sectionOf(meta) + ' section' }) };
       }
       if (uploaderOf(stored.meta)) meta.uploadedBy = metaObj(stored.meta).uploadedBy; else delete meta.uploadedBy;
+      try { refilePitch(stored.meta, meta); } catch (_) {}   // 📐 a set-up made before the camera had a link follows the link (netlify/lib/pitchfile.js)
       const { error } = await supabase.from('games').update({ meta }).eq('id', gameId);
       if (error) throw new Error(error.message);
       return { statusCode: 200, body: JSON.stringify({ ok: true, gameId }) };
