@@ -1988,8 +1988,11 @@ let PC=null;
 // otherwise nothing about it is shown. When the moment cannot be placed it says why, and the hand line-up is there as ever.
 async function pcSetup(){
   const it=ITEMS[playIdx], vid=String(curVideoId||(it&&it.videoId)||''); if(!it||!it.gameId||!vid||!window.CohPitch||!CohPitch.camPlace) return null;
-  await spotLoadLibs();                                           // (the game's details come through 📍's loader, which needs its two libraries)
-  const g=await spotGame(it.gameId), all=g&&g.meta&&g.meta.pitchSetup, e=all&&all[vid]; if(!e) return null;
+  // the game's details: the page's own list of games (read once; in the desktop app it comes from the website, so the game
+  // need not be taken offline); only a game missing from it is read on its own, through 📍's loader
+  let meta=null; try{ const GM=await loadGamesMeta(); meta=GM&&GM[it.gameId]; }catch(_){}
+  if(!meta){ try{ await spotLoadLibs(); const g=await spotGame(it.gameId); meta=g&&g.meta; }catch(_){} }
+  const all=meta&&meta.pitchSetup, e=all&&all[vid]; if(!e) return null;
   const refs=Array.isArray(e.refs)?e.refs:[]; let f=e.fit;
   if((!f||!f.cam||!Array.isArray(f.views)||!f.views.length)&&refs.length){        // moments saved without their fit: worked out here, once (at the game's size when another camera found it)
     if(!e._fit){ const k=Object.keys(all).find(q=>q!==vid&&all[q]&&all[q].fit&&all[q].fit.lenKnown), F=CohPitch.cameraFit(refs, k?{size:{len:all[k].fit.len, wid:all[k].fit.wid}}:null);
