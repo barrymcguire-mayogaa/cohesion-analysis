@@ -2009,7 +2009,7 @@ function pcRefPics(s){
     try{ const m=wait('loadedmetadata',10000); v.src=src; await m;
       for(let i=0;i<s.times.length;i++){ const k=wait('seeked',10000); v.currentTime=s.times[i]; await k; if(v.readyState<2) await wait('loadeddata',6000).catch(()=>{});
         const cv=document.createElement('canvas'); cv.width=960; cv.height=540; const x=cv.getContext('2d',{willReadFrequently:true}); x.drawImage(v,0,0,960,540);
-        const pic=CohPitch.matchPicture({w:960, h:540, ch:4, data:x.getImageData(0,0,960,540).data}); if(pic) out.push({pic, view:s.fit.views[i]}); }
+        out.push({key:s.vid+'@'+s.times[i], view:s.fit.views[i], raw:{w:960, h:540, ch:4, data:x.getImageData(0,0,960,540).data}}); }
     }catch(_){ }
     try{ v.removeAttribute('src'); v.load(); }catch(_){}
     if(!out.length) PC_PICS.delete(s.vid);                         // nothing read: try again next time
@@ -2022,19 +2022,50 @@ function pcPixels(){
     const W=960, H=540, cv=document.createElement('canvas'); cv.width=W; cv.height=H; const x=cv.getContext('2d',{willReadFrequently:true}); x.drawImage(src,0,0,W,H);
     return {w:W, h:H, ch:4, data:x.getImageData(0,0,W,H).data}; }catch(_){ return null; }
 }
+// THE SEARCH RUNS OFF THE PAGE (stage 3, Nov 2026): in a worker of its own, so the picture, the buttons and the panel never
+// freeze while a moment is being placed. If a worker cannot be started (or fails), the same search runs on the page instead.
+// pcPlaceStart → {r (the line search's answer), again (a picture match may still help), match(refs) → the combined answer}
+let PC_W=null, PC_WSEQ=0; const PC_WAIT=new Map(), PC_WSENT=new Set();
+function pcWorker(){
+  if(PC_W!==null) return PC_W||null;
+  try{ const tag=document.querySelector('script[src*="cohesion-pitch.js"]'), lib=tag?tag.src:new URL('cohesion-pitch.js', location.href).href;
+    const code='importScripts('+JSON.stringify(lib)+');var J={},P={};onmessage=function(e){var d=e.data,r;try{'
+      +'if(d.op==="lines"){r=CohPitch.camPlace(d.img,d.fit,{still:d.still});J={id:d.id,img:d.img,fit:d.fit,L:r.L};postMessage({id:d.id,again:!!r.L,r:Object.assign({},r,{L:undefined,near:undefined})});}'
+      +'else{d.refs.forEach(function(q){if(q.raw)P[q.key]=CohPitch.matchPicture(q.raw);});var refs=d.refs.map(function(q){return{view:q.view,pic:P[q.key]};}).filter(function(q){return q.pic;});'
+      +'r=J.id===d.job&&refs.length?CohPitch.camPlace(J.img,J.fit,{L:J.L,refs:refs,both:true}):null;postMessage({id:d.id,r:r&&Object.assign({},r,{L:undefined,near:undefined})});}'
+      +'}catch(err){postMessage({id:d.id,err:String(err)});}};';
+    const w=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
+    const dead=()=>{ PC_W=false; PC_WSENT.clear(); PC_WAIT.forEach(f=>f(null)); PC_WAIT.clear(); try{ w.terminate(); }catch(_){} };
+    w.onmessage=e=>{ const d=e.data||{}, f=PC_WAIT.get(d.id); if(!f) return; PC_WAIT.delete(d.id); if(d.err){ dead(); f(null); } else f(d); };
+    w.onerror=()=>dead(); PC_W=w;
+  }catch(_){ PC_W=false; }
+  return PC_W||null;
+}
+function pcAsk(msg){ const w=pcWorker(); if(!w) return Promise.resolve(null);
+  return new Promise(res=>{ const id=++PC_WSEQ, t=setTimeout(()=>{ if(PC_WAIT.has(id)){ PC_WAIT.delete(id); res(null); } }, 30000); PC_WAIT.set(id, d=>{ clearTimeout(t); res(d); }); try{ w.postMessage(Object.assign({id}, msg)); }catch(_){ PC_WAIT.delete(id); clearTimeout(t); res(null); } }); }
+async function pcPlaceStart(img, s){
+  const here=()=>{ let r=null; try{ r=CohPitch.camPlace(img, s.fit, {still:s.still}); }catch(_){} const L=r&&r.L;              // on the page (no worker)
+    return {r, again:!!L, where:'page', match:async refs=>{ await new Promise(q=>setTimeout(q,30)); refs.forEach(q=>{ if(!q.pic) q.pic=CohPitch.matchPicture(q.raw); });
+      try{ return CohPitch.camPlace(img, s.fit, {L, refs:refs.filter(q=>q.pic), both:true}); }catch(_){ return null; } }}; };
+  const d=await pcAsk({op:'lines', img, fit:s.fit, still:s.still}); if(!d||!d.r) return here();
+  return {r:d.r, again:!!d.again, where:'worker', match:async refs=>{ const m=await pcAsk({op:'match', job:d.id, refs:refs.map(q=>PC_WSENT.has(q.key)?{key:q.key, view:q.view}:{key:q.key, view:q.view, raw:q.raw})});
+    if(!m) return here().match(refs); refs.forEach(q=>PC_WSENT.add(q.key)); return m.r; }};
+}
 async function pcAuto(asked){
   if(!PC) return; const mine=PC;
   let s=null; try{ s=await pcSetup(); }catch(_){}
   if(PC!==mine) return; const img=s&&pcPixels(); PC.setup=!!(s&&img); if(!PC.setup){ if(asked) pcRender(); return; }
   if(!asked&&PC.pts.length) { pcRender(); return; }               // a line-up is already here: only the button is added
   PC.busy=true; PC.msg=''; pcRender();
-  await new Promise(r=>setTimeout(r,40));                          // let "Lining up…" show: the search takes a few seconds
+  await new Promise(r=>setTimeout(r,40));                          // let "Lining up…" show
   if(PC!==mine) return;
-  let r=null, shape=null; try{ r=CohPitch.camPlace(img, s.fit, {still:s.still}); }catch(_){}
-  if(r&&!r.ok&&r.L&&s.times&&!s.fit.cam.k){                        // the lines were not enough: match the picture against the set-up's own moments
+  let r=null, shape=null; const job=await pcPlaceStart(img, s);
+  r=job.r;
+  if(r&&job.again&&(!r.ok||r.score<CohPitch.LINES_SURE)&&s.times&&!s.fit.cam.k){   // the lines were not enough, or only just: match the picture against the set-up's own moments
     PC.busy='pic'; pcRender(); let refs=[]; try{ refs=await pcRefPics(s); }catch(_){}
-    if(PC!==mine) return; await new Promise(q=>setTimeout(q,30));
-    if(refs.length){ try{ r=CohPitch.camPlace(img, s.fit, {L:r.L, refs}); }catch(_){} } }
+    if(PC!==mine) return;
+    if(refs.length){ const r2=await job.match(refs); if(r2) r=r2; } }
+  if(PC!==mine) return;
   try{ if(r&&r.ok) shape=CohPitch.camPitchShape(s.fit, r.view, {rev:s.rev}); }catch(_){}
   PC.busy=false;
   if(shape){ PC.pts=shape.pts.map((q,i)=>Object.assign({}, q, {seq:i+1})); PC.ln=[]; PC.len=shape.len; PC.wid=shape.wid; PC.manual=true; PC.auto=true; PC.rev=!!s.rev; PC.sel=null; PC.selL=null; PC.nudge=null;
@@ -2174,7 +2205,7 @@ function pcRender(fast){
   pn.innerHTML='<div class="pp-h"><b>📐 Line up the pitch</b><span>drag here to move</span><button type="button" class="pp-x" onclick="dPitchClose(false)" title="Close without changing (Esc)">✕</button></div>'
     +'<div class="pp-step">'+(sel?'<b>Now click: '+esc(sel.label)+'</b> on the picture':selL?'<b>Now click anywhere along: '+esc(selL.label)+'</b> — several clicks, spread along it, are best':'1. Pick a point (dot) or a line on the pitch below · 2. click it on the picture · drag to adjust, ← ↑ → ↓ to nudge')+'</div>'
     +CohPitch.diagramSvg(PC.len, PC.wid, 300, {sel:PC.sel, placed:PC.pts.map(t=>t.k), lines:lc, selLine:PC.selL})
-    +(PC.busy?'<div class="pp-msg">⚡ '+(PC.busy==='pic'?'Matching the picture against the set-up’s moments…':'Lining up from the Pitch set-up…')+' (a few seconds)</div>':'')
+    +(PC.busy?'<div class="pp-msg">⚡ '+(PC.busy==='pic'?'Matching the picture against the set-up’s moments…':'Lining up from the Pitch set-up…')+'</div>':'')
     +(PC.msg?'<div class="pp-msg">'+esc(PC.msg)+'</div>':'')
     +'<div class="pp-q'+(M&&M.err>=12?' bad':M?' ok':'')+'">'+esc(n+' point'+(n===1?'':'s')+(nl?' + '+nl+' line click'+(nl===1?'':'s'):'')+' · '+q)+'</div>'
     +(spread?'<div class="pp-q bad">⚠ '+esc(spread)+'</div>':'')

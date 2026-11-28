@@ -621,19 +621,22 @@
     if (o.still) { const v = fit.views[0]; return { ok: true, still: true, view: { pan: v.pan, tilt: v.tilt, f: v.f }, ms: 0 }; }
     const m = lineMask(img), w = m.w, h = m.h; if (m.n < 60) return { ok: false, why: 'no pitch lines found in this picture', n: m.n, ms: Date.now() - t0 };
     const fs = fit.views.map(v => v.f), fmin = Math.min(...fs) * 0.5, fmax = Math.max(...fs) * 3.2, cam = fit.cam;
+    // the first sweep is coarse (steps of ~55 px, on a map that still feels a line 24 px away); sq is a quick look with a third of the pieces that rules most views out
+    const Tw = w / 20, Dw = distMap(m, Tw), sw = placeScorer(fit, placePieces(fit, 3), Dw, w, h, Tw, m.det), sq = placeScorer(fit, placePieces(fit, 9), Dw, w, h, Tw, m.det);
     const Tc = w / 40, sc = placeScorer(fit, placePieces(fit, 3), distMap(m, Tc), w, h, Tc, m.det);
     const combine = (P, px) => { const R = Math.min(1, px / (m.n * 0.55)); return 2 * P * R / (P + R + 1e-9); };   // the markings on found lines AND the found lines explained
     // the directions from which the pitch can be seen at all
     const cs = [[0, 0], [fit.len, 0], [0, fit.wid], [fit.len, fit.wid], [fit.len / 2, 0], [fit.len / 2, fit.wid]].map(c => Math.atan2(c[0] - cam.x, c[1] - cam.y));
     const mx = Math.atan2(cs.reduce((s, a) => s + Math.sin(a), 0), cs.reduce((s, a) => s + Math.cos(a), 0)), rel = cs.map(a => Math.atan2(Math.sin(a - mx), Math.cos(a - mx)));
     const p0 = mx + Math.min(...rel), p1 = mx + Math.max(...rel), cands = [];
-    if (!o.only) for (let lf = Math.log(fmin); lf <= Math.log(fmax) + 1e-9; lf += 0.06) { const f = Math.exp(lf), st = 30 / f;
+    if (!o.only) for (let lf = Math.log(fmin); lf <= Math.log(fmax) + 1e-9; lf += 0.09) { const f = Math.exp(lf), st = 55 / f;
       for (let tilt = 0.01; tilt < 1.2; tilt += st) { const sn = Math.sin(tilt), t = cam.z / sn, ct = Math.cos(tilt);
         for (let pan = p0; pan <= p1; pan += st) {
           const cx = cam.x + t * Math.sin(pan) * ct, cy = cam.y + t * Math.cos(pan) * ct; if (cx < -25 || cx > fit.len + 25 || cy < -25 || cy > fit.wid + 25) continue;   // the picture's centre is on or near the pitch
-          const s = sc(pan, tilt, f); if (s[2] < w * 0.5) continue; const q = combine(s[0], s[1]); if (q > 0.12) cands.push([q, pan, tilt, lf]); } } }
+          const s0 = sq(pan, tilt, f); if (s0[2] < w * 0.4 || combine(s0[0], s0[1]) < 0.09) continue;
+          const s = sw(pan, tilt, f); if (s[2] < w * 0.5) continue; const q = combine(s[0], s[1]); if (q > 0.12) cands.push([q, pan, tilt, lf]); } } }
     cands.sort((a, b) => b[0] - a[0]);
-    const keep = []; for (const c of cands) { const f = Math.exp(c[3]); if (keep.every(k => Math.abs(k[1] - c[1]) * f > 60 || Math.abs(k[2] - c[2]) * f > 60 || Math.abs(k[3] - c[3]) > 0.12)) keep.push(c); if (keep.length >= 24) break; }
+    const keep = []; for (const c of cands) { const f = Math.exp(c[3]); if (keep.every(k => Math.abs(k[1] - c[1]) * f > 60 || Math.abs(k[2] - c[2]) * f > 60 || Math.abs(k[3] - c[3]) > 0.12)) keep.push(c); if (keep.length >= 40) break; }
     fit.views.forEach(v => keep.push([0, v.pan, v.tilt, Math.log(v.f)]));        // the set-up's own moments are always tried (a camera that barely moves is usually at one of them)
     const fine = placePieces(fit, 1), Tf = Math.max(2.5, w / 160), sm = placeScorer(fit, fine, distMap(m, w / 80), w, h, w / 80, m.det), sf = placeScorer(fit, fine, distMap(m, Tf), w, h, Tf, m.det);
     const polish = (c, S, step0) => { let x = [c[1], c[2], c[3]]; const val = y => { const s = S(y[0], y[1], Math.exp(y[2])); return s[2] < w * 0.5 ? 0 : combine(s[0], s[1]); }; let best = val(x);
@@ -644,7 +647,8 @@
     const near = v => { const c = polish([0, v.pan, v.tilt, Math.log(v.f)], sf, 4), nv = { pan: c[1], tilt: c[2], f: Math.exp(c[3]) }, d = sf(nv.pan, nv.tilt, nv.f, true);
       return { view: nv, score: c[0], lines: Object.keys(d.lines).filter(k => d.lines[k][1] > 12 && d.lines[k][1] / d.lines[k][0] > 0.5).length }; };
     if (o.only) return { ok: false, near, n: m.n, ms: Date.now() - t0 };
-    const done = keep.map(c => polish(polish(c, sm, 16), sf, 6)).sort((a, b) => b[0] - a[0]);
+    // each neighbourhood is walked in on the wide map, the dozen best of those on the finer ones
+    const done = keep.map(c => polish(polish(c, sw, 40), sc, 24)).sort((a, b) => b[0] - a[0]).slice(0, 14).map(c => polish(polish(c, sm, 16), sf, 6)).sort((a, b) => b[0] - a[0]);
     if (!done.length || !(done[0][0] > 0)) return { ok: false, near, why: 'no view of the pitch matches the lines in this picture', n: m.n, ms: Date.now() - t0 };
     const b = done[0], view = { pan: b[1], tilt: b[2], f: Math.exp(b[3]) }, det = sf(view.pan, view.tilt, view.f, true);
     const nl = Object.keys(det.lines).filter(k => det.lines[k][1] > 12 && det.lines[k][1] / det.lines[k][0] > 0.5).length;
@@ -653,7 +657,7 @@
       : b[0] - second < 0.12 ? 'two different views fit this picture almost equally well' : '';
     return { ok: !why, why, near, view, score: b[0], P: det.P, lines: nl, second, n: m.n, ms: Date.now() - t0 };
   }
-  const PLACE_MIN = 0.6;
+  const PLACE_MIN = 0.6, LINES_SURE = 0.7;      // LINES_SURE: below it a line answer is worth a second opinion from the picture (camPlace's o.both)
   const MATCH_MIN = 0.85;        // a picture match taken on its own word (the trial's right answers scored 0.86–0.95; a repeating stand can reach the low 0.8s at the wrong place)
 
   // ── PLACING A FRAME BY MATCHING THE PICTURE (Nov 2026, for cameras behind a goal) ──
@@ -686,18 +690,21 @@
   // refs: [{pic (matchPicture of the set-up moment), view}] → {view, score (0–1), second, ref, ms} or null
   function camMatch(img, cam, refs) {
     const t0 = Date.now(), cur = matchPicture(img); refs = (refs || []).filter(r => r && r.pic && r.view); if (!cur || !refs.length || (cam && cam.k)) return null;
-    const fs = refs.map(r => r.view.f), fmin = Math.min(...fs) * 0.6, fmax = Math.max(...fs) * 3, cands = [], mc = matchScorer(cam, refs, cur, 3, 40, 22);
-    for (let lf = Math.log(fmin); lf <= Math.log(fmax) + 1e-9; lf += 0.05) { const f = Math.exp(lf), st = 20 / f;
+    const fs = refs.map(r => r.view.f), fmin = Math.min(...fs) * 0.6, fmax = Math.max(...fs) * 3, cands = [], mc = matchScorer(cam, refs, cur, 3, 40, 22), mq = matchScorer(cam, refs, cur, 4, 24, 13);     // mq: the first, coarse sweep (the 60-px picture, steps of ~40 px)
+    for (let lf = Math.log(fmin); lf <= Math.log(fmax) + 1e-9; lf += 0.08) { const f = Math.exp(lf), st = 40 / f;
       for (let ri = 0; ri < refs.length; ri++) { const rv = refs[ri].view, hp = Math.atan(800 / rv.f) + 0.02, ht = Math.atan(450 / rv.f) + 0.02;     // the new picture's centre lies inside the set-up moment's picture
-        for (let tilt = rv.tilt - ht; tilt <= rv.tilt + ht; tilt += st) for (let pan = rv.pan - hp; pan <= rv.pan + hp; pan += st) { const s = mc(pan, tilt, f, ri); if (s > 0.3) cands.push([s, pan, tilt, lf, ri]); } } }
+        for (let tilt = rv.tilt - ht; tilt <= rv.tilt + ht; tilt += st) for (let pan = rv.pan - hp; pan <= rv.pan + hp; pan += st) { const s = mq(pan, tilt, f, ri); if (s > 0.3) cands.push([s, pan, tilt, lf, ri]); } } }
     cands.sort((a, b) => b[0] - a[0]);
-    const keep = []; for (const c of cands) { const f = Math.exp(c[3]); if (keep.every(k => Math.abs(k[1] - c[1]) * f > 50 || Math.abs(k[2] - c[2]) * f > 50 || Math.abs(k[3] - c[3]) > 0.1)) keep.push(c); if (keep.length >= 12) break; }
+    const keep = []; for (const c of cands) { const f = Math.exp(c[3]); if (keep.every(k => Math.abs(k[1] - c[1]) * f > 50 || Math.abs(k[2] - c[2]) * f > 50 || Math.abs(k[3] - c[3]) > 0.1)) keep.push(c); if (keep.length >= 30) break; }
     const mf = matchScorer(cam, refs, cur, 1, 96, 54);
     const polish = (c, S, step0) => { let x = [c[1], c[2], c[3]], best = S(x[0], x[1], Math.exp(x[2]), c[4]);
       for (let step = step0; step > 0.3; step *= 0.6) { let moved = true, g = 0; while (moved && g++ < 30) { moved = false; const f = Math.exp(x[2]), dd = [step / f, step / f, step / 800];
         for (let j = 0; j < 3; j++) for (const sg of [-1, 1]) { const y = x.slice(); y[j] += sg * dd[j]; const q = S(y[0], y[1], Math.exp(y[2]), c[4]); if (q > best + 1e-6) { best = q; x = y; moved = true; } } } }
       return [best, x[0], x[1], x[2], c[4]]; };
-    const done = keep.map(c => polish(polish(c, mc, 12), mf, 6)).sort((a, b) => b[0] - a[0]); if (!done.length) return null;
+    // each neighbourhood is walked in on the coarse picture, the ten best on the finer ones — each of those from a few starts
+    // around it too, since the walk can stop a couple of dozen px short on a camera that has hardly moved
+    const around = c => { const f = Math.exp(c[3]), out = [c]; [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].forEach(d => out.push([c[0], c[1] + d[0] * 24 / f, c[2] + d[1] * 24 / f, c[3] + d[2] * 0.025, c[4]])); return out; };
+    const done = keep.map(c => polish(polish(c, mq, 30), mc, 14)).sort((a, b) => b[0] - a[0]).slice(0, 10).map(c => around(c).map(s => polish(polish(s, mc, 14), mf, 8)).sort((a, b) => b[0] - a[0])[0]).sort((a, b) => b[0] - a[0]); if (!done.length) return null;
     const b = done[0], f = Math.exp(b[3]), other = done.slice(1).find(c => Math.abs(c[1] - b[1]) * f > 110 || Math.abs(c[2] - b[2]) * f > 110 || Math.abs(c[3] - b[3]) > 0.1);
     return { view: { pan: b[1], tilt: b[2], f }, score: b[0], second: other ? other[0] : 0, ref: b[4], ms: Date.now() - t0 };
   }
@@ -709,10 +716,13 @@
   // The lines are tried first. When they are not enough and the set-up's pictures are to hand, the picture is matched; that
   // answer is taken when it is strong on its own, when the lines back it, or when both ways land on the same view.
   function camPlace(img, fit, o) {
-    o = o || {}; const t0 = Date.now(), L = o.L || camPlaceLines(img, fit, o); if (L.still || (L.ok && !o.both)) return Object.assign(L, { how: L.still ? 'still' : 'lines', near: undefined });
+    o = o || {}; const t0 = Date.now(), L = o.L || camPlaceLines(img, fit, o); if (L.still || (L.ok && !o.both)) return Object.assign({}, L, { how: L.still ? 'still' : 'lines', near: undefined, L: L.still ? undefined : L });
     const refs = (o.refs || []).filter(r => r && r.pic && r.view), M = refs.length && fit && fit.cam ? camMatch(img, fit.cam, refs) : null;
     const out = (ok, view, how, why) => ({ ok, view, how, why: ok ? '' : why, lines: L.lines, score: L.score, match: M ? M.score : null, L: ok || M ? undefined : L, ms: Date.now() - t0 });   // (L: the line search, to hand back in with o.refs instead of searching again)
-    if (L.ok) return out(true, L.view, 'lines');
+    // the lines found a view, but only just (behind a goal two views a dozen px apart can suit the lines equally): when the
+    // picture match is strong and lands on the same place, its view — tightened onto the lines — is the steadier answer
+    if (L.ok) { if (M && L.score < LINES_SURE && M.score >= MATCH_MIN && viewGap(fit, M.view, L.view) < 40) { const N = L.near(M.view); return out(true, viewGap(fit, M.view, N.view) < 12 ? N.view : M.view, 'both'); }
+      return out(true, L.view, 'lines'); }
     if (!M) return out(false, L.view, '', (L.why || 'this picture could not be matched') + (refs.length || !o.wantRefs ? '' : ' (the set-up moments’ pictures could not be loaded to match against)'));
     const N = L.near ? L.near(M.view) : null, backed = N && N.score >= 0.45 && N.lines >= 3 && viewGap(fit, M.view, N.view) < 25;
     if (L.view && viewGap(fit, M.view, L.view) < 40 && M.score >= 0.6) return out(true, backed ? N.view : M.view, 'both');          // both ways agree
@@ -733,7 +743,7 @@
     const shape = { type: 'pitch', len: fit.len, wid: fit.wid, man: true, pts: pick.map(q => ({ k: q.k, x: +q.x.toFixed(4), y: +q.y.toFixed(4) })) };
     if (o && o.rev) shape.rev = true; return model(shape) ? shape : null;
   }
-  const API = { DEF_LEN, DEF_WID, FW, FH, keypoints, lineDefs, partsOf, cameraFit, camPlace, camPlaceLines, camMatch, matchPicture, camPitchShape, lineMask, camProject, camGround, camLinesSvg, camFromH, homography, model, toFrame, toGround, groundDist, groundEllipse, markings, linesSvg, diagramSvg,
+  const API = { DEF_LEN, DEF_WID, FW, FH, keypoints, lineDefs, partsOf, cameraFit, camPlace, camPlaceLines, camMatch, LINES_SURE, matchPicture, camPitchShape, lineMask, camProject, camGround, camLinesSvg, camFromH, homography, model, toFrame, toGround, groundDist, groundEllipse, markings, linesSvg, diagramSvg,
     shotChartToMetres, koChartToMetres, chartToPitch, seenEnd, periodOf, attacksLeft, spotEnd,
     hullOf, areaOf, onGrass, positions, figureLines, posMap, posFrameSvg, posMapOnFrame, teamOf };
   root.CohPitch = API;
