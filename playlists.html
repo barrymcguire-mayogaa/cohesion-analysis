@@ -1997,7 +1997,24 @@ async function pcSetup(){
     f=e._fit; }
   if(!f||!f.cam||!Array.isArray(f.views)||!f.views.length) return null;
   const parts=f.lenKnown?{A:true, B:true, H:true, lenKnown:true}:CohPitch.partsOf({pts:[].concat(...refs.map(r=>r.pts||[])), ln:[].concat(...refs.map(r=>r.ln||[]))});
-  return {fit:{len:f.len, wid:f.wid, cam:f.cam, views:f.views, parts}, rev:!!e.rev, still:!!e.still};
+  return {vid, fit:{len:f.len, wid:f.wid, cam:f.cam, views:f.views, parts}, rev:!!e.rev, still:!!e.still, times:refs.length===f.views.length?refs.map(r=>+r.t||0):null};
+}
+// the PICTURES of the set-up's moments (for matching a picture when the pitch lines are not enough): each is grabbed once from
+// the same video, on a hidden player of its own, and kept for the visit. [] when they cannot be read.
+const PC_PICS=new Map();
+function pcRefPics(s){
+  const el=YTP&&YTP._el, src=el&&el.tagName==='VIDEO'&&(el.currentSrc||el.src); if(!s||!s.times||!src||s.fit.cam.k) return Promise.resolve([]);
+  if(!PC_PICS.has(s.vid)) PC_PICS.set(s.vid, (async()=>{ const v=document.createElement('video'), out=[]; v.crossOrigin='anonymous'; v.muted=true; v.preload='auto'; v.playsInline=true;
+    const wait=(ev,ms)=>new Promise((res,rej)=>{ const t=setTimeout(()=>rej(new Error('slow')),ms); v.addEventListener(ev,()=>{ clearTimeout(t); res(); },{once:true}); v.addEventListener('error',()=>{ clearTimeout(t); rej(new Error('video')); },{once:true}); });
+    try{ const m=wait('loadedmetadata',10000); v.src=src; await m;
+      for(let i=0;i<s.times.length;i++){ const k=wait('seeked',10000); v.currentTime=s.times[i]; await k; if(v.readyState<2) await wait('loadeddata',6000).catch(()=>{});
+        const cv=document.createElement('canvas'); cv.width=960; cv.height=540; const x=cv.getContext('2d',{willReadFrequently:true}); x.drawImage(v,0,0,960,540);
+        const pic=CohPitch.matchPicture({w:960, h:540, ch:4, data:x.getImageData(0,0,960,540).data}); if(pic) out.push({pic, view:s.fit.views[i]}); }
+    }catch(_){ }
+    try{ v.removeAttribute('src'); v.load(); }catch(_){}
+    if(!out.length) PC_PICS.delete(s.vid);                         // nothing read: try again next time
+    return out; })());
+  return PC_PICS.get(s.vid);
 }
 // the picture under the drawing as pixels (about 960 wide); null when it cannot be read (YouTube)
 function pcPixels(){
@@ -2013,10 +2030,15 @@ async function pcAuto(asked){
   PC.busy=true; PC.msg=''; pcRender();
   await new Promise(r=>setTimeout(r,40));                          // let "Lining up…" show: the search takes a few seconds
   if(PC!==mine) return;
-  let r=null, shape=null; try{ r=CohPitch.camPlace(img, s.fit, {still:s.still}); if(r&&r.ok) shape=CohPitch.camPitchShape(s.fit, r.view, {rev:s.rev}); }catch(_){}
+  let r=null, shape=null; try{ r=CohPitch.camPlace(img, s.fit, {still:s.still}); }catch(_){}
+  if(r&&!r.ok&&r.L&&s.times&&!s.fit.cam.k){                        // the lines were not enough: match the picture against the set-up's own moments
+    PC.busy='pic'; pcRender(); let refs=[]; try{ refs=await pcRefPics(s); }catch(_){}
+    if(PC!==mine) return; await new Promise(q=>setTimeout(q,30));
+    if(refs.length){ try{ r=CohPitch.camPlace(img, s.fit, {L:r.L, refs}); }catch(_){} } }
+  try{ if(r&&r.ok) shape=CohPitch.camPitchShape(s.fit, r.view, {rev:s.rev}); }catch(_){}
   PC.busy=false;
   if(shape){ PC.pts=shape.pts.map((q,i)=>Object.assign({}, q, {seq:i+1})); PC.ln=[]; PC.len=shape.len; PC.wid=shape.wid; PC.manual=true; PC.auto=true; PC.rev=!!s.rev; PC.sel=null; PC.selL=null; PC.nudge=null;
-    PC.msg='⚡ Lined up from this camera’s Pitch set-up'+(r.still?' (a camera that never moves)':'')+'. Check the lines against the pitch: drag any point that is off, then ✓ Done.'; }
+    PC.msg='⚡ Lined up from this camera’s Pitch set-up'+(r.still?' (a camera that never moves)':r.how==='picture'?' (by matching the picture to the set-up’s moments)':'')+'. Check the lines against the pitch: drag any point that is off, then ✓ Done.'; }
   else PC.msg='⚡ This moment could not be lined up by itself: '+((r&&r.why)||'the picture could not be matched')+'. Line it up by hand below'+(PC.pts.length?' (your points are unchanged)':'')+'.';
   pcRender();
 }
@@ -2152,7 +2174,7 @@ function pcRender(fast){
   pn.innerHTML='<div class="pp-h"><b>📐 Line up the pitch</b><span>drag here to move</span><button type="button" class="pp-x" onclick="dPitchClose(false)" title="Close without changing (Esc)">✕</button></div>'
     +'<div class="pp-step">'+(sel?'<b>Now click: '+esc(sel.label)+'</b> on the picture':selL?'<b>Now click anywhere along: '+esc(selL.label)+'</b> — several clicks, spread along it, are best':'1. Pick a point (dot) or a line on the pitch below · 2. click it on the picture · drag to adjust, ← ↑ → ↓ to nudge')+'</div>'
     +CohPitch.diagramSvg(PC.len, PC.wid, 300, {sel:PC.sel, placed:PC.pts.map(t=>t.k), lines:lc, selLine:PC.selL})
-    +(PC.busy?'<div class="pp-msg">⚡ Lining up from the Pitch set-up… (a few seconds)</div>':'')
+    +(PC.busy?'<div class="pp-msg">⚡ '+(PC.busy==='pic'?'Matching the picture against the set-up’s moments…':'Lining up from the Pitch set-up…')+' (a few seconds)</div>':'')
     +(PC.msg?'<div class="pp-msg">'+esc(PC.msg)+'</div>':'')
     +'<div class="pp-q'+(M&&M.err>=12?' bad':M?' ok':'')+'">'+esc(n+' point'+(n===1?'':'s')+(nl?' + '+nl+' line click'+(nl===1?'':'s'):'')+' · '+q)+'</div>'
     +(spread?'<div class="pp-q bad">⚠ '+esc(spread)+'</div>':'')
