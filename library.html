@@ -121,6 +121,9 @@ select option{background:var(--card);}
 .card-thumb{position:relative;aspect-ratio:16/9;overflow:hidden;background:#000;}
 .card-thumb img{width:100%;height:100%;object-fit:cover;transition:transform .3s;}
 /* a tile COHESION draws itself (a Bunny Stream game: no title-card picture) — the two teams' colours and crests */
+.card-drawn{isolation:isolate;}
+.card-thumb img.cd-pic{position:absolute;inset:0;opacity:0;transition:opacity .25s, transform .3s;}
+.card-thumb img.cd-pic.on{opacity:1;}
 .card-drawn{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-around;padding:0 6%;transition:transform .3s;}
 .game-card:hover .card-drawn{transform:scale(1.03);}
 .card-drawn::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05),rgba(0,0,0,.45));pointer-events:none;}
@@ -956,8 +959,8 @@ function renderGames(games){
         return `
         <a class="game-card" href="dashboard.html?game=${g.id}">
           <div class="card-thumb">
-            ${libDrawnTile(g)||`<img src="${thumbUrl}" alt="${title}"
-                 onerror="this.onerror=null;this.src='${libThumb(ytId)}'">`}
+            ${(drawn=>drawn?drawn+libBunnyPic(g):`<img src="${thumbUrl}" alt="${title}"
+                 onerror="this.onerror=null;this.src='${libThumb(ytId)}'">`)(libDrawnTile(g))}
             <div class="card-thumb-overlay">
               <div class="card-competition">${comp}</div>
               ${g.angles&&g.angles.length>1?`<div class="card-angles">📹 ${g.angles.length}</div>`:''}
@@ -1221,6 +1224,14 @@ function libDrawnTile(g){
   const side=n=>{ const src=window.cohCrestSrc?cohCrestSrc(n):null, ini=E(String(n||'?').split(/\s+/).map(w=>w[0]||'').join('').slice(0,3).toUpperCase());
     return `<div class="cd-side" data-team="${E(n)}">${src?`<img class="cd-crest" src="${E(src)}" alt="" onerror="this.outerHTML='<div class=&quot;cd-ini&quot;>${ini}</div>'">`:`<div class="cd-ini">${ini}</div>`}<div class="cd-name">${E(n)}</div></div>`; };
   return `<div class="card-drawn" style="background:linear-gradient(105deg, ${col(g.homeColor)} 0 50%, ${col(g.awayColor)} 50% 100%)">${side(g.homeTeam||'Home')}<div class="cd-v">v</div>${side(g.awayTeam||'Away')}</div>`;
+}
+// A Bunny Stream game's own picture (the video's thumbnail — Bunny's, or the one uploaded for it there), laid over the drawn
+// tile once it has loaded: the tile shows as the YouTube ones do. The drawn tile stays underneath as the fallback — when
+// the picture is missing or does not load, the picture is taken away and the drawn tile is what is seen (Barry, Nov 2026).
+function libBunnyPic(g){
+  const id=(g.angles&&g.angles[0]&&g.angles[0].youtubeId)||g.youtubeId||'', src=window.cohesionVideoThumb?cohesionVideoThumb(id):'';
+  if(!src||!/^https?:\/\/[^"'<>\s]+$/.test(src)) return '';
+  return `<img class="cd-pic" src="${src}" alt="" loading="lazy" referrerpolicy="origin" onload="if(this.naturalWidth>1) this.classList.add('on'); else this.remove();" onerror="this.remove()">`;
 }
 // crests uploaded in Admin Hub arrive a moment after the page: put them on the drawn tiles that showed initials
 function libDrawnCrests(){ document.querySelectorAll('.card-drawn .cd-side').forEach(el=>{ const ini=el.querySelector('.cd-ini'), src=ini&&window.cohCrestSrc?cohCrestSrc(el.dataset.team):null;
