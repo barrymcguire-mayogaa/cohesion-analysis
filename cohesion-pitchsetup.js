@@ -8,6 +8,7 @@
  *                                       fit:{len, wid, cam:{x,y,z,roll,k?}, views:[{pan,tilt,f}], err, errs, n, lenKnown, at} } }
  *   angle key = the angle's video id (its YouTube / Bunny id), 'idx<n>' when it has none, 'local' for a local session.
  *   rev = the goal marked LEFT on this camera is the main camera's RIGHT goal.
+ *   still = this camera never moves (stage 2: its set-up view is used for every moment, no search).
  *
  * It needs a video COHESION can READ a picture from — a Bunny Stream video, a local file, the desktop app. On a YouTube
  * angle the button is not shown at all (Barry: hidden completely, not greyed out). Stage 1 only saves the set-up; drawing
@@ -157,6 +158,7 @@
       if (d.ln.length) r.ln = d.ln.map(q => ({ l: q.l, x: Math.round(q.x * 10000) / 10000, y: Math.round(q.y * 10000) / 10000 }));
       if (d.idx >= 0) S.refs[d.idx] = r; else S.refs.push(r); S.refs.sort((x, y) => x.t - y.t); S.draft = null; refit(); await persist(); paint(); return; }
     if (a === 'rev') { S.rev = b.dataset.v === '1'; await persist(); paint(); return; }
+    if (a === 'still') { S.still = b.dataset.v === '1'; await persist(); paint(); return; }
   }
   async function goTo(t) { await seek(t); const p = P(); S.t = p && p.getCurrentTime ? p.getCurrentTime() : t; S.img = capture() || S.img; paint(); }
 
@@ -217,7 +219,11 @@
           + (F2.sizeClash ? '<div class="cps-box warn">⚠ This camera’s clicks give a different pitch size (' + F2.len + ' × ' + F2.wid + ' m) from another camera of this game (' + F2.sizeClash.len + ' × ' + F2.sizeClash.wid + ' m). Check the points on both.</div>' : '');
         if (a.idx > 0) h += '<div class="cps-box ask">The goal marked as the <b>LEFT goal</b> on this camera: on the <b>main camera</b>, which goal is it?<div class="cps-seg"><button type="button" data-a="rev" data-v="0" class="' + (S.rev ? '' : 'on') + '">◀ Its left goal</button><button type="button" data-a="rev" data-v="1" class="' + (S.rev ? 'on' : '') + '">Its right goal ▶</button></div></div>';
       }
-      h += '<div class="cps-tip" id="cpsSaved">' + E(S.saved || '') + '</div><div class="cps-tip">Saved with the game for this camera. It is used for the pitch lines and the overhead view on this camera’s clips (that part is coming next); for now it checks and stores the set-up.</div>';
+      // DOES THE CAMERA MOVE? A fixed wide camera (a "tactical" shot) shows the same view all match: its set-up view is then used
+      // for every moment as it is. A camera that follows play is found afresh on each moment from the pitch lines in the picture.
+      if (S.fit) h += '<div class="cps-box ask">Does this camera move during the match?<div class="cps-seg"><button type="button" data-a="still" data-v="0" class="' + (S.still ? '' : 'on') + '">It follows play</button><button type="button" data-a="still" data-v="1" class="' + (S.still ? 'on' : '') + '">It never moves</button></div>'
+        + '<small style="color:var(--t2,#a9a9bb)">' + (S.still ? 'Every moment from this camera uses the ' + (S.refs.length > 1 ? 'first moment’s' : 'set-up’s') + ' view as it is.' : 'On each moment COHESION finds where the camera points from the pitch lines in the picture, and says so when it can’t.') + '</small></div>';
+      h += '<div class="cps-tip" id="cpsSaved">' + E(S.saved || '') + '</div><div class="cps-tip">Saved with the game for this camera. In Playlists, 📐 on a clip from this camera lines the pitch up by itself.</div>';
     }
     o.querySelector('#cpsSide').innerHTML = h;
     const steps = [[-60, '« 1 min'], [-10, '‹ 10 s'], [-1, '‹ 1 s'], [1, '1 s ›'], [10, '10 s ›'], [60, '1 min »']];
@@ -229,7 +235,7 @@
   async function persist() {
     const g = G(); if (!g) return; const F = S.fit;
     const entry = S.refs.length ? { refs: S.refs.map(r => Object.assign({ t: r.t }, refOf(r), (r.ln || []).length ? {} : { ln: undefined })) } : null;
-    if (entry) { entry.refs.forEach(r => { if (!r.ln || !r.ln.length) delete r.ln; }); if (S.rev) entry.rev = true;
+    if (entry) { entry.refs.forEach(r => { if (!r.ln || !r.ln.length) delete r.ln; }); if (S.rev) entry.rev = true; if (S.still) entry.still = true;
       if (F) entry.fit = { len: F.len, wid: F.wid, cam: { x: +F.cam.x.toFixed(2), y: +F.cam.y.toFixed(2), z: +F.cam.z.toFixed(2), roll: +(F.cam.roll || 0).toFixed(5) }, views: F.views.map(v => ({ pan: +v.pan.toFixed(6), tilt: +v.tilt.toFixed(6), f: +v.f.toFixed(1) })),
         err: +F.err.toFixed(2), errs: F.errs.map(e => +e.toFixed(2)), n: F.n, lenKnown: !!F.parts.lenKnown, at: new Date().toISOString() };
       if (F && F.cam.k) entry.fit.cam.k = +F.cam.k.toFixed(4); }
@@ -247,7 +253,7 @@
     if (!available()) return; const a = angleNow(), p = P(), g = G(), saved = (g.pitchSetup && g.pitchSetup[a.key]) || null;
     try { p.pauseVideo(); } catch (_) {}
     S = { key: a.key, angle: a, refs: saved && Array.isArray(saved.refs) ? saved.refs.map(r => ({ t: +r.t || 0, pts: (r.pts || []).map(q => ({ k: q.k, x: q.x, y: q.y })), ln: (r.ln || []).map(q => ({ l: q.l, x: q.x, y: q.y })) })) : [],
-      rev: !!(saved && saved.rev), draft: null, fit: null, live: null, t: p.getCurrentTime ? p.getCurrentTime() : 0, img: capture(), msg: '', saved: '' };
+      rev: !!(saved && saved.rev), still: !!(saved && saved.still), draft: null, fit: null, live: null, t: p.getCurrentTime ? p.getCurrentTime() : 0, img: capture(), msg: '', saved: '' };
     refit(); el().style.display = 'flex'; paint();
   }
   function close() { const o = document.getElementById('cps'); if (o) o.style.display = 'none'; loupe(null); S = null; sync(); }

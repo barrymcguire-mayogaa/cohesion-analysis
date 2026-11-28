@@ -548,7 +548,122 @@
     best.views.forEach(v => { delete v._b; });
     return Object.assign(best, { n: obsN, parts: fixed ? { A: true, B: true, H: true, lenKnown: true } : parts, refs: refs.length, sizeFixed: !!fixed });
   }
-  const API = { DEF_LEN, DEF_WID, FW, FH, keypoints, lineDefs, partsOf, cameraFit, camProject, camGround, camLinesSvg, camFromH, homography, model, toFrame, toGround, groundDist, groundEllipse, markings, linesSvg, diagramSvg,
+  // ── PLACING A FRAME (stage 2, Nov 2026): where a set-up camera is pointing, from the white lines on the grass alone ──
+  // The set-up (cameraFit) already knows where the camera stands, its lean and lens bend, and the pitch's size; a new moment
+  // only needs its pan, tilt and zoom. Those three numbers are searched: the pitch's markings are drawn for each candidate
+  // view and scored against the white-line pixels found in the frame. The answer is REFUSED (ok:false, with a reason) unless
+  // enough of the markings lie on found lines, several different lines agree, and no clearly different view scores nearly as well.
+  // Trialled on the four cameras of one match: a sideline camera placed 13 of 18 moments (each checked by eye, the two with a
+  // hand line-up to 2–4 px) and refused the rest; a camera behind the goal zoomed to the far end is mostly refused (lines seen
+  // edge-on are too thin to find); a very wide fixed camera is better marked "never moves" in the set-up.
+  // img {w, h, data, ch (3 = RGB, 4 = RGBA)} → {w, h, grass, line, n}: a pixel clearly brighter than the grass either side of it
+  function lineMask(img) {
+    const w = img.w, h = img.h, d = img.data, ch = img.ch || 4, N = w * h, L = new Float32Array(N), G = new Uint8Array(N), M = new Uint8Array(N);
+    for (let i = 0, p = 0; i < N; i++, p += ch) { const r = d[p], g = d[p + 1], b = d[p + 2]; L[i] = 0.3 * r + 0.6 * g + 0.1 * b; G[i] = (g > r * 1.06 && g > b * 1.12 && g > 30) ? 1 : 0; }
+    const T = Math.max(2, Math.round(w / 200)); let n = 0;
+    for (let y = T; y < h - T; y++) for (let x = T; x < w - T; x++) { const i = y * w + x, l = L[i]; if (l < 45) continue;
+      const p = i * ch, g = d[p + 1]; if (Math.min(d[p], d[p + 2]) < 0.62 * g) continue;          // whitish, not just bright green
+      const ok = (a, c) => G[a] && G[c] && l - L[a] > Math.max(9, 0.11 * L[a]) && l - L[c] > Math.max(9, 0.11 * L[c]);
+      if (ok(i - T, i + T) || ok(i - T * w, i + T * w) || ok(i - T * w - T, i + T * w + T) || ok(i - T * w + T, i + T * w - T)) { M[i] = 1; n++; } }
+    const k = Math.max(1, Math.round(w / 480)); if (k === 1) return { w, h, grass: G, line: M, n, det: 1 };
+    // found at full detail, then pooled to about 480 px wide for the search
+    const w2 = Math.floor(w / k), h2 = Math.floor(h / k), G2 = new Uint8Array(w2 * h2), M2 = new Uint8Array(w2 * h2); n = 0;
+    for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) { let g = 0, l = 0; for (let a = 0; a < k; a++) for (let b = 0; b < k; b++) { const i = (y * k + a) * w + x * k + b; g |= G[i]; l |= M[i]; } G2[y * w2 + x] = g; M2[y * w2 + x] = l; n += l; }
+    return { w: w2, h: h2, grass: G2, line: M2, n, det: k };
+  }
+  // distance (px, capped) from every pixel to the nearest line pixel
+  function distMap(m, trunc) {
+    const w = m.w, h = m.h, D = new Float32Array(w * h).fill(trunc);
+    for (let i = 0; i < w * h; i++) if (m.line[i]) D[i] = 0;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; D[i] = Math.min(D[i], D[i - 1] + 1, D[i - w] + 1, D[i - w - 1] + 1.414, D[i - w + 1] + 1.414); }
+    for (let y = h - 2; y > 0; y--) for (let x = w - 2; x > 0; x--) { const i = y * w + x; D[i] = Math.min(D[i], D[i + 1] + 1, D[i + w] + 1, D[i + w + 1] + 1.414, D[i + w - 1] + 1.414); }
+    return D;
+  }
+  // the markings as short pieces: [X, Y, metres, which marking, direction x, y]
+  function placePieces(fit, step) {
+    const out = [];
+    markings(fit.len, fit.wid, fit.parts).forEach((poly, li) => { for (let i = 0; i < poly.length - 1; i++) { const a = poly[i], b = poly[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / step));
+      for (let k = 0; k < n; k++) out.push([a[0] + (b[0] - a[0]) * (k + 0.5) / n, a[1] + (b[1] - a[1]) * (k + 0.5) / n, L / n, li, (b[0] - a[0]) / (L || 1), (b[1] - a[1]) / (L || 1)]); } });
+    return out;
+  }
+  // a view's score against a distance map: [share of the in-view markings (by length on the picture) on a found line, that length in px, in-view length]
+  function placeScorer(fit, pcs, D, w, h, T, DET) {
+    const cam = fit.cam, cr = Math.cos(cam.roll || 0), sr = Math.sin(cam.roll || 0), k = cam.k || 0, sx = w / FW, sy = h / FH;
+    const n = pcs.length, DX = new Float64Array(n), DY = new Float64Array(n), ML = new Float64Array(n), TX = new Float64Array(n), TY = new Float64Array(n);
+    for (let i = 0; i < n; i++) { DX[i] = pcs[i][0] - cam.x; DY[i] = pcs[i][1] - cam.y; ML[i] = pcs[i][2]; TX[i] = pcs[i][4]; TY[i] = pcs[i][5]; }
+    return function (pan, tilt, f, detail) {
+      const cp = Math.cos(pan), sp = Math.sin(pan), ct = Math.cos(tilt), st = Math.sin(tilt);
+      const f0 = sp * ct, f1 = cp * ct, f2 = -st, r0 = cp, r1 = -sp, d0 = f1 * 0 - f2 * r1, d1 = f2 * r0 - f0 * 0, d2 = f0 * r1 - f1 * r0, dz = -cam.z;
+      let tot = 0, hit = 0; const lines = detail ? {} : null;
+      for (let i = 0; i < n; i++) {
+        const dx = DX[i], dy = DY[i], zc = dx * f0 + dy * f1 + dz * f2; if (zc < 1) continue;
+        const xr = dx * r0 + dy * r1, yd = dx * d0 + dy * d1 + dz * d2;
+        let px = f * (cr * xr + sr * yd) / zc, py = f * (-sr * xr + cr * yd) / zc;          // from the picture's centre, nominal px
+        if (k) { const ru = Math.hypot(px, py) / LR; if (ru > 1e-9) { const s = Math.atan(k * ru) / (k * ru); px *= s; py *= s; } }
+        const u = (px + FW / 2) * sx, v = (py + FH / 2) * sy; if (u < 1 || v < 1 || u >= w - 1 || v >= h - 1) continue;
+        // the piece's length on the picture, and how thick the painted line (about 9 cm) was to the detector: a far line seen
+        // edge-on is thinner than a pixel, cannot be found, and so is not counted as missing
+        const tz = TX[i] * f0 + TY[i] * f1, tx = TX[i] * r0 + TY[i] * r1, ty = TX[i] * d0 + TY[i] * d1, s = f * sx / zc;
+        const len = ML[i] * s * Math.hypot(tx - xr / zc * tz, ty - yd / zc * tz);
+        const qz = -TY[i] * f0 + TX[i] * f1, qx = -TY[i] * r0 + TX[i] * r1, qy = -TY[i] * d0 + TX[i] * d1;
+        const thick = 0.09 * s * DET * Math.hypot(qx - xr / zc * qz, qy - yd / zc * qz), vis = thick <= 0.25 ? 0 : thick >= 0.6 ? 1 : (thick - 0.25) / 0.35; if (!vis) continue;
+        const d = D[(v | 0) * w + (u | 0)], g = d >= T ? 0 : 1 - d / T; tot += len * vis; hit += len * vis * g;
+        if (lines) { const Lq = lines[pcs[i][3]] || (lines[pcs[i][3]] = [0, 0]); Lq[0] += len * vis; Lq[1] += len * vis * g; }
+      }
+      return detail ? { P: tot ? hit / tot : 0, px: hit, tot, lines } : [tot > 0 ? hit / tot : 0, hit, tot];
+    };
+  }
+  // camPlace(img, fit, o) → {ok, view:{pan,tilt,f}, score, lines, second, why?, ms}
+  //   fit: a cameraFit result (cam, len, wid, views, parts) · o.still: this camera never moves — its set-up view is the answer
+  function camPlace(img, fit, o) {
+    o = o || {}; const t0 = Date.now();
+    if (!fit || !fit.cam || !Array.isArray(fit.views) || !fit.views.length) return { ok: false, why: 'no set-up' };
+    if (o.still) { const v = fit.views[0]; return { ok: true, still: true, view: { pan: v.pan, tilt: v.tilt, f: v.f }, ms: 0 }; }
+    const m = lineMask(img), w = m.w, h = m.h; if (m.n < 60) return { ok: false, why: 'no pitch lines found in this picture', n: m.n, ms: Date.now() - t0 };
+    const fs = fit.views.map(v => v.f), fmin = Math.min(...fs) * 0.5, fmax = Math.max(...fs) * 3.2, cam = fit.cam;
+    const Tc = w / 40, sc = placeScorer(fit, placePieces(fit, 3), distMap(m, Tc), w, h, Tc, m.det);
+    const combine = (P, px) => { const R = Math.min(1, px / (m.n * 0.55)); return 2 * P * R / (P + R + 1e-9); };   // the markings on found lines AND the found lines explained
+    // the directions from which the pitch can be seen at all
+    const cs = [[0, 0], [fit.len, 0], [0, fit.wid], [fit.len, fit.wid], [fit.len / 2, 0], [fit.len / 2, fit.wid]].map(c => Math.atan2(c[0] - cam.x, c[1] - cam.y));
+    const mx = Math.atan2(cs.reduce((s, a) => s + Math.sin(a), 0), cs.reduce((s, a) => s + Math.cos(a), 0)), rel = cs.map(a => Math.atan2(Math.sin(a - mx), Math.cos(a - mx)));
+    const p0 = mx + Math.min(...rel), p1 = mx + Math.max(...rel), cands = [];
+    for (let lf = Math.log(fmin); lf <= Math.log(fmax) + 1e-9; lf += 0.06) { const f = Math.exp(lf), st = 30 / f;
+      for (let tilt = 0.01; tilt < 1.2; tilt += st) { const sn = Math.sin(tilt), t = cam.z / sn, ct = Math.cos(tilt);
+        for (let pan = p0; pan <= p1; pan += st) {
+          const cx = cam.x + t * Math.sin(pan) * ct, cy = cam.y + t * Math.cos(pan) * ct; if (cx < -25 || cx > fit.len + 25 || cy < -25 || cy > fit.wid + 25) continue;   // the picture's centre is on or near the pitch
+          const s = sc(pan, tilt, f); if (s[2] < w * 0.5) continue; const q = combine(s[0], s[1]); if (q > 0.12) cands.push([q, pan, tilt, lf]); } } }
+    cands.sort((a, b) => b[0] - a[0]);
+    const keep = []; for (const c of cands) { const f = Math.exp(c[3]); if (keep.every(k => Math.abs(k[1] - c[1]) * f > 60 || Math.abs(k[2] - c[2]) * f > 60 || Math.abs(k[3] - c[3]) > 0.12)) keep.push(c); if (keep.length >= 24) break; }
+    fit.views.forEach(v => keep.push([0, v.pan, v.tilt, Math.log(v.f)]));        // the set-up's own moments are always tried (a camera that barely moves is usually at one of them)
+    const fine = placePieces(fit, 1), Tf = Math.max(2.5, w / 160), sm = placeScorer(fit, fine, distMap(m, w / 80), w, h, w / 80, m.det), sf = placeScorer(fit, fine, distMap(m, Tf), w, h, Tf, m.det);
+    const polish = (c, S, step0) => { let x = [c[1], c[2], c[3]]; const val = y => { const s = S(y[0], y[1], Math.exp(y[2])); return s[2] < w * 0.5 ? 0 : combine(s[0], s[1]); }; let best = val(x);
+      for (let step = step0; step > 0.4; step *= 0.6) { let moved = true, guard = 0; while (moved && guard++ < 30) { moved = false; const f = Math.exp(x[2]), dd = [step / f, step / f, step / 800];
+        for (let j = 0; j < 3; j++) for (const sg of [-1, 1]) { const y = x.slice(); y[j] += sg * dd[j]; const q = val(y); if (q > best + 1e-6) { best = q; x = y; moved = true; } } } }
+      return [best, x[0], x[1], x[2]]; };
+    const done = keep.map(c => polish(polish(c, sm, 16), sf, 6)).sort((a, b) => b[0] - a[0]);
+    if (!done.length || !(done[0][0] > 0)) return { ok: false, why: 'no view of the pitch matches the lines in this picture', n: m.n, ms: Date.now() - t0 };
+    const b = done[0], view = { pan: b[1], tilt: b[2], f: Math.exp(b[3]) }, det = sf(view.pan, view.tilt, view.f, true);
+    const nl = Object.keys(det.lines).filter(k => det.lines[k][1] > 12 && det.lines[k][1] / det.lines[k][0] > 0.5).length;
+    const other = done.slice(1).find(c => Math.abs(c[1] - b[1]) * view.f > 110 || Math.abs(c[2] - b[2]) * view.f > 110 || Math.abs(c[3] - b[3]) > 0.10), second = other ? other[0] : 0;
+    const why = b[0] < PLACE_MIN ? 'too few of the pitch lines could be matched in this picture' : nl < 4 ? 'only ' + nl + ' pitch line' + (nl === 1 ? ' is' : 's are') + ' clear in this picture, which is not enough to be sure where the camera points'
+      : b[0] - second < 0.12 ? 'two different views fit this picture almost equally well' : '';
+    return { ok: !why, why, view, score: b[0], P: det.P, lines: nl, second, n: m.n, ms: Date.now() - t0 };
+  }
+  const PLACE_MIN = 0.6;
+  // a placed view as an ordinary 📐 line-up shape, so everything that reads a line-up (the lines, the top view, 👥, 📍) works
+  // unchanged and the points can still be dragged by hand: up to 10 named points (24 for a bent lens), those in the picture first, spread out
+  function camPitchShape(fit, view, o) {
+    const kp = keypoints(fit.len, fit.wid), P = fit.parts || { A: true, B: true, H: true }, all = [];
+    Object.keys(kp).forEach(k => { if ((k[0] === 'A' && !P.A) || (k[0] === 'B' && !P.B) || (k[0] === 'H' && !P.H)) return; const r = camProject(fit.cam, view, kp[k].X, kp[k].Y); if (!r) return;
+      const x = r[0] / FW, y = r[1] / FH; if (x < -0.45 || x > 1.45 || y < -0.45 || y > 1.45) return; all.push({ k, x, y, in: x >= 0.02 && x <= 0.98 && y >= 0.02 && y <= 0.98 }); });
+    const pick = []; const far = q => pick.reduce((d, p) => Math.min(d, Math.hypot((p.x - q.x) * 16, (p.y - q.y) * 9)), 1e9);
+    const most = fit.cam.k ? 24 : 10;                 // a straight lens is pinned exactly by a few points; a bent one needs many
+    while (pick.length < most && all.length) { let bi = -1, bv = -1; all.forEach((q, i) => { const v = (pick.length ? far(q) : 1) * (q.in ? 3 : 1); if (v > bv) { bv = v; bi = i; } }); if (bv < 0.25 && pick.length >= 8) break; pick.push(all.splice(bi, 1)[0]); }
+    if (pick.length < 4) return null;
+    const shape = { type: 'pitch', len: fit.len, wid: fit.wid, man: true, pts: pick.map(q => ({ k: q.k, x: +q.x.toFixed(4), y: +q.y.toFixed(4) })) };
+    if (o && o.rev) shape.rev = true; return model(shape) ? shape : null;
+  }
+  const API = { DEF_LEN, DEF_WID, FW, FH, keypoints, lineDefs, partsOf, cameraFit, camPlace, camPitchShape, lineMask, camProject, camGround, camLinesSvg, camFromH, homography, model, toFrame, toGround, groundDist, groundEllipse, markings, linesSvg, diagramSvg,
     shotChartToMetres, koChartToMetres, chartToPitch, seenEnd, periodOf, attacksLeft, spotEnd,
     hullOf, areaOf, onGrass, positions, figureLines, posMap, posFrameSvg, posMapOnFrame, teamOf };
   root.CohPitch = API;

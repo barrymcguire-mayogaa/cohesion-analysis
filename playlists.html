@@ -1981,6 +1981,45 @@ function dSetTilt(f){ dTilt=f; if(ED) ED.set('tilt',f); }
 // drawing (cohesion-pitch.js; one Undo). Then rings / spotlights lie on the grass at the right size and angle, and 📏
 // Distance shows metres. The pitch size is set here (GAA pitches are 130–145 × 80–90 m).
 let PC=null;
+// ── ⚡ THE LINE-UP BY ITSELF (stage 2, Nov 2026): a clip from a camera that has a 📐 Pitch set-up (Code Room, saved with the game) ──
+// The set-up knows where the camera stands and the pitch's size; CohPitch.camPlace finds where it points on THIS picture from
+// the white lines, and the answer is filled in as ordinary line-up points (they can still be dragged). It is only offered when
+// the game has a set-up for this clip's camera AND the picture can be read (a Bunny video, a local file, the desktop app) —
+// otherwise nothing about it is shown. When the moment cannot be placed it says why, and the hand line-up is there as ever.
+async function pcSetup(){
+  const it=ITEMS[playIdx], vid=String(curVideoId||(it&&it.videoId)||''); if(!it||!it.gameId||!vid||!window.CohPitch||!CohPitch.camPlace) return null;
+  await spotLoadLibs();                                           // (the game's details come through 📍's loader, which needs its two libraries)
+  const g=await spotGame(it.gameId), all=g&&g.meta&&g.meta.pitchSetup, e=all&&all[vid]; if(!e) return null;
+  const refs=Array.isArray(e.refs)?e.refs:[]; let f=e.fit;
+  if((!f||!f.cam||!Array.isArray(f.views)||!f.views.length)&&refs.length){        // moments saved without their fit: worked out here, once (at the game's size when another camera found it)
+    if(!e._fit){ const k=Object.keys(all).find(q=>q!==vid&&all[q]&&all[q].fit&&all[q].fit.lenKnown), F=CohPitch.cameraFit(refs, k?{size:{len:all[k].fit.len, wid:all[k].fit.wid}}:null);
+      e._fit=F?{len:F.len, wid:F.wid, cam:F.cam, views:F.views, lenKnown:!!F.parts.lenKnown}:{}; }
+    f=e._fit; }
+  if(!f||!f.cam||!Array.isArray(f.views)||!f.views.length) return null;
+  const parts=f.lenKnown?{A:true, B:true, H:true, lenKnown:true}:CohPitch.partsOf({pts:[].concat(...refs.map(r=>r.pts||[])), ln:[].concat(...refs.map(r=>r.ln||[]))});
+  return {fit:{len:f.len, wid:f.wid, cam:f.cam, views:f.views, parts}, rev:!!e.rev, still:!!e.still};
+}
+// the picture under the drawing as pixels (about 960 wide); null when it cannot be read (YouTube)
+function pcPixels(){
+  try{ const cv0=document.getElementById('fzCanvas'), v=YTP&&YTP._el, src=cv0&&cv0.style.display==='block'&&cv0.width?cv0:(v&&v.tagName==='VIDEO'&&v.videoWidth?v:null); if(!src) return null;
+    const W=960, H=540, cv=document.createElement('canvas'); cv.width=W; cv.height=H; const x=cv.getContext('2d',{willReadFrequently:true}); x.drawImage(src,0,0,W,H);
+    return {w:W, h:H, ch:4, data:x.getImageData(0,0,W,H).data}; }catch(_){ return null; }
+}
+async function pcAuto(asked){
+  if(!PC) return; const mine=PC;
+  let s=null; try{ s=await pcSetup(); }catch(_){}
+  if(PC!==mine) return; const img=s&&pcPixels(); PC.setup=!!(s&&img); if(!PC.setup){ if(asked) pcRender(); return; }
+  if(!asked&&PC.pts.length) { pcRender(); return; }               // a line-up is already here: only the button is added
+  PC.busy=true; PC.msg=''; pcRender();
+  await new Promise(r=>setTimeout(r,40));                          // let "Lining up…" show: the search takes a few seconds
+  if(PC!==mine) return;
+  let r=null, shape=null; try{ r=CohPitch.camPlace(img, s.fit, {still:s.still}); if(r&&r.ok) shape=CohPitch.camPitchShape(s.fit, r.view, {rev:s.rev}); }catch(_){}
+  PC.busy=false;
+  if(shape){ PC.pts=shape.pts.map((q,i)=>Object.assign({}, q, {seq:i+1})); PC.ln=[]; PC.len=shape.len; PC.wid=shape.wid; PC.manual=true; PC.auto=true; PC.rev=!!s.rev; PC.sel=null; PC.selL=null; PC.nudge=null;
+    PC.msg='⚡ Lined up from this camera’s Pitch set-up'+(r.still?' (a camera that never moves)':'')+'. Check the lines against the pitch: drag any point that is off, then ✓ Done.'; }
+  else PC.msg='⚡ This moment could not be lined up by itself: '+((r&&r.why)||'the picture could not be matched')+'. Line it up by hand below'+(PC.pts.length?' (your points are unchanged)':'')+'.';
+  pcRender();
+}
 function pcModel(){ return PC&&window.CohPitch?CohPitch.model({len:PC.len, wid:PC.wid, pts:PC.pts, ln:PC.ln}):null; }
 function dPitchOpen(){
   if(!ED||!window.CohPitch) return;
@@ -2025,6 +2064,7 @@ function dPitchOpen(){
     pn.style.left=(beside?Math.max(8, vr.left-336):Math.max(8,Math.min(innerWidth-340, vr.left+12)))+'px'; pn.style.top=Math.max(70,Math.min(innerHeight-470, beside?vr.top:vr.top+60))+'px'; }
   const ds=document.getElementById('drawSvg'); if(ds) ds.style.pointerEvents='none';
   pcRender();
+  pcAuto(false);
 }
 function pcSize(k,v){ if(!PC) return; const n=+v; if(!Number.isFinite(n)) return; PC.manual=true; PC[k]=Math.max(k==='len'?100:60, Math.min(k==='len'?160:100, n)); pcRender(); }
 // ↔ THE PITCH'S SIZE FROM THE CLICKS (Barry, Nov 2026). The 13 / 20 / 45 / 65 m lines are measured from each goal, so the
@@ -2066,7 +2106,7 @@ function pcAutoSize(){
 }
 function pcUndoPoint(){ if(!PC) return; const all=PC.pts.map(q=>[q,PC.pts]).concat(PC.ln.map(q=>[q,PC.ln])); if(!all.length) return;   // the last one placed, a point or a line click
   const last=all.reduce((a,b)=>(b[0].seq||0)>=(a[0].seq||0)?b:a); last[1].splice(last[1].indexOf(last[0]),1); PC.nudge=null; pcRender(); }
-function pcReset(){ if(PC){ PC.pts=[]; PC.ln=[]; PC.sel='A20a'; PC.selL=null; PC.nudge=null; pcRender(); } }
+function pcReset(){ if(PC){ if(PC.auto){ PC.auto=false; PC.manual=false; } PC.pts=[]; PC.ln=[]; PC.sel='A20a'; PC.selL=null; PC.nudge=null; pcRender(); } }
 // 🔍 a zoomed view of the picture round the cursor while a point is being placed or moved (needs a real still of the
 // frame — a video COHESION can read: Bunny Stream, a local file, the desktop app; YouTube on the website has none)
 function pcLoupe(e){
@@ -2112,6 +2152,7 @@ function pcRender(fast){
   pn.innerHTML='<div class="pp-h"><b>📐 Line up the pitch</b><span>drag here to move</span><button type="button" class="pp-x" onclick="dPitchClose(false)" title="Close without changing (Esc)">✕</button></div>'
     +'<div class="pp-step">'+(sel?'<b>Now click: '+esc(sel.label)+'</b> on the picture':selL?'<b>Now click anywhere along: '+esc(selL.label)+'</b> — several clicks, spread along it, are best':'1. Pick a point (dot) or a line on the pitch below · 2. click it on the picture · drag to adjust, ← ↑ → ↓ to nudge')+'</div>'
     +CohPitch.diagramSvg(PC.len, PC.wid, 300, {sel:PC.sel, placed:PC.pts.map(t=>t.k), lines:lc, selLine:PC.selL})
+    +(PC.busy?'<div class="pp-msg">⚡ Lining up from the Pitch set-up… (a few seconds)</div>':'')
     +(PC.msg?'<div class="pp-msg">'+esc(PC.msg)+'</div>':'')
     +'<div class="pp-q'+(M&&M.err>=12?' bad':M?' ok':'')+'">'+esc(n+' point'+(n===1?'':'s')+(nl?' + '+nl+' line click'+(nl===1?'':'s'):'')+' · '+q)+'</div>'
     +(spread?'<div class="pp-q bad">⚠ '+esc(spread)+'</div>':'')
@@ -2128,13 +2169,13 @@ function pcRender(fast){
         return '<div class="pp-cam">'+(PC.ang?'<b>This clip is from the '+esc(PC.ang)+' camera.</b> ':'')+'The goal you marked here as the <b>'+about+' goal</b>: on the <b>main camera</b>, which goal is it?'
           +'<div class="pp-seg"><button type="button" class="'+(isLeftOnMain?'on':'')+'" onclick="'+set(true)+'">◀ Its left goal</button><button type="button" class="'+(isLeftOnMain?'':'on')+'" onclick="'+set(false)+'">Its right goal ▶</button></div>'
           +'<div style="font-size:11px;opacity:.75;margin-top:4px">Needed for 📍 Tagged spot and the team directions. If this is the main camera, leave it as it is.</div></div>'; })()
-    +'<div class="pp-q pp-size">'+(PC.manual?'Pitch size set by hand.':!n?'The pitch’s size is worked out from your clicks.'
+    +'<div class="pp-q pp-size">'+(PC.auto?'Pitch size from the Pitch set-up: <b>'+PC.len+' × '+PC.wid+' m</b>.':PC.manual?'Pitch size set by hand.':!n?'The pitch’s size is worked out from your clicks.'
         :parts.lenKnown?'Pitch worked out from your clicks: <b>'+PC.len+' × '+PC.wid+' m</b>'+(PC.len<=131?' (the two 65 m lines and the halfway line are one line here)':'')+'.'
         :'<b>Length not known yet</b>, so the halfway line and the '+(parts.A?'right':'left')+' end are not drawn. If they are in the picture, click the <b>halfway line</b> (or a line at the other end) and they are added in the right place.')
       +' <a href="#" onclick="PC.sizeOpen=!PC.sizeOpen;pcRender();return false">'+(PC.sizeOpen?'hide':'set by hand')+'</a></div>'
     +'<div class="pp-row">'+(PC.sizeOpen?'<label>Pitch <input type="number" min="100" max="160" step="0.5" value="'+PC.len+'" onchange="pcSize(\'len\',this.value)"> × <input type="number" min="60" max="100" step="0.5" value="'+PC.wid+'" onchange="pcSize(\'wid\',this.value)"> m</label>'+(PC.manual?'<button type="button" onclick="PC.manual=false;PC.autoKey=null;pcRender()">Work it out again</button>':''):'')
     +'<label class="pp-chk"><input type="checkbox"'+(PC.show?' checked':'')+' onchange="PC.show=this.checked"> Show the lines</label></div>'
-    +'<div class="pp-row pp-btns"><button type="button" onclick="pcUndoPoint()"'+(n+nl?'':' disabled')+'>↶ Last point</button><button type="button" onclick="pcReset()"'+(n+nl?'':' disabled')+'>Reset</button><span style="flex:1"></span><button type="button" class="pri" onclick="dPitchClose(true)">✓ Done</button></div>'
+    +'<div class="pp-row pp-btns"><button type="button" onclick="pcUndoPoint()"'+(n+nl?'':' disabled')+'>↶ Last point</button><button type="button" onclick="pcReset()"'+(n+nl?'':' disabled')+'>Reset</button>'+(PC.setup?'<button type="button" onclick="pcAuto(true)"'+(PC.busy?' disabled':'')+' title="Line this moment up from this camera’s Pitch set-up (Code Room)">⚡ Line up by itself</button>':'')+'<span style="flex:1"></span><button type="button" class="pri" onclick="dPitchClose(true)">✓ Done</button></div>'
     +'<div class="pp-tip">Left / right goal and “camera side” are as the camera sees the pitch. Clicks spread across the picture give the best fit. When a line’s end is out of the picture, pick the <b>line</b> itself on the little pitch and click anywhere along it.</div>';
 }
 // ── 📍 THE CLIP'S TAGGED SPOT (Nov 2026) ───────────────────────────────────────────────────────────────────────────
