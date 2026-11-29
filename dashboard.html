@@ -340,6 +340,15 @@ function makeYTP(){
     onStateChange:function(e){if(e.data===1)startRAF();else stopRAF();},
     onError:function(e){
       console.warn('YT Error:',e.data);
+      if(e.data==='bunny'){   // a Bunny Stream video found in none of the libraries (or it would not load): say so plainly
+        const vid=(GAME.angles&&GAME.angles[currentAngleIdx||0]?.youtubeId)||GAME.youtubeId||'';
+        const fb=document.getElementById('ytFallback'), lk=document.getElementById('ytFallbackLink'), msg=document.getElementById('ytFallbackMsg');
+        const pd=document.getElementById('ytPlayerDiv'); if(pd) pd.style.display='none';   // the empty player would hide the message
+        if(fb) fb.style.display='flex'; if(lk) lk.style.display='none';
+        const hd=document.getElementById('ytFallbackHead'); if(hd) hd.textContent='⚠ Video won’t play';
+        if(msg) msg.innerHTML='<b>This Bunny Stream video could not be played.</b><br>COHESION looked for it in each of its Bunny libraries and did not find it, or it would not load.<br>Check that the video still exists in Bunny and has finished processing, and that its link is right in Library → ✏ Edit game details. If it is in a new Bunny library, that library has to be added to COHESION first.<br>(video '+String(vid).replace(/[^0-9a-f-]/gi,'')+')';
+        return;
+      }
       // 2 = malformed video id · 100 = not found / private · 101/150 = the
       // video's owner (or a copyright claim) disallows playback off YouTube
       if(e.data===150||e.data===101||e.data===100||e.data===2){
@@ -347,6 +356,8 @@ function makeYTP(){
         document.getElementById('ytFallback').style.display='flex';
         const vid=(GAME.angles&&GAME.angles[currentAngleIdx||0]?.youtubeId)||GAME.youtubeId||'';
         document.getElementById('ytFallbackLink').href='https://youtu.be/'+vid;
+        document.getElementById('ytFallbackLink').style.display='';
+        { const hd=document.getElementById('ytFallbackHead'); if(hd) hd.textContent='⚠ YouTube is blocking embedded playback'; }
         const msg=document.getElementById('ytFallbackMsg');
         if(msg){
           if(e.data===2) msg.innerHTML='The stored video ID <b>'+vid+'</b> is not a valid YouTube ID.<br>Fix the video link for this game in Library → ✏ Edit.';
@@ -587,7 +598,7 @@ function buildHTML(H,A){
     <div class="vid-area" id="VA" style="height:240px">
       <div id="ytPlayerDiv" style="width:100%;height:100%;"></div>
       <div id="ytFallback" style="display:none;width:100%;height:100%;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:20px;overflow-y:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;">
-        <div style="font-size:14px;color:var(--t2);margin-bottom:12px;">⚠ YouTube is blocking embedded playback</div>
+        <div id="ytFallbackHead" style="font-size:14px;color:var(--t2);margin-bottom:12px;">⚠ YouTube is blocking embedded playback</div>
         <div id="ytFallbackMsg" style="font-size:12px;color:var(--t3);margin-bottom:16px;line-height:1.6;">This video cannot be played here — open it in YouTube instead.</div>
         <a href="" id="ytFallbackLink" target="_blank" rel="noopener" style="padding:8px 16px;background:var(--accent);color:#fff;border-radius:6px;font-size:11px;font-weight:bold;text-decoration:none;cursor:pointer;">Open In YouTube</a>
       </div>

@@ -118,7 +118,16 @@
   // shape of the id picks the provider. Bunny plays as a plain <video> on the library's MP4 files
   // (https://<host>/<guid>/play_<quality>.mp4 — CORS-open, so a still of the frame can be drawn to a canvas).
   // window.COHESION_BUNNY = {host, quality} (quality: the first one tried; lower ones follow if it is missing).
-  const BUNNY=window.COHESION_BUNNY=Object.assign({host:'vz-328a2303-060.b-cdn.net', quality:'720p'}, window.COHESION_BUNNY||{});
+  //
+  // SEVERAL LIBRARIES (Barry, Nov 2026: one for games, one for training). Each Bunny library serves its files from its
+  // own address, and COHESION stores only the video's id — so a video is looked for in each library in turn and the
+  // one it plays from is remembered (on this device) for next time. TO ADD A LIBRARY: one line here, and the same
+  // line in netlify/functions/bunnyThumb.js (and src/main.js BUNNY_HOSTS in the desktop app).
+  const BUNNY_LIBS=[
+    {id:'820929', host:'vz-328a2303-060.b-cdn.net', name:'Games'},
+    {id:'825115', host:'vz-91e05972-2fa.b-cdn.net', name:'Training'},
+  ];
+  const BUNNY=window.COHESION_BUNNY=Object.assign({host:BUNNY_LIBS[0].host, quality:'720p', libraries:BUNNY_LIBS}, window.COHESION_BUNNY||{});
   const BUNNY_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, BUNNY_Q=['1080p','720p','480p','360p','240p'];
   function isBunnyId(id){ return BUNNY_ID.test(String(id==null?'':id).trim()); }
   // a Bunny link (player.mediadelivery.net/play|embed/<library>/<guid>, iframe.mediadelivery.net/…, <zone>.b-cdn.net/<guid>/…) or the bare GUID → the GUID ('' when it is not one)
@@ -127,39 +136,56 @@
     if(BUNNY_ID.test(s)) return s.toLowerCase();
     let u; try{ u=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s)?s:'https://'+s); }catch(_){ return ''; }
     if(!/^https?:$/i.test(u.protocol)||!/(^|\.)(mediadelivery\.net|b-cdn\.net)$/i.test(u.hostname)) return '';
-    const g=u.pathname.split('/').filter(Boolean).find(p=>BUNNY_ID.test(p));
+    const parts=u.pathname.split('/').filter(Boolean), g=parts.find(p=>BUNNY_ID.test(p));
+    if(g){ // the link itself says which library the video is in (…/play/<library>/<guid>, or the library's own address): remember it
+      const lib=bunnyLibs().find(l=>parts.indexOf(l.id)>=0||u.hostname.toLowerCase()===l.host); if(lib) bunnyHostSet(g, lib.host); }
     return g?g.toLowerCase():'';
   }
+  // the libraries' addresses, the default first; which one a video was last found in (kept on this device)
+  function bunnyLibs(){ const L=(Array.isArray(BUNNY.libraries)?BUNNY.libraries:[]).filter(l=>l&&l.host); return L.length?L:[{id:'', host:BUNNY.host}]; }
+  let bunnyKnown=null;
+  function bunnyKnownMap(){ if(!bunnyKnown){ bunnyKnown={}; try{ const o=JSON.parse(localStorage.getItem('coh_bunnyHost')||'{}'); if(o&&typeof o==='object') bunnyKnown=o; }catch(_){} } return bunnyKnown; }
+  function bunnyHostOf(id){ const h=bunnyKnownMap()[String(id).toLowerCase()]; return h&&bunnyLibs().some(l=>l.host===h)?h:''; }
+  function bunnyHostSet(id, host){ id=String(id).toLowerCase(); const m=bunnyKnownMap(); if(m[id]===host) return; m[id]=host;
+    try{ const k=Object.keys(m); if(k.length>600) k.slice(0,k.length-600).forEach(x=>delete m[x]); localStorage.setItem('coh_bunnyHost', JSON.stringify(m)); }catch(_){} }
+  // the addresses to try for a video: the one it was found in first, then the rest in the list's order
+  function bunnyHosts(id){ const k=bunnyHostOf(id), all=bunnyLibs().map(l=>l.host); return k?[k].concat(all.filter(h=>h!==k)):all; }
   function bunnyQualities(){ let q=BUNNY.quality; try{ q=localStorage.getItem('coh_bunnyQ')||q; }catch(_){}
     const i=Math.max(0, BUNNY_Q.indexOf(q)); return BUNNY_Q.slice(i).concat(BUNNY_Q.slice(0,i).reverse()); }
   // (BUNNY.base — a full address in place of https://<host>: a test server playing the same files from this computer)
-  function bunnyRoot(){ return BUNNY.base?String(BUNNY.base).replace(/\/+$/,''):'https://'+BUNNY.host; }
-  function bunnyUrl(id, q){ return bunnyRoot()+'/'+String(id).toLowerCase()+'/play_'+q+'.mp4'; }
+  function bunnyRoot(id, host){ return BUNNY.base?String(BUNNY.base).replace(/\/+$/,''):'https://'+(host||(id&&bunnyHostOf(id))||bunnyLibs()[0].host); }
+  function bunnyUrl(id, q, host){ return bunnyRoot(id, host)+'/'+String(id).toLowerCase()+'/play_'+q+'.mp4'; }
+  // every file to try for a video, in order: each quality in each library (the same quality in every library before a
+  // lower one, so a video in the second library costs ONE miss, not one per quality). A test server (BUNNY.base): one address.
+  function bunnyTries(id){ const hs=BUNNY.base?['']:bunnyHosts(id), out=[]; bunnyQualities().forEach(q=>hs.forEach(h=>out.push({q:q, host:h}))); return out; }
+  window.cohesionBunnyHostOf=bunnyHostOf;
   window.cohesionIsBunnyId=isBunnyId;
   window.cohesionBunnyIdFromLink=bunnyIdFromLink;
   // any video link or id COHESION can play → its id ('' when it is neither)
   window.cohesionVideoIdFromLink=function(raw){ return bunnyIdFromLink(raw)||ytIdFromLink(raw); };
   window.cohesionVideoProvider=function(id){ return isBunnyId(id)?'bunny':ytIdFromLink(id)?'youtube':''; };
   // the picture for a game tile; the page a viewer can open the video on ('' for Bunny: there is none to send him to)
-  window.cohesionVideoThumb=function(id){ return isBunnyId(id)?bunnyRoot()+'/'+String(id).toLowerCase()+'/thumbnail.jpg':id?'https://img.youtube.com/vi/'+id+'/hqdefault.jpg':''; };
+  window.cohesionVideoThumb=function(id){ return isBunnyId(id)?bunnyRoot(id)+'/'+String(id).toLowerCase()+'/thumbnail.jpg':id?'https://img.youtube.com/vi/'+id+'/hqdefault.jpg':''; };
   window.cohesionVideoWatchUrl=function(id, t){ return isBunnyId(id)||!id?'':'https://www.youtube.com/watch?v='+encodeURIComponent(id)+(t?'&t='+Math.round(t)+'s':''); };
 
   // a <video> on a Bunny file, in the contract (+ loadVideoById with start / end, as YouTube's). `el` is made by the caller.
   function bunnyCore(v, opts){
-    let cur='', qs=[], endS=null, ended=false, want=null, loaded=false;
+    let cur='', qs=[], at=null, endS=null, ended=false, want=null, loaded=false;
+    const next=()=>{ at=qs.shift(); v.src=bunnyUrl(cur, at.q, at.host); v.load(); };
     const fire=d=>{ if(opts.onStateChange) try{ opts.onStateChange({data:d, target:api}); }catch(_){} };
     v.crossOrigin='anonymous'; v.controls=true; v.playsInline=true; v.setAttribute('playsinline',''); v.preload='metadata';
     v.addEventListener('playing',()=>{ ended=false; fire(1); });
     v.addEventListener('pause',()=>{ if(!ended&&!v.seeking) fire(2); });
     v.addEventListener('waiting',()=>fire(3));
     v.addEventListener('ended',()=>{ ended=true; fire(0); });
-    v.addEventListener('loadedmetadata',()=>{ loaded=true; if(want){ const w=want; want=null; try{ v.currentTime=w.t; }catch(_){} if(w.play) v.play().catch(()=>{}); } });
-    v.addEventListener('error',()=>{ if(qs.length){ const t=v.currentTime||0, play=!v.paused; if(!want) want={t:t, play:play}; loaded=false; v.src=bunnyUrl(cur, qs.shift()); v.load(); }   // that quality is not there: the next one
+    v.addEventListener('loadedmetadata',()=>{ loaded=true; if(at&&at.host) bunnyHostSet(cur, at.host);   // found: this is the video's library
+      if(want){ const w=want; want=null; try{ v.currentTime=w.t; }catch(_){} if(w.play) v.play().catch(()=>{}); } });
+    v.addEventListener('error',()=>{ if(qs.length){ const t=v.currentTime||0, play=!v.paused; if(!want) want={t:t, play:play}; loaded=false; next(); }   // not there: the next library, then the next quality
       else if(opts.onError) try{ opts.onError({data:'bunny', target:api}); }catch(_){} });
     setInterval(()=>{ if(endS!=null&&!v.paused&&!ended&&v.currentTime>=endS){ ended=true; v.pause(); fire(0); } }, 80);   // the clip's end, as YouTube's endSeconds
     const src=(id, t, play)=>{ id=String(id).toLowerCase();
       if(id===cur&&loaded){ try{ v.currentTime=t; }catch(_){} if(play) v.play().catch(()=>{}); return; }
-      cur=id; loaded=false; want={t:t, play:play}; qs=bunnyQualities(); v.src=bunnyUrl(id, qs.shift()); v.load(); };
+      cur=id; loaded=false; want={t:t, play:play}; qs=bunnyTries(id); next(); };
     const api={
       getCurrentTime:()=>want&&!loaded?want.t:(v.currentTime||0),
       getDuration:()=>isFinite(v.duration)?v.duration:0,
