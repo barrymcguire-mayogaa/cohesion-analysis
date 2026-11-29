@@ -978,6 +978,9 @@ function trainNoFile(){ return !isReparse && !xmlFile && trainIsComp(); }
 function trainNoFileUi(){
   const on = !isReparse && trainIsComp(), n = document.getElementById('trainNoFileNote'), b = document.getElementById('processBtn');
   if(n) n.style.display = on ? '' : 'none';
+  { const tr = trainIsComp(), a = document.getElementById('awayTeam'), l = a && a.previousElementSibling;   // one team is enough for Training
+    if(a){ if(a.dataset.ph === undefined) a.dataset.ph = a.placeholder; a.placeholder = tr ? 'Leave empty for a session with one team' : a.dataset.ph; }
+    if(l && l.tagName === 'LABEL'){ if(l.dataset.tx === undefined) l.dataset.tx = l.textContent; l.textContent = tr ? l.dataset.tx + ' (optional for Training)' : l.dataset.tx; } }
   if(on && !xmlFile){ const eb = document.getElementById('errorBox'); if(eb && /select a match data file/.test(eb.textContent)) hideError(); }   // that message no longer applies
   if(b && !xmlFile && !(document.getElementById('skipXmlCheck')||{}).checked) b.disabled = !on;
   if(b){ if(!b.dataset.label) b.dataset.label = b.textContent.trim(); b.textContent = (on && !xmlFile) ? '💾 Save Training Session (no match file)' : b.dataset.label; }
@@ -1998,7 +2001,7 @@ async function processGame(){
 
   // Validate
   const homeTeam    = document.getElementById('homeTeam').value.trim();
-  const awayTeam    = document.getElementById('awayTeam').value.trim();
+  let   awayTeam    = document.getElementById('awayTeam').value.trim();
   const competition = getCompetitionValue();
   const division    = document.getElementById('division').value;
   const round       = document.getElementById('round').value.trim();
@@ -2010,7 +2013,11 @@ async function processGame(){
   const tet1Str     = document.getElementById('tet1').value.trim();
   const tet2Str     = document.getElementById('tet2').value.trim();
 
-  if(!homeTeam||!awayTeam){ showError('Please enter both team names.'); return; }
+  // TRAINING with one team (a drills session): the away box may stay empty — the session is filed with the team as both
+  // sides, in the team's own colour (agreed with Barry, Nov 2026; the form used to stop here asking for a second team).
+  const oneTeam = !!homeTeam && !awayTeam && /\bTRAINING\b/i.test(competition || '');
+  if(oneTeam) awayTeam = homeTeam;
+  if(!homeTeam||!awayTeam){ showError(/\bTRAINING\b/i.test(competition || '') ? 'Please enter the team’s name in Home Team.' : 'Please enter both team names.'); return; }
   if(!competition){ showError('Please select a competition.'); return; }
   if(!ytUrl){ showError('Please enter the video link (YouTube or Bunny Stream).'); return; }
 
@@ -2981,7 +2988,7 @@ async function processGame(){
       homeTeam,
       awayTeam,
       homeColor: document.getElementById('homeColor').value,
-      awayColor: document.getElementById('awayColor').value,
+      awayColor: document.getElementById(oneTeam ? 'homeColor' : 'awayColor').value,
       youtubeId: ytId,
       half1Start: half1Video,
       half2Start: half2Video,

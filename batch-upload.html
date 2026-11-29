@@ -1151,6 +1151,8 @@ function batchIsTraining(game) { return /\bTRAINING\b/i.test(String((game && gam
 function batchNoFile(game) { return !!game && !game.xmlText && batchIsTraining(game); }
 function validateBatchGame(game) {
   const errors = [];
+  // TRAINING with one team: the away team may be empty — the session is filed with the team as both sides, in its colour
+  if (batchIsTraining(game) && game.homeTeam && !String(game.awayTeam || '').trim()) { game.awayTeam = game.homeTeam; if (game.homeColor) game.awayColor = game.homeColor; }
 
   if (!game.homeTeam) errors.push('Missing home team');
   if (!game.awayTeam) errors.push('Missing away team');

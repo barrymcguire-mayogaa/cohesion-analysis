@@ -1375,7 +1375,8 @@ async function confirmEdit(){
   const g = allGames.find(x=>x.id===pendingEditId);
   if(!g) return;
   const homeTeam = document.getElementById('eHomeTeam').value.trim();
-  const awayTeam = document.getElementById('eAwayTeam').value.trim();
+  let awayTeam = document.getElementById('eAwayTeam').value.trim();
+  if(homeTeam && !awayTeam && /\bTRAINING\b/i.test(editCompetitionValue() || '')){ awayTeam = homeTeam; document.getElementById('eAwayTeam').value = homeTeam; }   // Training with one team: both sides
   if(!homeTeam||!awayTeam){ alert('Please enter both team names.'); return; }
   const noStart=editAngles.find(a=>a.youtubeId&&a.youtubeId.trim()&&a.half1Start==null);   // the 1st start is what lines an extra camera up with Main
   // a warning, not a refusal (Barry, 29 Nov 2026): he may be filling the times in later
