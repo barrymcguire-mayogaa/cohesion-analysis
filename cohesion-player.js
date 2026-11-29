@@ -142,7 +142,11 @@
     return g?g.toLowerCase():'';
   }
   // the libraries' addresses, the default first; which one a video was last found in (kept on this device)
-  function bunnyLibs(){ const L=(Array.isArray(BUNNY.libraries)?BUNNY.libraries:[]).filter(l=>l&&l.host); return L.length?L:[{id:'', host:BUNNY.host}]; }
+  // (COHESION_BUNNY.host set to an address that is in no library — as the desktop tests do, and as it worked before
+  //  there was a list — means "this one address only": the old single-library behaviour, exactly.)
+  function bunnyLibs(){ const L=(Array.isArray(BUNNY.libraries)?BUNNY.libraries:[]).filter(l=>l&&l.host);
+    if(BUNNY.host&&!L.some(l=>l.host===BUNNY.host)) return [{id:'', host:BUNNY.host}];
+    return L.length?L:[{id:'', host:BUNNY.host}]; }
   let bunnyKnown=null;
   function bunnyKnownMap(){ if(!bunnyKnown){ bunnyKnown={}; try{ const o=JSON.parse(localStorage.getItem('coh_bunnyHost')||'{}'); if(o&&typeof o==='object') bunnyKnown=o; }catch(_){} } return bunnyKnown; }
   function bunnyHostOf(id){ const h=bunnyKnownMap()[String(id).toLowerCase()]; return h&&bunnyLibs().some(l=>l.host===h)?h:''; }
