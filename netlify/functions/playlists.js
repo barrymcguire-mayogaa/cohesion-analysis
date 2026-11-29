@@ -455,6 +455,8 @@ exports.handler = async (event, context) => {
       const cover = typeof data.cover === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(data.cover) && data.cover.length <= 400000 ? data.cover : null;
       if (JSON.stringify(items).length > MAX_DATA) return J(400, { error: 'Playlist too large' });
       const nm = name.trim().slice(0, 80);
+      // the playlist's category (Game / Training / Scouting), picked by its maker; one with none stored reads as Game
+      const kind = ['game', 'training', 'scouting'].includes(data.kind) ? data.kind : null;
 
       if (id) {
         const existing = await loadRow(id);
@@ -464,6 +466,8 @@ exports.handler = async (event, context) => {
         const { pairs, removed } = matchItems(items, stored);
         const newData = { items: pairs.map(p => p.item), section: sectionOf(existing.data) };   // updates keep the stored section
         if (cover) newData.cover = cover;
+        const kindWas = ['training', 'scouting'].includes(ex.kind) ? ex.kind : 'game', kindNow = kind || kindWas;   // a save that names no category keeps the stored one
+        if (kindNow !== 'game' || ex.kind) newData.kind = kindNow;
         if (Array.isArray(ex.comments) && ex.comments.length) newData.comments = ex.comments;     // legacy playlist-level comments
         const { error } = await writeRow('update', { name: nm, data: newData, updated_at: nowISO() }, id);
         if (error) return error.needsSql ? J(424, { error: NEEDS_SQL }) : J(500, { error: error.message });
@@ -480,7 +484,7 @@ exports.handler = async (event, context) => {
         if (order.some((v, i) => i && v < order[i - 1])) await logAction(after, u, 'reorder', { clips: order.length });
         const edited = pairs.filter(p => p.from && !sameEdit(p.item, p.from)).map(p => clipName(p.item));
         const coverChanged = (ex.cover || null) !== (cover || null);
-        if (edited.length || coverChanged) await logAction(after, u, 'edit', Object.assign({ count: edited.length, clips: edited.slice(0, 20) }, coverChanged ? { cover: true } : {}));
+        if (edited.length || coverChanged || kindNow !== kindWas) await logAction(after, u, 'edit', Object.assign({ count: edited.length, clips: edited.slice(0, 20) }, coverChanged ? { cover: true } : {}, kindNow !== kindWas ? { category: kindWas + ' → ' + kindNow } : {}));
         return J(200, { ok: true, id, items: newData.items.map(it => { const o = Object.assign({}, it); delete o.comments; return o; }) });
       }
 
@@ -492,7 +496,7 @@ exports.handler = async (event, context) => {
       ensureCids(items);
       const row = { name: nm, scope: R.scopeFor(sh.level), owner: u.email, owner_name: u.name, visibility: sh.level,
         share_people: sh.people, share_groups: sh.groups, official: u.staff && sh.level === 'section',
-        data: Object.assign({ items, section }, cover ? { cover } : {}), updated_at: nowISO() };
+        data: Object.assign({ items, section }, cover ? { cover } : {}, kind ? { kind } : {}), updated_at: nowISO() };
       const { data: ins, error } = await writeRow('insert', row);
       if (error) return error.needsSql ? J(424, { error: NEEDS_SQL }) : J(500, { error: error.message });
       const created = Object.assign({ id: ins.id }, row);

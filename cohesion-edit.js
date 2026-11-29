@@ -458,8 +458,24 @@
     opts = opts || {};
     const name = String((await window.cohPrompt(opts.message || 'New playlist name:', '')) || '').trim().slice(0, 80);   // the themed box (Electron has no prompt())
     if (!name) return null;
+    const kind = await window.cohesionAskPlaylistKind({ name, kind: opts.kind });
+    if (!kind) return null;
     const share = await window.cohesionShareDialog({ section: opts.section, title: 'Who can see “' + name + '”?', ok: opts.ok || 'Create', fetch: opts.fetch, level: opts.level || 'private' });
-    return share ? { name, share } : null;
+    return share ? { name, share, kind } : null;
+  };
+  // A playlist's category: Game (clips from our own games), Training, or Scouting (opposition analysis, games we do not
+  // play in). Picked when the playlist is made and changeable afterwards. One with none stored reads as Game.
+  window.COH_PL_KINDS = [['game', 'Game'], ['training', 'Training'], ['scouting', 'Scouting']];
+  window.cohPlKind = function(p){ const k = p && (p.kind || (p.data && p.data.kind)); return k === 'training' || k === 'scouting' ? k : 'game'; };
+  window.cohPlKindLabel = function(k){ return (window.COH_PL_KINDS.find(x => x[0] === k) || window.COH_PL_KINDS[0])[1]; };
+  window.cohesionAskPlaylistKind = async function(opts){
+    opts = opts || {};
+    const cur = window.cohPlKind({ kind: opts.kind });
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const v = await window.cohesionModal({ title: 'Playlist type',
+      message: 'What is <b>“' + esc(opts.name || 'this playlist') + '”</b> for?<br><br><b>Game</b> — clips from our own games.<br><b>Training</b> — clips from training sessions.<br><b>Scouting</b> — opposition analysis and games we do not play in.' + (opts.change ? '' : '<br><br>It can be changed later.'),
+      buttons: window.COH_PL_KINDS.map(k => ({ label: k[1], value: k[0], primary: k[0] === cur })).concat([{ label: 'Cancel', value: '' }]) });
+    return v === 'game' || v === 'training' || v === 'scouting' ? v : null;
   };
   // the "new comments" badge on a Playlists link / title: el gets a small count pill (hidden at 0)
   window.cohesionPlaylistBadge = async function(el, opts){

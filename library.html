@@ -131,6 +131,12 @@ select option{background:var(--card);}
 .card-thumb .card-drawn img.cd-crest{width:auto;height:auto;max-width:100%;max-height:74px;object-fit:contain;filter:drop-shadow(0 2px 6px rgba(0,0,0,.55));}
 .card-drawn .cd-ini{width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.35);border:2px solid rgba(255,255,255,.75);color:#fff;display:flex;align-items:center;justify-content:center;font:800 24px 'Barlow Condensed',sans-serif;letter-spacing:.5px;}
 .card-drawn .cd-name{font:800 13px 'Barlow Condensed',sans-serif;letter-spacing:.6px;text-transform:uppercase;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8);text-align:center;line-height:1.1;}
+.card-drawn.cd-train{flex-direction:column;justify-content:center;gap:6px;padding:6px 5%;}
+.card-drawn.cd-train .cd-side{width:auto;}
+.card-thumb .card-drawn.cd-train img.cd-crest{max-height:64px;}
+.card-drawn.cd-train .cd-ini{width:56px;height:56px;font-size:21px;}
+.card-drawn .cd-tt{position:relative;z-index:1;font:800 17px 'Barlow Condensed',sans-serif;letter-spacing:.6px;text-transform:uppercase;color:#fff;text-shadow:0 1px 5px rgba(0,0,0,.85);text-align:center;line-height:1.1;}
+.card-drawn .cd-sub{position:relative;z-index:1;font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:1.4px;text-transform:uppercase;color:#fff;background:rgba(0,0,0,.5);border-radius:4px;padding:2px 8px;}
 .card-drawn .cd-v{position:relative;z-index:1;font:800 20px 'Barlow Condensed',sans-serif;color:#fff;background:rgba(0,0,0,.55);border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;}
 .game-card:hover .card-thumb img{transform:scale(1.03);}
 .card-thumb-overlay{
@@ -1034,7 +1040,7 @@ function renderGames(games){
         return `
         <a class="game-card" href="dashboard.html?game=${g.id}">
           <div class="card-thumb">
-            ${(drawn=>drawn?drawn+libBunnyPic(g):`<img src="${thumbUrl}" alt="${title}"
+            ${libTrainTile(g) || (drawn=>drawn?drawn+libBunnyPic(g):`<img src="${thumbUrl}" alt="${title}"
                  onerror="this.onerror=null;this.src='${libThumb(ytId)}'">`)(libDrawnTile(g))}
             <div class="card-thumb-overlay">
               <div class="card-competition">${comp}</div>
@@ -1309,6 +1315,24 @@ function libDrawnTile(g){
   const side=n=>{ const src=window.cohCrestSrc?cohCrestSrc(n):null, ini=E(String(n||'?').split(/\s+/).map(w=>w[0]||'').join('').slice(0,3).toUpperCase());
     return `<div class="cd-side" data-team="${E(n)}">${src?`<img class="cd-crest" src="${E(src)}" alt="" onerror="this.outerHTML='<div class=&quot;cd-ini&quot;>${ini}</div>'">`:`<div class="cd-ini">${ini}</div>`}<div class="cd-name">${E(n)}</div></div>`; };
   return `<div class="card-drawn" style="background:linear-gradient(105deg, ${col(g.homeColor)} 0 50%, ${col(g.awayColor)} 50% 100%)">${side(g.homeTeam||'Home')}<div class="cd-v">v</div>${side(g.awayTeam||'Away')}</div>`;
+}
+// A TRAINING session never shows its video's picture: COHESION draws its tile — the team's colour, its crest,
+// "Training – 26th July 2026" from the session's date and, when two different sides are named (Mayo A v Mayo B),
+// "In-House Game" underneath. Drawn when the Library opens, so it follows the date and needs nothing at upload (Barry, Nov 2026).
+function libTrainTitle(g){
+  const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String((g&&g.date)||'')), MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  if(!m||+m[2]<1||+m[2]>12||+m[3]<1||+m[3]>31) return 'Training';
+  const d=+m[3], th=(d%10===1&&d!==11)?'st':(d%10===2&&d!==12)?'nd':(d%10===3&&d!==13)?'rd':'th';
+  return 'Training – '+d+th+' '+MON[+m[2]-1]+' '+m[1];
+}
+function libInHouse(g){ const n=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim(); return !!(g&&n(g.homeTeam)&&n(g.awayTeam)&&n(g.homeTeam)!==n(g.awayTeam)); }
+function libTrainTile(g){
+  if(libKindOf(g)!=='training') return '';
+  const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const col=/^#[0-9a-f]{3,8}$/i.test(String(g.homeColor||''))?g.homeColor:'#1c1c26';
+  const n=String(g.homeTeam||'').replace(/\s+[AB]$/i,'')||g.homeTeam||'?';   // Mayo A v Mayo B: Mayo's crest
+  const src=window.cohCrestSrc?(cohCrestSrc(g.homeTeam)||cohCrestSrc(n)):null, ini=E(String(n).split(/\s+/).map(w=>w[0]||'').join('').slice(0,3).toUpperCase());
+  return `<div class="card-drawn cd-train" style="background:${col}"><div class="cd-side" data-team="${E(n)}">${src?`<img class="cd-crest" src="${E(src)}" alt="" onerror="this.outerHTML='<div class=&quot;cd-ini&quot;>${ini}</div>'">`:`<div class="cd-ini">${ini}</div>`}</div><div class="cd-tt">${E(libTrainTitle(g))}</div>${libInHouse(g)?'<div class="cd-sub">In-House Game</div>':''}</div>`;
 }
 // A Bunny Stream game's own picture (the video's thumbnail — Bunny's, or the one uploaded for it there), laid over the drawn
 // tile once it has loaded: the tile shows as the YouTube ones do. The drawn tile stays underneath as the fallback — when

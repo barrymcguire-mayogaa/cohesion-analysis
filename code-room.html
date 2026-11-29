@@ -3427,7 +3427,7 @@ async function crAddToPlaylist(ids){
     if(c==='new'){
       const n=await cohesionAskNewPlaylist({section: cohesionSection(), fetch: crAuthFetch}); if(!n) return;
       name=n.name;
-      await crAuthFetch('playlists', Object.assign({action:'save', name, section: cohesionSection(), data:{items:clips}}, n.share));
+      await crAuthFetch('playlists', Object.assign({action:'save', name, section: cohesionSection(), data:{items:clips, kind:n.kind}}, n.share));
     } else {
       const target=lists.find(p=>'pl-'+p.id===c); if(!target) return;
       name=target.name;

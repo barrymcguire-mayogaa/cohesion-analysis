@@ -417,6 +417,7 @@ body.pl-offline .cmrow,body.pl-offline .cmops,body.pl-offline #cmDrawBtn,body.pl
     </div>
     <div class="plfilters" id="plFilters">
       <label for="fView">Show</label><select id="fView" onchange="renderPlRows()"><option value="all">All</option><option value="mine">Mine</option><option value="shared">Shared with me</option></select>
+      <label for="fKind">Type</label><select id="fKind" onchange="renderPlRows()"><option value="">All types</option><option value="game">Game</option><option value="training">Training</option><option value="scouting">Scouting</option></select>
       <label for="fLevel">Sharing</label><select id="fLevel" onchange="renderPlRows()"><option value="">Any</option><option value="private">Only me</option><option value="people">Named people</option><option value="groups">Groups</option><option value="section">Whole section</option></select>
       <span id="fAdmin" style="display:none;gap:8px;align-items:center;">
         <label for="fOwner">Owner</label><select id="fOwner" onchange="renderPlRows()"><option value="">Anyone</option></select>
@@ -433,6 +434,7 @@ body.pl-offline .cmrow,body.pl-offline .cmops,body.pl-offline #cmDrawBtn,body.pl
       <button class="backbtn" onclick="closePlayer()">← Playlists</button>
       <img id="plCover" style="display:none;width:38px;height:38px;border-radius:8px;object-fit:cover;flex:none;" alt="">
       <span class="pname" id="plName"></span>
+      <button id="plKindBtn" class="backbtn" style="display:none;" onclick="changePlKind()"></button>
       <span style="font-size:11px;color:var(--t3);" id="plMeta"></span>
       <span style="flex:1;"></span>
       <button id="sharingBtn" class="backbtn sharebtn" title="Who can see this playlist" onclick="editSharing()">👥 <span class="lv" id="sharingLv"></span></button>
@@ -636,11 +638,12 @@ function paintPlChrome(){
 }
 function plFiltered(){
   const q=((document.getElementById('plSearch')||{}).value||'').toLowerCase().trim();
-  const v=(document.getElementById('fView')||{}).value||'all', lv=(document.getElementById('fLevel')||{}).value||'';
+  const v=(document.getElementById('fView')||{}).value||'all', lv=(document.getElementById('fLevel')||{}).value||'', kd=(document.getElementById('fKind')||{}).value||'';
   const ow=IS_REAL_ADMIN?((document.getElementById('fOwner')||{}).value||''):'', sec=IS_REAL_ADMIN?((document.getElementById('fSection')||{}).value||''):'';
   return PLAYLISTS.filter(p=>(!q||plSearchText(p).includes(q))
     &&(v==='all'||(v==='mine'&&p.mine)||(v==='shared'&&p.sharedWithMe))
     &&(!lv||plLevel(p)===lv)
+    &&(!kd||cohPlKind(p)===kd)
     &&(!IS_REAL_ADMIN||!document.getElementById('fOwner')||!ow||(p.ownerEmail||p.owner||'')===ow)
     &&(!sec||p.section===sec));
 }
@@ -661,7 +664,7 @@ function renderPlRows(){
     return `<div class="plcard" data-id="${esc(p.id)}" onclick="openPlaylist(${p.id})">${art}
       ${p.unread?`<span class="unreadpill" title="${p.unread} new comment${p.unread===1?'':'s'}">${p.unread>99?'99+':p.unread}</span>`:''}
       <div class="bd"><div class="nm">${esc(p.name)}</div>
-      <div class="mt">${n} clip${n===1?'':'s'} <span class="scopebadge">${LV_LABEL[lv]}</span>${p.official?' <span class="scopebadge">OFFICIAL</span>':''}${p.adminView?' <span class="scopebadge adm" title="You see it because admins see every playlist">ADMIN VIEW</span>':''}</div>
+      <div class="mt">${n} clip${n===1?'':'s'} <span class="scopebadge kind k-${cohPlKind(p)}">${cohPlKindLabel(cohPlKind(p)).toUpperCase()}</span> <span class="scopebadge">${LV_LABEL[lv]}</span>${p.official?' <span class="scopebadge">OFFICIAL</span>':''}${p.adminView?' <span class="scopebadge adm" title="You see it because admins see every playlist">ADMIN VIEW</span>':''}</div>
       <div class="own">${esc(who+secTag)}</div></div>
     </div>`;}).join('');
 }
@@ -669,7 +672,7 @@ async function newPlaylist(){
   const n=await cohesionAskNewPlaylist({section: cohesionSection(), message:'Playlist name (e.g. Kickout wins v Kerry, Best scores 2026):', fetch:(fn,p)=>plAuthFetch(p)});
   if(!n) return;
   try{
-    const j=await plAuthFetch(Object.assign({action:'save', name:n.name, section: cohesionSection(), data:{items:[]}}, n.share));
+    const j=await plAuthFetch(Object.assign({action:'save', name:n.name, section: cohesionSection(), data:{items:[], kind:n.kind}}, n.share));
     await loadPlaylists();
     openPlaylist(j.id);
   }catch(e){ alert('Could not create playlist: '+e.message); }
@@ -735,6 +738,7 @@ function renderClips(){
   document.getElementById('plName').title=CAN_EDIT?'Click to rename the playlist':'';
   document.getElementById('plName').onclick=CAN_EDIT?renamePlaylist:null;
   document.getElementById('plMeta').textContent=ITEMS.length+' clips · '+(CUR.mine?'yours':'by '+(CUR.ownerName||'Staff'))+(CUR.adminView?' · admin view':'')+(CAN_EDIT?'':' · view and comment');
+  const kb=document.getElementById('plKindBtn'); if(kb){ kb.style.display=''; kb.textContent='Type: '+cohPlKindLabel(cohPlKind(CUR))+(CAN_EDIT?' ▾':''); kb.disabled=!CAN_EDIT; kb.style.cursor=CAN_EDIT?'pointer':'default'; kb.title=CAN_EDIT?'Change this playlist\'s type (Game, Training or Scouting)':'This playlist\'s type'; }
   const sl=document.getElementById('sharingLv'); if(sl) sl.textContent=cohesionShareLabel(CUR)+(CUR.visibility==='people'&&CUR.sharePeople?' ('+CUR.sharePeople.length+')':CUR.visibility==='groups'&&CUR.shareGroups?': '+CUR.shareGroups.map(g=>g.name).join(', '):'');
   const sbn=document.getElementById('sharingBtn'); if(sbn){ sbn.disabled=!CUR.canShare; sbn.style.cursor=CUR.canShare?'pointer':'default'; sbn.title=CUR.canShare?'Change who can see this playlist':'Who can see this playlist (only its owner or an admin changes it)'; }
   const plb=document.getElementById('plLogBtn'); if(plb) plb.style.display=IS_REAL_ADMIN?'':'none';
@@ -835,6 +839,13 @@ function applyDeepLink(){
   const ci=parseInt(p.get('clip'),10);
   openPlaylist(found.id, at>=0?at:(ci>=1)?ci-1:undefined);
 }
+// The playlist's type (Game / Training / Scouting): changed here, kept with the next 💾 Save like a rename.
+async function changePlKind(){
+  if(!CUR||!CAN_EDIT) return;
+  const was=cohPlKind(CUR), k=await cohesionAskPlaylistKind({name:CUR.name, kind:was, change:true});
+  if(!k||k===was) return;
+  CUR.data=Object.assign({}, CUR.data, {kind:k}); markDirty(); renderClips(); renderPlRows();
+}
 function renamePlaylist(){
   const name=(prompt('Rename playlist:',CUR.name)||'').trim();
   if(!name||name===CUR.name) return;
@@ -872,7 +883,7 @@ async function savePlaylist(o){   // o.quiet: no pop-up if it fails (the automat
   if(!CUR) return;
   const btn=document.getElementById('saveBtn'); btn.disabled=true; btn.textContent='Saving…';
   try{
-    const payload={items:ITEMS}; if(COVER) payload.cover=COVER;
+    const payload={items:ITEMS, kind:cohPlKind(CUR)}; if(COVER) payload.cover=COVER;
     const j=await plAuthFetch({action:'save', id:CUR.id, name:CUR.name, section: cohesionSection(), data:payload});
     if(j&&Array.isArray(j.items)&&j.items.length===ITEMS.length) j.items.forEach((x,i)=>{ if(x&&x.cid) ITEMS[i].cid=x.cid; });   // the clip ids comments hang on
     CUR.data=Object.assign({}, CUR.data, {items:ITEMS.map(x=>({...x}))}); if(COVER) CUR.data.cover=COVER; else delete CUR.data.cover; dirty=false;
@@ -1563,7 +1574,7 @@ function logDetail(e){
     case 'create': return sh(d.share)+' · '+(d.clips||0)+' clips';
     case 'rename': return '“'+(d.from||'')+'” → “'+(d.to||'')+'”';
     case 'clips_added': case 'clips_removed': return (d.count||0)+' · '+(d.clips||[]).join(', ');
-    case 'edit': return (d.count?d.count+' clip(s): '+(d.clips||[]).join(', '):'')+(d.cover?' cover':'');
+    case 'edit': return (d.count?d.count+' clip(s): '+(d.clips||[]).join(', '):'')+(d.cover?' cover':'')+(d.category?' type '+d.category:'');
     case 'reorder': return (d.clips||0)+' clips';
     case 'share': return sh(d.from)+' → '+sh(d.to);
     case 'comment_add': return (d.on==='playlist'?'on the playlist':'on '+d.on)+': “'+(d.text||'')+'”';

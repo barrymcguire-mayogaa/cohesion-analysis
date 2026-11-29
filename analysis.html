@@ -5209,6 +5209,7 @@ function ttPlMenuHTML(st){
   if(st.phase==='error') return msg(st.msg, 'err');
   if(st.phase==='done') return msg(st.msg, 'ok');
   if(st.phase==='new') return '<div class="tt-plh">New playlist</div><div class="tt-plnew"><input id="ttPlName" type="text" maxlength="80" placeholder="Playlist name" aria-label="Playlist name" autocomplete="off">'
+    +'<select id="ttPlKind" aria-label="Playlist type" title="Playlist type — it can be changed later in Playlists"><option value="game">Game</option><option value="training">Training</option><option value="scouting">Scouting</option></select>'
     +'<select id="ttPlScope" aria-label="Who can see it"><option value="personal">Only me</option><option value="people">Named people…</option><option value="groups">Groups…</option><option value="club">Whole section</option></select>'
     +'<div class="tt-plnote">Admins can see all playlists.</div>'
     +'<button type="button" class="tt-btn pri" data-act="pl-create">Create and add</button><button type="button" class="tt-btn" data-act="pl">Back</button></div>'+(st.msg?msg(st.msg,'err'):'');
@@ -5259,7 +5260,7 @@ async function ttPlCreate(){
     if(!sh||TT_JOB!==job) return;
     share=sh;
   }
-  return ttPlSend(Object.assign({action:'save', name, scope:share.scope, section:cohesionSection(), data:{items:job.clips}}, share.visibility?{visibility:share.visibility, people:share.people||[], groups:share.groups||[]}:{}), name);
+  return ttPlSend(Object.assign({action:'save', name, scope:share.scope, section:cohesionSection(), data:{items:job.clips, kind:(ssEl('ttPlKind')||{}).value||'game'}}, share.visibility?{visibility:share.visibility, people:share.people||[], groups:share.groups||[]}:{}), name);
 }
 // "Add all shown (n)": every shot on the map goes to one playlist in ONE request
 const TT_PL_CONFIRM=40, TT_PL_MAX=500;   // ask first above 40; 500 = the function's cap per request
