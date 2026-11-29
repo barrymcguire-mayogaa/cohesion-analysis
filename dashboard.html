@@ -287,7 +287,7 @@ function driveToAngle(driveT,idx){
   else if(m.half2Start>0&&t.half2Start>0&&driveT>=m.half2Start){period='2h';gck=driveT-m.half2Start;}   // no 2nd start on either camera (a session with no halves): one line-up from the 1st start
   else{period='1h';gck=driveT-(m.half1Start||0);}
   const ts=period==='et2'?(t.et2Start??t.half2Start):period==='et1'?(t.et1Start??t.half2Start):period==='2h'?t.half2Start:t.half1Start;
-  return Math.max(0,(ts||0)+gck);
+  return (ts||0)+gck;   // below zero = this camera has no footage yet at that moment: the player shows black until it does (cohesion-player.js prerollFor)
 }
 // Maps a stored event's `half` field to the period key Visual Sync uses
 // ('1st Half' -> '1H', etc.)
@@ -324,7 +324,7 @@ function switchAngle(idx){
   currentAngleIdx=idx;
   const ang=GAME.angles[idx];
   const tgtVT=driveToAngle(curDrive,idx);
-  if(YTP&&YTP.loadVideoById){YTP.loadVideoById({videoId:ang.youtubeId,startSeconds:Math.max(0,tgtVT)});}
+  if(YTP&&YTP.loadVideoById){YTP.loadVideoById({videoId:ang.youtubeId,startSeconds:idx?tgtVT:Math.max(0,tgtVT)});}
   document.querySelectorAll('#angleGrp .sbtn').forEach((b,i)=>b.classList.toggle('on',i===idx));
   dashYtbSet(ang.youtubeId, 0);
 }
@@ -978,7 +978,7 @@ function pickI(id){
   seekV(ev.driveT);
   const _ang=GAME.angles?GAME.angles[currentAngleIdx]:GAME;
   const _ytVT=driveToAngle(ev.driveT,currentAngleIdx);
-  dashYtbSet(_ang.youtubeId, _ytVT);
+  dashYtbSet(_ang.youtubeId, Math.max(0,_ytVT));
   document.getElementById('NPN').textContent=tc(ev.code);
   document.getElementById('NPM').textContent=[ev.gameTime,dashSubRaw(ev)?'':dashPlayersTxt(ev),dashOutcomeTxt(ev),dashSubRaw(ev)].filter(Boolean).join(' · ');
   document.getElementById('NPT').textContent='Video: '+fmt(ev.driveT);

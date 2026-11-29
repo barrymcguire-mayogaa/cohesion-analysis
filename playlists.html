@@ -1229,7 +1229,7 @@ function plDriveToAngle(angles,driveT,idx){
   else if(m.half2Start>0&&t.half2Start>0&&driveT>=m.half2Start){period='2h';gck=driveT-m.half2Start;}   // no 2nd start on either camera (a session with no halves): one line-up from the 1st start
   else{period='1h';gck=driveT-(m.half1Start||0);}
   const ts=period==='et2'?(t.et2Start??t.half2Start):period==='et1'?(t.et1Start??t.half2Start):period==='2h'?t.half2Start:t.half1Start;
-  return Math.max(0,(ts||0)+gck);
+  return (ts||0)+gck;   // below zero = this camera has no footage yet at that moment: the player shows black until it does (cohesion-player.js prerollFor)
 }
 // Angle table for a clip's game — only if switching is possible (2+ angled
 // videos AND the clip carries a main-ref driveT to re-derive from).
@@ -1254,7 +1254,7 @@ function plSwitchAngle(i){
   plAngleIdx=i;
   const dur=Math.max(1,(it.end||0)-(it.start||0));
   const vs=plDriveToAngle(A,it.driveT,i);
-  YTP.loadVideoById({videoId:A[i].youtubeId, startSeconds:Math.max(0,Math.floor(vs)), endSeconds:Math.max(1,Math.ceil(vs+dur))});
+  YTP.loadVideoById({videoId:A[i].youtubeId, startSeconds:Math.floor(vs), endSeconds:Math.ceil(vs+dur)});   // below zero: black until that camera's footage begins
   curVideoId=A[i].youtubeId;
   const nm=A[i].label||('Cam '+(i+1));
   document.getElementById('nowPlaying').textContent=(playIdx+1)+'/'+ITEMS.length+' — '+(it.label||it.code||'Clip')+(it.gameTitle?' · '+it.gameTitle:'')+' · 🎥 '+nm;

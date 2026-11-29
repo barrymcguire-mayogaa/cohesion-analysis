@@ -255,9 +255,75 @@
     return api;
   }
 
+  // ── A CAMERA WITH NO FOOTAGE YET ("pre-roll") ────────────────────────────────────────────────────────────────
+  // An extra camera may have started recording after the session did (Barry, Nov 2026: Hi-Behind began 03:51 in). Its
+  // start time is then NEGATIVE, and the pages ask this player for a negative time. The player answers with a black
+  // screen and a countdown, keeps the clock running (play / pause / speed / seeking all work), and starts the video by
+  // itself when the clock reaches 0. To the page it is simply a video whose time is below zero for a while.
+  // Works the same over YouTube, Bunny Stream and a local file: it wraps the object the page holds.
+  function prerollFor(opts){
+    const rawState=opts.onStateChange, rawReady=opts.onReady;
+    let pre=null, rate=1, timer=null, ov=null, P=null, o={};
+    const now=()=>(window.performance&&performance.now?performance.now():Date.now());
+    const emit=d=>{ if(rawState) try{ rawState({data:d, target:P}); }catch(_){} };
+    const mmss=s=>{ s=Math.max(0,Math.ceil(s)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+    const elOf=()=>{ try{ return (P&&P._el)||(P&&P.getIframe&&P.getIframe())||document.getElementById(opts.mount); }catch(_){ return document.getElementById(opts.mount); } };
+    const paint=()=>{ if(!ov||!pre) return; const t=ov.querySelector('.coh-pre-t'); if(t) t.textContent=pre.ended?'':'Starts in '+mmss(-pre.t)+(pre.playing?'':' — paused'); };
+    const show=()=>{ const el=elOf(), par=el&&el.parentNode; if(!par) return;
+      if(!ov){ ov=document.createElement('div'); ov.className='coh-preroll';
+        ov.style.cssText='position:absolute;inset:0;z-index:3;background:#000;color:#cbd5e1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:16px;font:600 15px Barlow,system-ui,sans-serif;';
+        ov.innerHTML='<div style="font-size:26px;line-height:1;">🎥</div><div>No footage from this camera yet</div><div class="coh-pre-t" style="font:700 20px \'Barlow Condensed\',Barlow,sans-serif;letter-spacing:.5px;color:#fff;"></div>';
+        ov.addEventListener('click',()=>{ if(!pre) return; if(pre.playing) P.pauseVideo(); else P.playVideo(); }); }
+      if(ov.parentNode!==par){ try{ if(getComputedStyle(par).position==='static') par.style.position='relative'; }catch(_){} par.appendChild(ov); }
+      ov.style.display='flex'; paint(); };
+    const hide=()=>{ if(ov) ov.style.display='none'; };
+    const tick=()=>{ if(!pre){ clearInterval(timer); timer=null; return; }
+      const n=now(); if(pre.playing&&!pre.ended) pre.t+=(n-pre.last)/1000*rate; pre.last=n;
+      const end=pre.pend&&pre.pend.endSeconds!=null?+pre.pend.endSeconds:null;
+      if(end!=null&&end<=0&&pre.t>=end&&!pre.ended){ pre.t=end; pre.ended=true; pre.playing=false; paint(); emit(0); return; }   // a clip that ends before the footage begins
+      if(pre.t>=0&&!pre.ended){ leave(0); return; }
+      paint(); };
+    const enter=(t, playing, pend)=>{ pre={t:t, playing:!!playing, pend:pend||null, last:now(), ended:false}; show(); if(!timer) timer=setInterval(tick, 100); emit(playing?1:2); };
+    // out of the black stretch, to time `t` of the video (>= 0): the video takes over, playing or paused as the clock was
+    const leave=t=>{ const was=pre; pre=null; hide(); t=Math.max(0,+t||0);
+      if(was.pend){ const a={videoId:was.pend.videoId, startSeconds:t}; if(was.pend.endSeconds!=null) a.endSeconds=was.pend.endSeconds;
+        if(was.playing||!o.cueVideoById) o.loadVideoById(a); else o.cueVideoById(a); }
+      else { o.seekTo(t, true); if(was.playing) o.playVideo(); else o.pauseVideo(); } };
+    function attach(p){
+      if(!p||p.__cohPre) return p; p.__cohPre=true; P=p;
+      ['getCurrentTime','seekTo','playVideo','pauseVideo','getPlayerState','setPlaybackRate','loadVideoById','cueVideoById','stop'].forEach(k=>{ if(typeof p[k]==='function') o[k]=p[k].bind(p); });
+      p.getCurrentTime=function(){ return pre?pre.t:o.getCurrentTime(); };
+      p.getPlayerState=function(){ return pre?(pre.ended?0:pre.playing?1:2):o.getPlayerState(); };
+      p.playVideo=function(){ if(pre){ if(pre.ended) return; pre.playing=true; pre.last=now(); paint(); emit(1); return; } return o.playVideo(); };
+      p.pauseVideo=function(){ if(pre){ pre.playing=false; paint(); emit(2); return; } return o.pauseVideo(); };
+      p.setPlaybackRate=function(r){ rate=+r>0?+r:1; return o.setPlaybackRate?o.setPlaybackRate(r):undefined; };
+      p.seekTo=function(t){ t=+t||0;
+        if(t<0){ if(pre){ pre.t=t; pre.last=now(); pre.ended=false; paint(); return; }
+          let playing=false; try{ playing=o.getPlayerState()===1; }catch(_){}
+          enter(t, playing, null); try{ o.pauseVideo(); }catch(_){} return; }
+        if(pre){ leave(t); return; }
+        return o.seekTo.apply(null, arguments); };
+      const loader=(k, playing)=>function(a){ const st=a&&typeof a==='object'?+a.startSeconds:NaN;
+        if(st<0){ enter(st, playing, {videoId:a.videoId, endSeconds:a.endSeconds});
+          try{ (o.cueVideoById||o.loadVideoById)({videoId:a.videoId, startSeconds:0}); }catch(_){} try{ o.pauseVideo(); }catch(_){}   // the video gets ready behind the black screen
+          return; }
+        if(pre){ pre=null; hide(); }
+        return o[k].apply(null, arguments); };
+      if(o.loadVideoById) p.loadVideoById=loader('loadVideoById', true);
+      if(o.cueVideoById) p.cueVideoById=loader('cueVideoById', false);
+      if(o.stop) p.stop=function(){ if(pre){ pre=null; hide(); } return o.stop(); };
+      p._preroll=()=>!!pre;
+      return p;
+    }
+    const o2=Object.assign({}, opts);
+    // while the screen is black the video underneath is being parked / got ready: its own play-state news is not the page's
+    if(rawState) o2.onStateChange=function(e){ if(pre) return; return rawState.apply(this, arguments); };
+    o2.onReady=function(p){ attach(p); if(rawReady) return rawReady.apply(this, arguments); };
+    return {opts:o2, attach:attach};
+  }
   window.cohesionCreatePlayer=function(opts){
-    opts=opts||{};
-    if(opts.provider==='file') return fileAdapter(opts);
+    const PR=prerollFor(opts||{}); opts=PR.opts;
+    if(opts.provider==='file') return PR.attach(fileAdapter(opts));
     if(isBunnyId(opts.videoId)){ hybridBunnyFirst(opts); return undefined; }   // (the page takes it in onReady, as YouTube's)
     // default: youtube
     withYT(function(){

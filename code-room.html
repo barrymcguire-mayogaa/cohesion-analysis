@@ -1148,7 +1148,7 @@ function driveToAngle(driveT,idx){
   else if(m.half2Start>0&&t.half2Start>0&&driveT>=m.half2Start){period='2h';gck=driveT-m.half2Start;}   // no 2nd start on either camera (a session with no halves): one line-up from the 1st start
   else{period='1h';gck=driveT-(m.half1Start||0);}
   const ts=period==='et2'?(t.et2Start??t.half2Start):period==='et1'?(t.et1Start??t.half2Start):period==='2h'?t.half2Start:t.half1Start;
-  return Math.max(0,(ts||0)+gck);
+  return (ts||0)+gck;   // below zero = this camera has no footage yet at that moment: the player shows black until it does (cohesion-player.js prerollFor)
 }
 function videoTimeToDrive(vt,idx){
   const A=crAngles(); if(idx===0||!A[idx])return vt;
@@ -1273,7 +1273,7 @@ setInterval(sbTick,500);
 // Current video position in DRIVE (main-angle) reference.
 function vNow(){ return videoTimeToDrive((YTP&&YTP.getCurrentTime?YTP.getCurrentTime():0)||0, crAngleIdx); }
 // Seek to a drive-reference time on whichever angle is showing.
-function vSeekDrive(t){ if(YTP&&YTP.seekTo) YTP.seekTo(Math.max(0,driveToAngle(t,crAngleIdx)),true); }
+function vSeekDrive(t){ if(YTP&&YTP.seekTo) YTP.seekTo(crAngleIdx?driveToAngle(t,crAngleIdx):Math.max(0,t),true); }
 function buildAngleBtns(){
   const grp=document.getElementById('crAngleGrp'); if(!grp) return;
   const A=crAngles().filter(a=>a&&a.youtubeId);
@@ -1288,7 +1288,7 @@ function crSwitchAngle(i){
   if(i===crAngleIdx||!A[i]||!A[i].youtubeId) return;
   const drive=vNow();                                   // hold the moment (old angle's frame)
   crAngleIdx=i;
-  if(YTP&&YTP.loadVideoById) YTP.loadVideoById({videoId:A[i].youtubeId, startSeconds:Math.max(0,driveToAngle(drive,i))});
+  if(YTP&&YTP.loadVideoById) YTP.loadVideoById({videoId:A[i].youtubeId, startSeconds:i?driveToAngle(drive,i):Math.max(0,drive)});
   if(crRate!==1) setTimeout(()=>vrate(crRate),500);   // rate survives the source switch
   buildAngleBtns();
 }
