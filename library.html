@@ -1357,7 +1357,7 @@ function libThumb(id){ return window.cohesionVideoThumb?cohesionVideoThumb(id):'
 function libYtIdOf(v){ v=String(v||'').trim(); if(!v) return ''; const bn=(window.cohesionBunnyIdFromLink?cohesionBunnyIdFromLink(v):''); if(bn) return bn; const m=v.match(/(?:youtu\.be\/|[?&]v=|embed\/|shorts\/|live\/)([A-Za-z0-9_-]{11})/); if(m) return m[1]; return /^[A-Za-z0-9_-]{11}$/.test(v)?v:null; }
 function libMainVideoFill(g){
   const id=(g.angles&&g.angles[0]&&g.angles[0].youtubeId)||g.youtubeId||'';
-  document.getElementById('eMainVideo').value=id?'https://youtu.be/'+id:'';
+  document.getElementById('eMainVideo').value=!id?'':(window.cohesionIsBunnyId&&cohesionIsBunnyId(id))?String(id):'https://youtu.be/'+id;   // a Bunny id is shown as itself (never as a YouTube address)
   const A=(g.angles&&g.angles[0])||g, t=k=>(A[k]!=null&&A[k]!=='')?fmtTimeVal(+A[k]):'';
   const parts=[['1H','half1Start'],['2H','half2Start'],['ET1','et1Start'],['ET2','et2Start']].map(([l,k])=>t(k)?l+' '+t(k):'').filter(Boolean);
   document.getElementById('eMainVideoNote').textContent=(id?'':'No video yet — paste the YouTube or Bunny Stream link. ')+(parts.length?'Start times on the video: '+parts.join(' · ')+' (as uploaded; the coded events stay where they are).':'');

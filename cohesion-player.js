@@ -135,6 +135,11 @@
     const s=String(raw==null?'':raw).trim(); if(!s) return '';
     if(BUNNY_ID.test(s)) return s.toLowerCase();
     let u; try{ u=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s)?s:'https://'+s); }catch(_){ return ''; }
+    // A Bunny id written as a YouTube address (…youtu.be/<bunny id>, …watch?v=<bunny id>): pages used to put a stored Bunny
+    // id back into their link box that way, and it then read back as its first 11 characters — a Bunny game's main video
+    // was cut short by any save (Barry, 29 Nov 2026). No real YouTube link contains a Bunny id, so it is that Bunny video.
+    if(/^https?:$/i.test(u.protocol)&&/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i.test(u.hostname)){
+      const g2=(u.pathname+' '+u.search).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i); return g2?g2[0].toLowerCase():''; }
     if(!/^https?:$/i.test(u.protocol)||!/(^|\.)(mediadelivery\.net|b-cdn\.net)$/i.test(u.hostname)) return '';
     const parts=u.pathname.split('/').filter(Boolean), g=parts.find(p=>BUNNY_ID.test(p));
     if(g){ // the link itself says which library the video is in (…/play/<library>/<guid>, or the library's own address): remember it

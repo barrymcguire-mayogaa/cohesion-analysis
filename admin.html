@@ -1450,7 +1450,10 @@ function selectReparseGame(idx){
   document.getElementById('round').value = g.round || '';
   if(g.date) document.getElementById('gameDate').value = g.date;
   // Pre-fill YouTube URL from youtubeId
-  if(g.youtubeId) document.getElementById('youtubeUrl').value = `https://www.youtube.com/watch?v=${g.youtubeId}`;
+  // The stored video goes back into the link box in a form that reads back to the SAME id. A Bunny Stream video's id
+  // was being written as a YouTube address (…watch?v=<bunny id>), which then read back as its first 11 characters —
+  // so saving a Re-parse cut a Bunny game's main video id short and the game stopped playing (Barry, 29 Nov 2026).
+  if(g.youtubeId) document.getElementById('youtubeUrl').value = (window.cohesionIsBunnyId && cohesionIsBunnyId(g.youtubeId)) ? String(g.youtubeId) : `https://www.youtube.com/watch?v=${g.youtubeId}`;
   // Pre-fill half times
   if(g.half1Start!=null) document.getElementById('t1').value = secsToHHMMSSInput(g.half1Start);
   if(g.half2Start!=null) document.getElementById('t2').value = secsToHHMMSSInput(g.half2Start);
@@ -1796,7 +1799,7 @@ function prefillFromCarry(carry){
   // clock). Each goes only into a box still empty — anything already typed stands.
   if(yt){
     const fillIn=(id,v)=>{ const el=document.getElementById(id); if(el&&!el.value.trim()&&v!=null&&v!==''){ el.value=v; return true; } return false; };
-    fillIn('youtubeUrl', 'https://www.youtube.com/watch?v='+yt);
+    fillIn('youtubeUrl', (window.cohesionIsBunnyId&&cohesionIsBunnyId(yt))?String(yt):'https://www.youtube.com/watch?v='+yt);
     [['t1','half1Start'],['t2','half2Start']].forEach(([id,k])=>{ const v=sec(k); if(v!=null) fillIn(id, secsToHHMMSSInput(v)); });
     const e1=sec('et1Start'), e2=sec('et2Start');
     if(e1!=null||e2!=null){
@@ -1868,6 +1871,8 @@ function secsToHHMMSSInput(secs){
 // ── YouTube ID extraction ─────────────────────────────────────
 function extractYtId(url){
   const bn=(window.cohesionBunnyIdFromLink?cohesionBunnyIdFromLink(url):''); if(bn) return bn;   // a Bunny Stream link or video id
+  // a Bunny id sitting anywhere in the text (e.g. an old "…watch?v=<bunny id>" still in the box) is that Bunny video — never its first 11 characters
+  const bg = String(url||'').match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i); if(bg) return bg[0].toLowerCase();
   const m = url.match(/(?:youtu\.be\/|v=|embed\/)([A-Za-z0-9_-]{11})/);
   return m ? m[1] : null;
 }
