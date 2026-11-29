@@ -87,12 +87,13 @@
         if(o==='GOAL') out.goals++; else if(o==='1 POINT') out.ones++; else if(o==='2 POINT') out.twos++; else if(o==='WIDE') out.wides++; else if(o==='SHORT') out.shorts++;
         else { out.other++; const k=o||'NOT GIVEN'; out.otherBy[k]=(out.otherBy[k]||0)+1; }
         if(/^2 POINT/.test(att)) out.twoAtt++; if(/^GOAL/.test(att)) out.goalAtt++; if(o==='BLOCKED') out.blockedShots++; });
+      out.goalChanceRows=mine.filter(e=>/^GOAL (CHANCE|ATTEMPT)$/.test(base(e))).length;
       out.shots=has.shots?shots.length:null;
       out.scores=out.goals+out.ones+out.twos; out.points=out.ones+2*out.twos; out.total=3*out.goals+out.points;
       out.twoMissed=out.twoAtt-out.twos;
       const cnt=b=>mine.filter(e=>base(e)===b).length;
       out.attacks=has.attacks?cnt('ATTACKS'):null;
-      out.contactTackles=has.tackles?mine.filter(e=>base(e)==='TACKLE'&&UP(e.outcome||lab(e,'Tackle Outcomes'))==='CONTACT').length:null;
+      out.contactTackles=has.tackles?mine.filter(e=>base(e)==='TACKLE'&&!/MISSED|FREE CONCEDED/.test(UP(e.outcome||lab(e,'Tackle Outcomes')))).length:null;   // every tackle except a missed one or one that gave away a free (Barry)
       out.hits=has.hits?cnt('HIT'):null;
       const kos=mine.filter(e=>base(e)==='KO'); out.ko={short:[0,0], medium:[0,0], long:[0,0], other:[0,0], total:[0,0]};
       kos.forEach(e=>{ const l=koLen(e), w=koWon(e)?1:0; out.ko[l][0]+=w; out.ko[l][1]++; out.ko.total[0]+=w; out.ko.total[1]++; });
