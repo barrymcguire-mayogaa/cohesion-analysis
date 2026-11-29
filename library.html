@@ -327,8 +327,15 @@ select option{background:var(--card);}
 .library-tile img.lt-light{display:none;}
 [data-theme="light"] .library-tile img.lt-dark{display:none;}
 [data-theme="light"] .library-tile img.lt-light{display:block;}
+.library-tile-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;}
+.lib-view{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--card);}
+.lib-view button{border:none;background:transparent;color:var(--t2);font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:1.5px;
+  text-transform:uppercase;cursor:pointer;padding:8px 14px;transition:color .15s,background .15s;}
+.lib-view button+button{border-left:1px solid var(--border);}
+.lib-view button:hover{color:var(--accent);}
+.lib-view button.on{background:var(--accent);color:#06121c;}
 .library-reset{
-  margin-top:14px;
+  margin-top:0;
   border:none;background:transparent;color:var(--t2);
   font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:1.5px;
   text-transform:uppercase;cursor:pointer;padding:4px 0;
@@ -443,7 +450,14 @@ select option{background:var(--card);}
 <!-- Library Tile Shortcuts -->
 <div class="library-tile-wrap">
   <div class="library-tile-grid" id="libraryTileGrid"></div>
-  <button type="button" class="library-reset" onclick="resetLibraryFilters()">All Competitions</button>
+  <div class="library-tile-foot">
+    <button type="button" class="library-reset" id="libReset" onclick="resetLibraryFilters()">All Competitions</button>
+    <!-- which games the Library lists: league and championship, or pre-season cups, challenges and training (Barry, Nov 2026) -->
+    <div class="lib-view" id="libViewSw" role="group" aria-label="Which games to show">
+      <button type="button" data-v="comp" onclick="setLibView('comp')">Competitions</button>
+      <button type="button" data-v="pre" onclick="setLibView('pre')">Pre-Season &amp; Training</button>
+    </div>
+  </div>
 </div>
 
 <div class="grid-wrap" id="gridWrap">
@@ -503,6 +517,11 @@ select option{background:var(--card);}
         <label>Competition</label>
         <select id="eCompetition" onchange="toggleEditDivisionField()">
           <option>FBD League</option>
+          <option>Dr McKenna Cup</option>
+          <option>O'Byrne Cup</option>
+          <option>McGrath Cup</option>
+          <option>Challenge</option>
+          <option>Training</option>
           <option>National Football League</option>
           <option>Connacht SFC</option>
           <option>Leinster SFC</option>
@@ -691,25 +710,75 @@ const libraryTiles = [
   }
 ];
 
+// ── PRE-SEASON & TRAINING (Barry, Nov 2026) ─────────────────────────────────────────────────────────────────────
+// The Library has two sides, chosen with the switch on the right of the card panel: "Competitions" (league and
+// championship — as before) and "Pre-Season & Training" (the pre-season cups, challenge games and training). A game is
+// on ONE side only. The four cups are inter-county competitions: their cards show in the County section only; Challenges
+// and Training show in every section.
+const libraryPreTiles = [
+  { key:'fbd',        label:'FBD League',     image:'FBD.png',        competition:'FBD League',     county:true },
+  { key:'mckenna',    label:'Dr McKenna Cup', image:'McKenna.png',    competition:'Dr McKenna Cup', county:true },
+  { key:'obyrne',     label:"O'Byrne Cup",    image:'OByrne.png',     competition:"O'Byrne Cup",    county:true },
+  { key:'mcgrath',    label:'McGrath Cup',    image:'McGrath.png',    competition:'McGrath Cup',    county:true },
+  { key:'challenges', label:'Challenges',     image:'Challenges.png', competition:'Challenge' },
+  { key:'training',   label:'Training',       image:'Training.png',   competition:'Training' }
+];
+const LIB_COMP_OPTS = ['National Football League','Connacht SFC','Leinster SFC','Munster SFC','Ulster SFC','Tailteann Cup','All-Ireland SFC','U20 Championship'];
+let libView = 'comp';
+try { if (localStorage.getItem('coh_libView') === 'pre') libView = 'pre'; } catch(_) {}
+function libIsCounty(){ return !(typeof cohesionSection === 'function' && cohesionSection() !== 'county'); }
+// 'preseason' | 'challenge' | 'training' | '' (league, championship, anything else) — the same words Analysis reads
+// (its SS_TYPE_RULES); a type saved for the game in Analysis (meta.gameType) decides first.
+function libKindOf(g){
+  const t = String((g && g.gameType) || '').toLowerCase().replace(/[^a-z]/g, '');
+  if (t === 'preseason' || t === 'training') return t;
+  if (t === 'challenge' || t === 'friendly' || t === 'challengefriendly') return 'challenge';
+  if (t === 'league' || t === 'championship') return '';
+  const c = String((g && g.competition) || '').toUpperCase();
+  if (/\bTRAINING\b/.test(c)) return 'training';
+  if (/\bFBD\b|\bO\s*['’`]?\s*BYRNE\b|\bMC\s*KENNA\b|\bMC\s*GRATH\b|\bPRE[\s-]*SEASON\b/.test(c)) return 'preseason';
+  if (/\bCHALLENGE\b|\bFRIENDL(Y|IES)\b|\bIN[\s-]*HOUSE\b/.test(c)) return 'challenge';
+  return '';
+}
+function libTiles(){ return libView === 'pre' ? libraryPreTiles.filter(t => !t.county || libIsCounty()) : (libIsCounty() ? libraryTiles : []); }
+// the competition filter offers the current side's competitions only
+function libFillCompFilter(){
+  const sel = document.getElementById('fComp'), cur = sel.value, pre = libView === 'pre';
+  const opts = pre ? libTiles().map(t => t.competition) : LIB_COMP_OPTS;
+  sel.innerHTML = '<option value="">' + (pre ? 'All Pre-Season &amp; Training' : 'All Competitions') + '</option>' + opts.map(o => '<option>' + o.replace(/&/g,'&amp;') + '</option>').join('');
+  sel.value = opts.includes(cur) ? cur : '';
+  const rb = document.getElementById('libReset'); if (rb) rb.textContent = pre ? 'All Pre-Season & Training' : 'All Competitions';
+  document.querySelectorAll('#libViewSw button').forEach(b => { const on = b.dataset.v === libView; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+}
+function setLibView(v){
+  v = v === 'pre' ? 'pre' : 'comp';
+  if (v === libView) return;
+  libView = v; try { localStorage.setItem('coh_libView', v); } catch(_) {}
+  activeTileKey = null;
+  ['fComp','fDiv','fRound'].forEach(id => { document.getElementById(id).value = ''; });
+  libFillCompFilter(); toggleDivFilter(); renderLibraryTiles(); applyFilters();
+}
+
 function renderLibraryTiles(){
   const grid = document.getElementById('libraryTileGrid');
-  // The division / championship cards are senior county competitions: hidden in the club and U20s sections.
-  const club = typeof cohesionSection === 'function' && cohesionSection() !== 'county';
-  grid.style.display = club ? 'none' : '';
-  if (club) { grid.innerHTML = ''; return; }
-  grid.innerHTML = libraryTiles.map(tile => `
+  // The division / championship cards (and the pre-season cups) are senior county competitions: hidden in the club and
+  // U20s sections, where the Pre-Season & Training side still shows Challenges and Training.
+  const tiles = libTiles();
+  grid.style.display = tiles.length ? '' : 'none';
+  if (!tiles.length) { grid.innerHTML = ''; return; }
+  grid.innerHTML = tiles.map(tile => `
     <div class="library-tile ${activeTileKey === tile.key ? 'active' : ''}"
          onclick="applyLibraryTileFilter('${tile.key}')"
          title="${tile.label}">
       <img class="lt-dark" src="Assets/Tiles/Dark/${tile.image}" alt="${tile.label}" loading="lazy">
       <img class="lt-light" src="Assets/Tiles/Light/${tile.image}" alt="${tile.label}" loading="lazy">
-      <span class="library-tile-label">${tile.division ? 'Division ' + tile.division : String(tile.competition).replace(/ SFC$/, '').replace(/ Cup$/, '')}</span>
+      <span class="library-tile-label">${libView === 'pre' ? tile.label : tile.division ? 'Division ' + tile.division : String(tile.competition).replace(/ SFC$/, '').replace(/ Cup$/, '')}</span>
     </div>
   `).join('');
 }
 
 function applyLibraryTileFilter(tileKey){
-  const tile = libraryTiles.find(t => t.key === tileKey);
+  const tile = libTiles().find(t => t.key === tileKey);
   if(!tile) return;
 
   activeTileKey = tileKey;
@@ -739,7 +808,7 @@ function clearActiveTile(){
 function syncActiveTileFromFilters(){
   const comp = document.getElementById('fComp').value;
   const div = document.getElementById('fDiv').value;
-  const match = libraryTiles.find(tile =>
+  const match = libTiles().find(tile =>
     (tile.competition || '') === comp &&
     (tile.division || '') === (div || '')
   );
@@ -755,7 +824,8 @@ function updateLibraryUrl(){
     round: document.getElementById('fRound').value,
     team: document.getElementById('fTeam').value,
     year: document.getElementById('fYear').value,
-    q: document.getElementById('fSearch').value.trim()
+    q: document.getElementById('fSearch').value.trim(),
+    view: libView === 'pre' ? 'pre' : ''
   };
 
   Object.entries(values).forEach(([key, value])=>{
@@ -775,6 +845,10 @@ function restoreLibraryFiltersFromUrl(){
     if(val !== null && el) el.value = val;
   };
 
+  // the side: named in the link, else the one the link's competition belongs to, else as last left
+  { const v = params.get('view'), c = params.get('comp');
+    if (v === 'pre' || v === 'comp') libView = v; else if (c) libView = libKindOf({competition:c}) ? 'pre' : 'comp';
+    libFillCompFilter(); }
   setIfPresent('fComp', 'comp');
   toggleDivFilter();
   setIfPresent('fDiv', 'div');
@@ -894,6 +968,7 @@ function applyFilters(){
 
   const filtered = allGames.filter(g=>{
     if(!g) return false;
+    if(!!libKindOf(g) !== (libView === 'pre')) return false;   // each side lists only its own games
     if(comp && g.competition !== comp) return false;
     if(div && g.division !== div) return false;
     if(round && g.round !== round) return false;
@@ -1450,6 +1525,7 @@ async function loadGames(){
 }
 
 loadGames();
+libFillCompFilter();
 renderLibraryTiles();
 </script>
 <script>
@@ -1461,6 +1537,7 @@ function switchSection(s){
   cohesionSetSection(s);
   paintSectionSwitch();
   // a county card's filter must not carry into the club / U20s sections, where the cards are hidden
+  if (typeof libFillCompFilter === 'function') libFillCompFilter();   // the pre-season cups are offered in County only
   if (s !== 'county' && activeTileKey && typeof resetLibraryFilters === 'function') resetLibraryFilters();
   else if (typeof renderLibraryTiles === 'function') renderLibraryTiles();
   if (typeof loadGames === 'function') loadGames();
