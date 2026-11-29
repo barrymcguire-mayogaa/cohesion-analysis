@@ -1231,7 +1231,11 @@ function libDrawnTile(g){
 function libBunnyPic(g){
   const id=(g.angles&&g.angles[0]&&g.angles[0].youtubeId)||g.youtubeId||'', src=window.cohesionVideoThumb?cohesionVideoThumb(id):'';
   if(!src||!/^https?:\/\/[^"'<>\s]+$/.test(src)) return '';
-  return `<img class="cd-pic" src="${src}" alt="" loading="lazy" referrerpolicy="origin" onload="if(this.naturalWidth>1) this.classList.add('on'); else this.remove();" onerror="this.remove()">`;
+  // asked for through bunnyThumb, which finds the picture UPLOADED for the video (Bunny files that under its own name and
+  // leaves thumbnail.jpg as its automatic frame). If that does not answer (the desktop app has no such function), the
+  // plain thumbnail.jpg is tried once, and only then is the picture taken away.
+  const via=window.cohesionIsBunnyId&&cohesionIsBunnyId(id)&&!(window.COHESION_BUNNY&&COHESION_BUNNY.base)?'/.netlify/functions/bunnyThumb?id='+encodeURIComponent(String(id).toLowerCase()):'';
+  return `<img class="cd-pic" src="${via||src}" ${via?`data-fb="${src}" `:''}alt="" loading="lazy" referrerpolicy="origin" onload="if(this.naturalWidth>1) this.classList.add('on'); else this.remove();" onerror="var f=this.dataset.fb; if(f){ delete this.dataset.fb; this.src=f; } else this.remove();">`;
 }
 // crests uploaded in Admin Hub arrive a moment after the page: put them on the drawn tiles that showed initials
 function libDrawnCrests(){ document.querySelectorAll('.card-drawn .cd-side').forEach(el=>{ const ini=el.querySelector('.cd-ini'), src=ini&&window.cohCrestSrc?cohCrestSrc(el.dataset.team):null;
