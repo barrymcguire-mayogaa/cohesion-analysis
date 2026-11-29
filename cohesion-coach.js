@@ -1,0 +1,146 @@
+/* COHESION — the coaches' dashboard: the numbers (Barry, Nov 2026).
+ * One pure function turns a game's events into the splits table and its side panels. It is used by the page that shows a
+ * stored game (coach.html) and, live, by the Mac's live session — the same code, so the live screen and the stored game agree.
+ *
+ *   cohCoach.compute(events, meta, opts) -> model
+ *     events: the game's events as stored (code, team, half, driveT/start/end, outcome, labels)
+ *     meta:   the game's meta (homeTeam, awayTeam, half1Start, half2Start, et1Start, et2Start)
+ *     opts:   { our:'Mayo'            our team (default: the home team) — always the left / green side
+ *               halfLen:35|30         minutes in a half: 35 = splits 0–12, 12–24, 24–35; 30 = 0–10, 10–20, 20–30;
+ *                                     whatever is played after that in a half is its "Added time" row
+ *               targets:{…}           this game's targets (see COH_COACH_TARGETS); each may be changed per game
+ *               starts:{'1st Half':s} where each half starts on the events' own clock, when the meta does not say }
+ *
+ * THE CLOCK: splits follow COHESION's own continuous clock from the moment each half is started (Barry's choice) — it
+ * does not stop when the referee's does, so late in a half the splits run ahead of the referee's watch.
+ * NOTHING IS GUESSED: a figure whose tags are not in the game at all is null (shown as a dash), never 0.
+ */
+(function(root){
+  'use strict';
+  const UP=s=>String(s==null?'':s).trim().toUpperCase();
+  const HALVES=['1st Half','2nd Half','ET 1st Half','ET 2nd Half'];
+  const TARGETS={   // kind: 'max' fewer is better (strictly under = green, equal = orange) · 'min' at least (reached = green)
+                    //       'pct' a percentage, higher is better (±5 points of the target = orange) · 'pctLow' lower is better
+                    // per: 'split' (× 3 for a half, × 6 for the game) · 'game' (÷ 2 for a half; splits not coloured) · 'any'
+    defBreach:{kind:'max', v:5, per:'split', label:'< 5 / split'},
+    defFouls:{kind:'max', v:2, per:'split', label:'< 2 / split'},
+    contactTackles:{kind:'min', v:88, per:'game', label:'88'},
+    shots:{kind:'min', v:5, per:'split', label:'5 / split'},
+    koShort:{kind:'pct', v:100, per:'any'}, koMedium:{kind:'pct', v:82, per:'any'}, koLong:{kind:'pct', v:62, per:'any'}, koTotal:{kind:'pct', v:80, per:'any'},
+    oppKoShort:{kind:'pct', v:30, per:'any'}, oppKoMedium:{kind:'pct', v:40, per:'any'}, oppKoLong:{kind:'pct', v:50, per:'any'}, oppKoTotal:{kind:'pct', v:40, per:'any'},
+  };
+  function splitsFor(halfLen){ const m=halfLen===30?[10,20,30]:[12,24,35]; return {mins:m, secs:m.map(x=>x*60)}; }
+  // green / orange / red (or '' when there is nothing to judge)
+  function colour(t, v, n){
+    if(!t||v==null||!isFinite(v)) return '';
+    if(t.kind==='pct'||t.kind==='pctLow'){ const d=t.kind==='pct'?v-t.v:t.v-v;
+      if(t.kind==='pct'&&t.v>=100&&v>=100) return 'g';            // a 100% target is met at 100%: nothing can beat it by 5
+      return d>5?'g':d>=-5?'o':'r'; }
+    const mult=t.per==='split'?n:t.per==='game'?(n>=6?1:n>=3?0.5:null):1; if(mult==null) return '';
+    const tv=t.v*mult;
+    if(t.kind==='max') return v<tv?'g':v===tv?'o':'r';
+    if(t.kind==='min') return v>=tv?'g':'r';
+    return '';
+  }
+  function compute(events, meta, opts){
+    opts=opts||{}; meta=meta||{};
+    const HOME=UP(meta.homeTeam), AWAY=UP(meta.awayTeam);
+    const OUR=opts.our&&UP(opts.our)===AWAY?AWAY:HOME, OPP=OUR===HOME?AWAY:HOME;
+    const halfLen=opts.halfLen===30?30:35, SP=splitsFor(halfLen);
+    const targets=Object.assign({}, TARGETS); Object.keys(opts.targets||{}).forEach(k=>{ if(TARGETS[k]&&opts.targets[k]) targets[k]=Object.assign({}, TARGETS[k], opts.targets[k]); });
+    const tm=e=>UP(e.team), tOf=e=>+(e.driveT!=null?e.driveT:e.start)||0;
+    const base=e=>{ const c=UP(e.code), t=tm(e); return t&&c.indexOf(t+' ')===0?c.slice(t.length+1):c; };   // "MAYO KO" → "KO"
+    const lab=(e,k)=>UP((e.labels||{})[k]);
+    const E=(events||[]).filter(e=>e&&e.code&&HALVES.indexOf(e.half)>=0&&(tm(e)===HOME||tm(e)===AWAY));
+    // where each half starts on the events' clock
+    const metaStart={'1st Half':meta.half1Start,'2nd Half':meta.half2Start,'ET 1st Half':meta.et1Start,'ET 2nd Half':meta.et2Start};
+    const starts={}, startFrom={};
+    HALVES.forEach(h=>{ const inH=(events||[]).filter(e=>e&&e.half===h); if(!inH.length) return;
+      const first=Math.min.apply(null, inH.map(tOf)), o=(opts.starts||{})[h], m=metaStart[h];
+      if(o!=null&&isFinite(o)){ starts[h]=+o; startFrom[h]='given'; }
+      else if(m!=null&&isFinite(m)&&m<=first+1&&first-m<600){ starts[h]=+m; startFrom[h]='meta'; }     // the game's own start time, when it fits its events
+      else { starts[h]=first; startFrom[h]='first event'; } });
+    const played=HALVES.filter(h=>starts[h]!=null);
+    const clock=e=>Math.max(0, tOf(e)-starts[e.half]);
+    // the rows: splits and added time for the two halves, one row per extra-time period
+    const rows=[]; let nSplit=0;
+    ['1st Half','2nd Half'].forEach((h,hi)=>{ if(played.indexOf(h)<0) return;
+      SP.secs.forEach((to,i)=>{ const from=i?SP.secs[i-1]:0; nSplit++; rows.push({key:'s'+nSplit, kind:'split', half:h, from:from, to:to, n:1, label:'Split '+nSplit, range:(i?SP.mins[i-1]:0)+'–'+SP.mins[i]}); });
+      rows.push({key:'a'+(hi+1), kind:'added', half:h, from:SP.secs[2], to:Infinity, n:1, label:'Added time', range:SP.mins[2]+'+'});
+      rows.push({key:'h'+(hi+1), kind:'half', half:h, from:0, to:Infinity, n:3, label:hi?'2nd Half':'1st Half', range:''}); });
+    ['ET 1st Half','ET 2nd Half'].forEach((h,i)=>{ if(played.indexOf(h)>=0) rows.push({key:'e'+(i+1), kind:'et', half:h, from:0, to:Infinity, n:1, label:'Extra time '+(i+1), range:''}); });
+    rows.push({key:'ft', kind:'full', half:null, from:0, to:Infinity, n:6, label:'Full time', range:''});
+    const inRow=(r,e)=>(r.half==null||e.half===r.half)&&(r.half==null||(clock(e)>=r.from&&clock(e)<r.to));
+    // which kinds of tag this game has at all (a figure with none of its tags anywhere is a dash, not a 0)
+    const has={}; const mark=k=>{ has[k]=true; };
+    E.forEach(e=>{ const b=base(e); if(b==='ATTACKS') mark('attacks'); if(b==='TACKLE') mark('tackles'); if(b==='HIT') mark('hits'); if(b==='TEAM POSSESSION') mark('possession');
+      if(b==='KO') mark('kickouts'); if(b==='TOS') mark('turnovers'); if(b==='FOUL') mark('fouls'); if(/^SHOT (OPEN PLAY|DEADBALL)$/.test(b)) mark('shots'); if(b==='SCORE SOURCE') mark('sources'); if(b==='CARD') mark('cards'); });
+    const SCORE={'1 POINT':1,'2 POINT':2,'GOAL':3};
+    const isShot=e=>/^SHOT (OPEN PLAY|DEADBALL)$/.test(base(e));
+    const koWon=e=>/WON/.test(UP(e.outcome||lab(e,'Kickout Outcomes')));
+    const koLen=e=>{ const l=UP(e.subtype||lab(e,'Kickout Locations')); return /SHORT/.test(l)?'short':/MED|MID/.test(l)?'medium':/LONG/.test(l)?'long':'other'; };
+    const third=s=>/DEF/.test(s)?'def':/MID/.test(s)?'mid':/ATT/.test(s)?'att':'';
+    function side(T, list){   // one team's figures over a list of events
+      const mine=list.filter(e=>tm(e)===T), shots=mine.filter(isShot);
+      const out={goals:0, ones:0, twos:0, wides:0, shorts:0, other:0, otherBy:{}, twoAtt:0, goalAtt:0, blockedShots:0};
+      shots.forEach(e=>{ const o=UP(e.outcome||lab(e,'Shot Outcomes')), att=lab(e,'Shot Attempts');
+        if(o==='GOAL') out.goals++; else if(o==='1 POINT') out.ones++; else if(o==='2 POINT') out.twos++; else if(o==='WIDE') out.wides++; else if(o==='SHORT') out.shorts++;
+        else { out.other++; const k=o||'NOT GIVEN'; out.otherBy[k]=(out.otherBy[k]||0)+1; }
+        if(/^2 POINT/.test(att)) out.twoAtt++; if(/^GOAL/.test(att)) out.goalAtt++; if(o==='BLOCKED') out.blockedShots++; });
+      out.shots=has.shots?shots.length:null;
+      out.scores=out.goals+out.ones+out.twos; out.points=out.ones+2*out.twos; out.total=3*out.goals+out.points;
+      out.twoMissed=out.twoAtt-out.twos;
+      const cnt=b=>mine.filter(e=>base(e)===b).length;
+      out.attacks=has.attacks?cnt('ATTACKS'):null;
+      out.contactTackles=has.tackles?mine.filter(e=>base(e)==='TACKLE'&&UP(e.outcome||lab(e,'Tackle Outcomes'))==='CONTACT').length:null;
+      out.hits=has.hits?cnt('HIT'):null;
+      const kos=mine.filter(e=>base(e)==='KO'); out.ko={short:[0,0], medium:[0,0], long:[0,0], other:[0,0], total:[0,0]};
+      kos.forEach(e=>{ const l=koLen(e), w=koWon(e)?1:0; out.ko[l][0]+=w; out.ko[l][1]++; out.ko.total[0]+=w; out.ko.total[1]++; });
+      if(!has.kickouts) out.ko=null;
+      const fouls=mine.filter(e=>base(e)==='FOUL');
+      out.fouls=has.fouls?fouls.length:null;
+      out.defFouls=has.fouls?fouls.filter(e=>third(lab(e,'Foul Areas'))==='def').length:null;
+      out.foulsNoArea=fouls.filter(e=>!third(lab(e,'Foul Areas'))).length;
+      const tos=mine.filter(e=>base(e)==='TOS');
+      out.turnovers=has.turnovers?tos.length:null; out.toBy={def:0, mid:0, att:0, none:0}; tos.forEach(e=>{ out.toBy[third(lab(e,'Turnover Location'))||'none']++; });
+      out.cards=mine.filter(e=>base(e)==='CARD').map(e=>({player:e.player||'', card:lab(e,'Card Outcomes'), half:e.half, clock:clock(e)}));
+      out.sources={}; mine.filter(e=>base(e)==='SCORE SOURCE').forEach(e=>{ const s=lab(e,'Score Source Outcomes')||'NOT GIVEN', p=SCORE[lab(e,'Score Source Score Outcomes')]||0; const o=out.sources[s]||(out.sources[s]={scores:0, points:0}); o.scores++; o.points+=p; });
+      return out;
+    }
+    // possession: how many, and how long — a possession is counted in the split it starts in; its time is shared out by the clock
+    function poss(T, r){ if(!has.possession) return {n:null, secs:null};
+      let n=0, secs=0; E.forEach(e=>{ if(tm(e)!==T||base(e)!=='TEAM POSSESSION') return; if(r.half!=null&&e.half!==r.half) return;
+        const s0=clock(e), s1=s0+Math.max(0,(+e.end||0)-(+e.start||0));
+        if(r.half==null){ n++; secs+=s1-s0; return; }
+        if(s0>=r.from&&s0<r.to) n++; secs+=Math.max(0, Math.min(s1,r.to)-Math.max(s0,r.from)); });
+      return {n:n, secs:secs}; }
+    const pct=a=>a&&a[1]?Math.round(100*a[0]/a[1]):null, per10=(a,b)=>a!=null&&b?Math.round(1000*a/b)/100:null;
+    rows.forEach(r=>{ const list=E.filter(e=>inRow(r,e)), us=side(OUR,list), them=side(OPP,list), pu=poss(OUR,r), pt=poss(OPP,r);
+      us.possN=pu.n; us.possSecs=pu.secs; them.possN=pt.n; them.possSecs=pt.secs;
+      us.blockDowns=has.shots?them.blockedShots:null; them.blockDowns=has.shots?us.blockedShots:null;      // a block is credited to the side that made it
+      us.atkProd=per10(us.scores, us.attacks); us.possProd=per10(us.scores, us.possN); them.atkProd=per10(them.scores, them.attacks); them.possProd=per10(them.scores, them.possN);
+      r.us=us; r.them=them; r.net=us.total-them.total;
+      r.defBreach=them.attacks; r.any=list.length>0;
+      const C=r.col={}; const n=r.n, judge=r.kind!=='et';
+      C.usScore=!r.any?'':us.total>them.total?'g':us.total===them.total?'o':'r'; C.themScore=!r.any?'':them.total>us.total?'g':them.total===us.total?'o':'r';
+      C.net=!r.any?'':r.net>0?'g':r.net===0?'o':'r';
+      if(judge){ C.defBreach=colour(targets.defBreach, r.defBreach, n); C.defFouls=colour(targets.defFouls, us.defFouls, n);
+        C.contactTackles=colour(targets.contactTackles, us.contactTackles, n); C.shots=colour(targets.shots, us.shots, n); }
+      if(us.ko){ ['short','medium','long','total'].forEach(k=>{ C['ko_'+k]=colour(targets['ko'+k[0].toUpperCase()+k.slice(1)], pct(us.ko[k])); }); }
+      if(them.ko){ const ret=pct(them.ko.total); C.oppKoPct=ret==null?'':colour({kind:'pctLow', v:100-targets.oppKoTotal.v}, ret); }   // their retention, judged from our side
+    });
+    const ft=rows[rows.length-1];
+    // the summary line under the kickouts: OUR win rate on every box (ours, then theirs)
+    const koSum={ours:null, theirs:null};
+    if(ft.us.ko){ koSum.ours={}; ['short','medium','long','total'].forEach(k=>{ const v=pct(ft.us.ko[k]); koSum.ours[k]={v:v, col:colour(targets['ko'+k[0].toUpperCase()+k.slice(1)], v)}; }); }
+    if(ft.them.ko){ koSum.theirs={}; ['short','medium','long','total'].forEach(k=>{ const a=ft.them.ko[k], v=a[1]?Math.round(100*(a[1]-a[0])/a[1]):null; koSum.theirs[k]={v:v, col:colour(targets['oppKo'+k[0].toUpperCase()+k.slice(1)], v)}; }); }
+    let koShare=null; if(ft.us.ko&&ft.them.ko){ const all=ft.us.ko.total[1]+ft.them.ko.total[1], ours=ft.us.ko.total[0]+(ft.them.ko.total[1]-ft.them.ko.total[0]);
+      koShare=all?{ours:Math.round(100*ours/all), theirs:100-Math.round(100*ours/all), oursN:ours, all:all}:null; }
+    return { our:OUR, opp:OPP, home:HOME, away:AWAY, halfLen:halfLen, splitMins:SP.mins, starts:starts, startFrom:startFrom, played:played, has:has, targets:targets,
+      rows:rows, full:ft, koSum:koSum, koShare:koShare,
+      momentum:rows.filter(r=>r.kind==='split'||r.kind==='added').map(r=>({key:r.key, label:r.kind==='added'?'Added':r.range, half:r.half, us:r.us.attacks, them:r.them.attacks})) };
+  }
+  const api={compute:compute, colour:colour, splitsFor:splitsFor, TARGETS:TARGETS};
+  if(typeof module!=='undefined'&&module.exports) module.exports=api;
+  root.cohCoach=api; root.COH_COACH_TARGETS=TARGETS;
+})(typeof window!=='undefined'?window:globalThis);
