@@ -492,7 +492,7 @@ a.mode-btn{text-align:center;text-decoration:none;}
           <option>Junior Club Championship</option>
           <option value="__custom__">Custom competition…</option>
         </select>
-        <input class="finput" type="text" id="competitionCustom" style="display:none;margin-top:8px;"
+        <input class="finput" type="text" id="competitionCustom" style="display:none;margin-top:8px;" oninput="trainNoFileUi()"
           placeholder="e.g. Mayo Senior Club Championship" maxlength="60" autocapitalize="words">
       </div>
       <div class="field full" id="divisionField" style="display:none">
@@ -645,6 +645,7 @@ a.mode-btn{text-align:center;text-decoration:none;}
       <div id="srcBadge" style="display:none;" class="src-badge"></div>
     </div>
     <input type="file" id="xmlFile" accept=".xml,.json" onchange="handleFileSelect(this)">
+    <div id="trainNoFileNote" style="display:none;margin:10px 0;padding:10px 14px;border:1px solid var(--accent);border-radius:8px;font-size:12px;color:var(--t2);line-height:1.5;"><b style="color:var(--t1);">Training: the match file is optional.</b> With no file the session is saved with its video and no tags — add tags later in Code Room. Only the <b>1st start</b> is needed (empty = the start of the video); the 2nd start can stay empty.</div>
 
     <!-- iGaelicCoach: the file names its teams only TA / TB (cohesion-igc.js) -->
     <div id="igcBox" style="display:none;margin:10px 0;padding:12px;border:1px solid #10b981;border-radius:8px;background:rgba(16,185,129,0.08);">
@@ -833,7 +834,7 @@ const _sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 // - Validates admin role via JWT
 // - Uses service role key (protected on server)
 // - Ensures no orphaned data if inserts fail
-async function processGameSecure(gameId, gameMeta, eventRows, skipXml, isReparse){
+async function processGameSecure(gameId, gameMeta, eventRows, skipXml, isReparse, noFile){
   try {
     // Get current user's JWT token from Netlify Identity
     const user = netlifyIdentity.gotrue.currentUser();
@@ -878,6 +879,7 @@ async function processGameSecure(gameId, gameMeta, eventRows, skipXml, isReparse
           gameMeta,
           eventRows,
           skipXml,
+          ...(noFile ? { noFile: true } : {}),
           isReparse
         })
       });
@@ -969,6 +971,16 @@ function cohRoundHint(comp, inputId, listId){
   if(!el.dataset.ph) el.dataset.ph=el.placeholder;
   el.placeholder=none?'Not needed — the date is enough':cup?'Round 1, Semi-Final or Final':el.dataset.ph;
 }
+// A TRAINING session may be added with NO match file (Barry, Nov 2026): saved with its video and no events, tagged
+// later in Code Room. New games only — a re-parse always needs its file (or "skip XML").
+function trainIsComp(){ return /\bTRAINING\b/i.test(getCompetitionValue() || ''); }
+function trainNoFile(){ return !isReparse && !xmlFile && trainIsComp(); }
+function trainNoFileUi(){
+  const on = !isReparse && trainIsComp(), n = document.getElementById('trainNoFileNote'), b = document.getElementById('processBtn');
+  if(n) n.style.display = on ? '' : 'none';
+  if(on && !xmlFile){ const eb = document.getElementById('errorBox'); if(eb && /select a match data file/.test(eb.textContent)) hideError(); }   // that message no longer applies
+  if(b && !xmlFile && !(document.getElementById('skipXmlCheck')||{}).checked) b.disabled = !on;
+}
 function toggleAdminDiv(){
   const comp = document.getElementById('competition').value;
   cohRoundHint(comp, 'round', 'roundSuggest');
@@ -978,6 +990,7 @@ function toggleAdminDiv(){
   if(!show) document.getElementById('division').value = '';
   const cust = document.getElementById('competitionCustom');
   if(cust) cust.style.display = (comp === '__custom__') ? '' : 'none';
+  trainNoFileUi();
 }
 // The competition actually saved: the dropdown choice, or the custom text.
 // venue / referee / weather (optional, Nov 2026): only the ones filled in go into the game's meta
@@ -1267,6 +1280,7 @@ let reparseGames = [];
 
 function setMode(m){
   isReparse = m === 'reparse';
+  try{ trainNoFileUi(); }catch(_){}
   // a new game starts on the first section offered again (a re-parse selected the picked game's own section)
   if(!isReparse){ const us = document.getElementById('uploadSection'); if(us && us.options.length) us.value = us.options[0].value; }
   document.getElementById('modeNew').classList.toggle('on', !isReparse);
@@ -1999,7 +2013,8 @@ async function processGame(){
   if(!ytUrl){ showError('Please enter the video link (YouTube or Bunny Stream).'); return; }
 
   const skipXml = document.getElementById('skipXmlCheck').checked;
-  if(!xmlFile && !skipXml){ showError('Please select a match data file.'); return; }
+  const noFile = trainNoFile() && !skipXml;
+  if(!xmlFile && !skipXml && !noFile){ showError('Please select a match data file.'); return; }
   if(isReparse && !IS_ADMIN_PAGE){
     const rg = reparseGames[parseInt(document.getElementById('reparseGame').value)];
     if(rg && !(ME && String(rg.uploadedBy || '').toLowerCase() === ME)){ showError('As an analyst you can re-parse only a game you uploaded — ask an admin to re-parse this one.'); return; }
@@ -2008,9 +2023,10 @@ async function processGame(){
   const ytId = extractYtId(ytUrl);
   if(!ytId){ showError('Could not read a video from that link. Please use a standard YouTube or youtu.be link, or a Bunny Stream video link.'); return; }
 
-  const half1Video = parseTime(t1Str);
-  const half2Video = parseTime(t2Str);
-  if(half1Video === null || half2Video === null){ showError('Please enter valid start times in HH:MM:SS format (e.g. 00:01:43).'); return; }
+  // a training session with no file: the 1st start may be empty (the start of the video), the 2nd may be empty (no halves)
+  const half1Video = (noFile && !t1Str) ? 0 : parseTime(t1Str);
+  const half2Video = (noFile && !t2Str) ? null : parseTime(t2Str);
+  if(half1Video === null || (half2Video === null && !(noFile && !t2Str))){ showError(noFile ? 'Please enter the start times as HH:MM:SS (e.g. 00:01:43) — or leave them empty.' : 'Please enter valid start times in HH:MM:SS format (e.g. 00:01:43).'); return; }
 
   const et1Video = hasET ? parseTime(tet1Str) : null;
   const et2Video = hasET ? parseTime(tet2Str) : null;
@@ -2026,7 +2042,10 @@ async function processGame(){
 
   try{
     // ── Skip XML (for adding new angles only) ──────────────────
-    if(skipXml && isReparse){
+    if(noFile){
+      setProgress(80, 'No match file — saving the session with no tags…');
+    }
+    else if(skipXml && isReparse){
       setProgress(50, 'Loading existing events…');
       const rIdx = parseInt(document.getElementById('reparseGame').value);
       if(isNaN(rIdx) || !reparseGames[rIdx]){
@@ -2850,16 +2869,25 @@ async function processGame(){
       const safeComp = competition.toLowerCase().replace(/[^a-z0-9]/g,'-').replace(/-+/g,'-');
       const year     = dateVal ? dateVal.slice(0,4) : new Date().getFullYear();
       gameId = `${safeHome}-${safeAway}-${year}-${safeComp}`;
+      // TRAINING: the same teams meet many times a year, so the id carries the full date (and the round / title when
+      // there is one) — otherwise each new session would take the last one's id and replace it.
+      if(trainIsComp()){
+        const day = dateVal || new Date().toISOString().slice(0,10), rnd = round.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
+        gameId = `${safeHome}-${safeAway}-${day}-${safeComp}${rnd ? '-' + rnd : ''}`;
+        let there = null;
+        try{ there = (await cohesionRead({ action:'gameBundle', id: gameId })).meta; }catch(_){ there = null; }
+        if(there){ showError('A training session with these teams, this date' + (rnd ? ' and this round' : '') + ' is already in the Library. Nothing was changed — put something different in Round (e.g. “Morning session”), or use Re-parse Existing Game to update the stored one.'); return; }
+      }
     }
 
     // Build angles array if any valid alternate angles were added
     const invalidAdminAngle = adminAngles.find(a =>
       a.youtubeId && a.youtubeId.trim() &&
-      (a.half1Start === null || a.half2Start === null ||
+      (a.half1Start === null || (a.half2Start === null && !noFile) ||
         (hasET && (a.et1Start === null || a.et2Start === null)))
     );
     if(invalidAdminAngle){
-      showError(hasET
+      showError(noFile ? 'Please enter the 1st start time for each additional camera angle — the moment on its video that matches the main video\'s 1st start.' : hasET
         ? 'Please enter 1H, 2H, ET 1 and ET 2 start times for each additional camera angle.'
         : 'Please enter 1H and 2H start times for each additional camera angle.');
       return;
@@ -2867,7 +2895,7 @@ async function processGame(){
     const validAdminAngles = adminAngles.filter(a =>
       a.youtubeId && a.youtubeId.trim() &&
       a.half1Start !== null &&
-      a.half2Start !== null &&
+      (a.half2Start !== null || noFile) &&
       (!hasET || (a.et1Start !== null && a.et2Start !== null))
     );
     let anglesField;
@@ -2983,13 +3011,14 @@ async function processGame(){
     const eventRows = events.map(e => ({ game_id: gameId, data: e }));
 
     // Call secure Netlify Function to save game atomically
-    const result = await processGameSecure(gameId, gameMeta, eventRows, skipXml, isReparse);
+    const result = await processGameSecure(gameId, gameMeta, eventRows, skipXml, isReparse, noFile);
 
     console.log('✓ Game processed successfully:', result);
     const savedN = (result && typeof result.stored === 'number') ? result.stored : events.length;
     setProgress(100, `Done — ${savedN} events saved to database (counted after saving).`);
     document.getElementById('downloadsBlock').classList.add('show');
-    document.getElementById('dlTitle').textContent = isReparse
+    if(noFile) setProgress(100, 'Done — the session is saved with no tags.');
+    document.getElementById('dlTitle').textContent = noFile ? `✅ Session saved — ${gameMeta.title} is in the Library under Pre-Season & Training. It has no tags yet: open it in Code Room to add some.` : isReparse
       ? `✅ Events updated — ${savedN} events saved to database.`
       : `✅ Game saved — ${gameMeta.title} is now live in the library.`;
     document.getElementById('dlEvents').style.display = 'none';

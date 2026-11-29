@@ -9883,7 +9883,9 @@ window.addEventListener('keydown', e=>{
 // The identity widget can auto-open (dim backdrop) on load; we never use
 // its UI here, so close it the moment it initialises.
 try{ netlifyIdentity.on('init',()=>{ try{ netlifyIdentity.close(); }catch(_){} }); netlifyIdentity.close(); }catch(_){}
-loadGames();
+// code-room.html?game=<id> opens that game straight away (the Match Dashboard's "No tags yet — Open in Code Room" link).
+// A game that is not in this section's list is simply not opened: the page stays on its game search.
+loadGames().then(()=>{ try{ const id=new URLSearchParams(location.search).get('game'); if(id&&GAMES.some(g=>g.id===id)) openGame(id); }catch(_){} });
 loadTemplates();
 </script>
 <script src="cohesion-notify.js"></script>

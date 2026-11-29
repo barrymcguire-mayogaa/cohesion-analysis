@@ -135,7 +135,9 @@ exports.handler = async (event, context) => {
         }
 
         // CRITICAL: Reject uploads with 0 events (prevents corrupt game records)
-        if (eventRows.length === 0) {
+        // The one exception: a TRAINING session sent with no match file at all (game.noFile) — see below, new sessions only.
+        const noFile = game.noFile === true && eventRows.length === 0 && /\bTRAINING\b/i.test(String(gameMeta.competition || ''));
+        if (eventRows.length === 0 && !noFile) {
           throw new Error(`${gameId}: XML parsed 0 events. Upload REJECTED to prevent corrupt database records.`);
         }
 
@@ -164,6 +166,7 @@ exports.handler = async (event, context) => {
         const { data: prevRows, error: prevErr } = await supabase.from('games').select('id, meta').eq('id', gameId).limit(1);
         if (prevErr) throw new Error(`Could not read the stored game: ${prevErr.message}`);
         const prev = (prevRows && prevRows[0]) || null;
+        if (noFile && prev) throw new Error(`${gameId}: a session with these teams, date and round is already in the Library — nothing was changed (a session with no file never replaces a stored one)`);
 
         // An analyst: only in a section he can see, and only a game that is new or that he uploaded himself.
         if (!admin) {

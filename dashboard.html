@@ -908,6 +908,8 @@ function renderSV(){
 }
 function renderEV(){
   const sc=document.getElementById('ES');if(!sc)return;
+  if(!ALL.length){   // a session saved with no tags (a training session added with no match file)
+    sc.innerHTML='<div class="empty" id="noTagsMsg" style="font-size:13px;color:var(--t2);">No tags yet.'+(canEdit&&GAME&&GAME.id?' <a href="code-room.html?game='+encodeURIComponent(GAME.id)+'" style="color:var(--accent);font-weight:700;">Open in Code Room</a> to add some.':'')+'</div>'; return; }
   if(!filtered.length){sc.innerHTML='<div class="empty">No events match your filters</div>';return;}
   const grps={},ord=[];
   filtered.forEach(ev=>{if(!grps[ev.code]){grps[ev.code]=[];ord.push(ev.code);}grps[ev.code].push(ev);});

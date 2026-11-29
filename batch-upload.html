@@ -663,7 +663,7 @@ function renderBatchTable() {
           <input type="file" accept=".xml,.json" onchange="attachXmlToGame('${game.id}', this.files[0])" ${game.parseStatus === 'uploaded' ? 'disabled' : ''}>
         </div>
         <div class="xml-status">
-          ${game.xmlText ? `<span style="color:#86efac;">✓ XML attached (${game.xmlText.length} bytes)</span>` : '<span style="color:var(--t3);">No XML attached</span>'}
+          ${game.xmlText ? `<span style="color:#86efac;">✓ XML attached (${game.xmlText.length} bytes)</span>` : (batchIsTraining(game) ? '<span style="color:#86efac;">No file — not needed for Training (saved with no tags)</span>' : '<span style="color:var(--t3);">No XML attached</span>')}
           ${game.xmlText.includes('NA Whistle') ? '<span style="margin-left:12px;color:#81d4fa;">📊 Gaelic Insights detected</span>' : ''}
           ${game.xmlText.includes('P1 START') && game.xmlText.includes('P2 START') ? '<span style="margin-left:12px;color:#81d4fa;">📊 GIU detected</span>' : ''}
           ${igcInfoHtml(game)}
@@ -1147,6 +1147,8 @@ function igcInfoHtml(game) {
     </div>`;
 }
 
+function batchIsTraining(game) { return /\bTRAINING\b/i.test(String((game && game.competition) || '')); }
+function batchNoFile(game) { return !!game && !game.xmlText && batchIsTraining(game); }
 function validateBatchGame(game) {
   const errors = [];
 
@@ -1154,9 +1156,12 @@ function validateBatchGame(game) {
   if (!game.awayTeam) errors.push('Missing away team');
   if (!game.date) errors.push('Missing date');
   if (!extractYtId(game.youtubeUrl)) errors.push('Invalid video link (YouTube or Bunny Stream)');
-  if (parseTime(game.half1StartText) == null) errors.push('Missing/invalid 1H start');
-  if (parseTime(game.half2StartText) == null) errors.push('Missing/invalid 2H start');
-  if (!game.xmlText) errors.push('Missing XML file');
+  // A TRAINING row may have no file (Barry, Nov 2026): saved with its video and no tags. Then the start times may be
+  // empty too (1H empty = the start of the video; 2H empty = a session with no halves) — but not mistyped.
+  const noFile = batchNoFile(game), blank = v => !String(v == null ? '' : v).trim();
+  if (parseTime(game.half1StartText) == null && !(noFile && blank(game.half1StartText))) errors.push('Missing/invalid 1H start');
+  if (parseTime(game.half2StartText) == null && !(noFile && blank(game.half2StartText))) errors.push('Missing/invalid 2H start');
+  if (!game.xmlText && !noFile) errors.push('Missing XML file');
 
   return errors;
 }
@@ -1170,6 +1175,11 @@ function parseBatchGame(game) {
     return game;
   }
 
+  if (batchNoFile(game)) {   // a training session with no file: nothing to read
+    game.parsedEvents = []; game.diagnostics = { format: 'none', eventCount: 0 };
+    game.parseStatus = 'ready'; game.errors = [];
+    return game;
+  }
   const half1Video = parseTime(game.half1StartText);
   const half2Video = parseTime(game.half2StartText);
   const et1Video = parseTime(game.et1StartText);
@@ -1303,14 +1313,14 @@ async function validateAndParseAll() {
 function buildBatchGameMeta(game) {
   const _section = game.section || cohesionUploadSection();
   const youtubeId = extractYtId(game.youtubeUrl);
-  const half1Start = parseTime(game.half1StartText);
+  const half1Start = parseTime(game.half1StartText) ?? (batchNoFile(game) ? 0 : null);
   const half2Start = parseTime(game.half2StartText);
   const normalizedDate = normalizeExcelDate(game.date);
 
   const gameId = game.gameId || [
     slugify(game.homeTeam),
     slugify(game.awayTeam),
-    normalizedDate.slice(0, 4),
+    batchIsTraining(game) ? normalizedDate.slice(0, 10) : normalizedDate.slice(0, 4),   // training: the full date — the same teams meet many times a year
     slugify(game.competition),
     slugify(game.round)
   ].filter(Boolean).join('-');
@@ -1387,6 +1397,7 @@ async function uploadReadyGames() {
         return {
           gameId: gameMeta.id,
           gameMeta,
+          ...(batchNoFile(game) ? { noFile: true } : {}),
           eventRows: game.parsedEvents.map(event => ({
             game_id: gameMeta.id,
             data: event

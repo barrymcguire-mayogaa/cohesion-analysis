@@ -129,6 +129,12 @@ exports.handler = async (event, context) => {
     const { data: prevRows, error: prevErr } = await supabase.from('games').select('id, meta').eq('id', gameId).limit(1);
     if (prevErr) throw new Error(`Could not read the stored game: ${prevErr.message}`);
     const prev = (prevRows && prevRows[0]) || null;
+    // A TRAINING session added with no match file (body.noFile): a NEW session with no events, and nothing else.
+    // It can never replace a stored game — that would remove the game's tags.
+    if (body.noFile) {
+      if (eventRows.length || !/\bTRAINING\b/i.test(String(gameMeta.competition || ''))) return { statusCode: 400, body: JSON.stringify({ error: 'Only a Training session can be added with no match file.' }) };
+      if (prev) return { statusCode: 409, body: JSON.stringify({ error: 'A session with these teams and this date is already in the Library — nothing was changed. Give this one a different Round / title, or edit the existing one.' }) };
+    }
     if (!isAdmin(roles)) {
       const allowed = allowedSections(roles);
       if (!allowed.includes(sectionOf(gameMeta))) {
