@@ -2033,9 +2033,12 @@ async function processGame(){
   if(!ytId){ showError('Could not read a video from that link. Please use a standard YouTube or youtu.be link, or a Bunny Stream video link.'); return; }
 
   // a training session with no file: the 1st start may be empty (the start of the video), the 2nd may be empty (no halves)
-  const half1Video = (noFile && !t1Str) ? 0 : parseTime(t1Str);
-  const half2Video = (noFile && !t2Str) ? null : parseTime(t2Str);
-  if(half1Video === null || (half2Video === null && !(noFile && !t2Str))){ showError(noFile ? 'Please enter the start times as HH:MM:SS (e.g. 00:01:43) — or leave them empty.' : 'Please enter valid start times in HH:MM:SS format (e.g. 00:01:43).'); return; }
+  // …and so may an existing Training session whose details or cameras are being changed with its events kept
+  // ("Use existing event data"): it has no halves either (Barry, 29 Nov 2026 — aligning a 4th camera was refused here).
+  const noHalves = noFile || (isReparse && skipXml && /\bTRAINING\b/i.test(competition || ''));
+  const half1Video = (noHalves && !t1Str) ? 0 : parseTime(t1Str);
+  const half2Video = (noHalves && !t2Str) ? null : parseTime(t2Str);
+  if(half1Video === null || (half2Video === null && !(noHalves && !t2Str))){ showError(noHalves ? 'Please enter the start times as HH:MM:SS (e.g. 00:01:43) — or leave them empty.' : 'Please enter valid start times in HH:MM:SS format (e.g. 00:01:43).'); return; }
 
   const et1Video = hasET ? parseTime(tet1Str) : null;
   const et2Video = hasET ? parseTime(tet2Str) : null;
@@ -2892,11 +2895,11 @@ async function processGame(){
     // Build angles array if any valid alternate angles were added
     const invalidAdminAngle = adminAngles.find(a =>
       a.youtubeId && a.youtubeId.trim() &&
-      (a.half1Start === null || (a.half2Start === null && !noFile) ||
+      (a.half1Start === null || (a.half2Start === null && !noHalves) ||
         (hasET && (a.et1Start === null || a.et2Start === null)))
     );
     if(invalidAdminAngle){
-      showError(noFile ? 'Please enter the 1st start time for each additional camera angle — the moment on its video that matches the main video\'s 1st start.' : hasET
+      showError(noHalves ? 'Please enter the 1st start time for each additional camera angle — the moment on its video that matches the main video\'s 1st start.' : hasET
         ? 'Please enter 1H, 2H, ET 1 and ET 2 start times for each additional camera angle.'
         : 'Please enter 1H and 2H start times for each additional camera angle.');
       return;
@@ -2904,7 +2907,7 @@ async function processGame(){
     const validAdminAngles = adminAngles.filter(a =>
       a.youtubeId && a.youtubeId.trim() &&
       a.half1Start !== null &&
-      (a.half2Start !== null || noFile) &&
+      (a.half2Start !== null || noHalves) &&
       (!hasET || (a.et1Start !== null && a.et2Start !== null))
     );
     let anglesField;
