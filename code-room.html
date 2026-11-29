@@ -9885,7 +9885,9 @@ window.addEventListener('keydown', e=>{
 try{ netlifyIdentity.on('init',()=>{ try{ netlifyIdentity.close(); }catch(_){} }); netlifyIdentity.close(); }catch(_){}
 // code-room.html?game=<id> opens that game straight away (the Match Dashboard's "No tags yet — Open in Code Room" link).
 // A game that is not in this section's list is simply not opened: the page stays on its game search.
-loadGames().then(()=>{ try{ const id=new URLSearchParams(location.search).get('game'); if(id&&GAMES.some(g=>g.id===id)) openGame(id); }catch(_){} });
+// NOT in the desktop app: it has always opened Code Room with ?game=<id> and opens the game itself — doing it here too
+// opened the game twice there (Safari was asked for twice; caught by the desktop suite on Beta 15).
+loadGames().then(()=>{ try{ if(window.cohDesktop) return; const id=new URLSearchParams(location.search).get('game'); if(id&&!(GAME&&GAME.id)&&GAMES.some(g=>g.id===id)) openGame(id); }catch(_){} });
 loadTemplates();
 </script>
 <script src="cohesion-notify.js"></script>
