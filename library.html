@@ -1350,6 +1350,8 @@ async function confirmEdit(){
   const homeTeam = document.getElementById('eHomeTeam').value.trim();
   const awayTeam = document.getElementById('eAwayTeam').value.trim();
   if(!homeTeam||!awayTeam){ alert('Please enter both team names.'); return; }
+  const noStart=editAngles.find(a=>a.youtubeId&&a.youtubeId.trim()&&a.half1Start==null);   // the 1st start is what lines an extra camera up with Main
+  if(noStart){ alert('Please enter the 1st start time for the extra camera'+(noStart.label?' “'+noStart.label+'”':'')+' — the moment on its video that matches Main\'s 1st start. Without it the cameras cannot be lined up. (The 2nd start can stay empty for a session with no halves.)'); return; }
   const ytRaw=document.getElementById('eMainVideo').value, ytId=libYtIdOf(ytRaw), ytWas=(g.angles&&g.angles[0]&&g.angles[0].youtubeId)||g.youtubeId||'';
   if(ytId===null){ alert('That doesn\'t look like a video link — paste the video\'s address (youtube.com/watch?v=… or youtu.be/…), its 11-character ID, or a Bunny Stream video link.'); return; }
   if(!ytId&&ytWas&&!confirm('Remove this game\'s video link? The game will show no video until a link is added again.')) return;
