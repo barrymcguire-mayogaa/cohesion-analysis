@@ -1993,13 +1993,22 @@ const SS_TYPES=[
   {k:'challenge',    label:'Challenge/Friendly', col:'#94a3b8'},
   {k:'unclassified', label:'Unclassified',       col:'#6d6d7a'}];
 const SS_TYPE_KEYS=SS_TYPES.map(t=>t.k);
-function ssTypeDef(k){ return SS_TYPES.find(t=>t.k===k)||SS_TYPES[SS_TYPES.length-1]; }
+// TRAINING (Nov 2026): a sixth type that is NEVER counted — training games and sessions are left out of Analysis when
+// the games load (boot), so it has no chip and cannot be ticked on. It can only be told apart, never selected.
+const SS_TRAINING={k:'training', label:'Training', col:'#64748b'};
+function ssTypeDef(k){ return k==='training'?SS_TRAINING:SS_TYPES.find(t=>t.k===k)||SS_TYPES[SS_TYPES.length-1]; }
+// pre-season, challenge and training games never set a yardstick (the "all teams avg" baseline; the xP fit — xp-refit.html)
+function ssIsBenchmarkType(k){ return k!=='preseason'&&k!=='challenge'&&k!=='training'; }
+// the types switched off when Analysis opens: Challenge/Friendly (Barry, Nov 2026 — team and player figures come from
+// competitive games, with pre-season counted unless unticked; challenges are added by ticking the chip)
+const SS_TYPES_OFF_DEFAULT=['challenge'];
 function ssTypeLabel(k){ return ssTypeDef(k).label; }
 // accepts a key or a label in any case ('League', 'Challenge/Friendly', 'pre season')
 function ssNormType(v){
   const s=String(v==null?'':v).toLowerCase().replace(/[^a-z]/g,'');
   if(!s) return null;
   if(s==='preseason') return 'preseason';
+  if(s==='training') return 'training';
   if(s==='league') return 'league';
   if(s==='championship') return 'championship';
   if(s==='challenge'||s==='friendly'||s==='challengefriendly') return 'challenge';
@@ -2011,6 +2020,7 @@ function ssNormType(v){
 // so an explicit friendly is never promoted. Tested against every
 // competition string in games/*.json metadata + the upload dropdowns.
 const SS_TYPE_RULES=[
+  ['training',    'Training',              /\bTRAINING\b/],
   ['preseason',   'FBD',                   /\bFBD\b/],
   ['preseason',   "O'Byrne Cup",           /\bO\s*['’`]?\s*BYRNE\b/],
   ['preseason',   'McKenna Cup',           /\bMC\s*KENNA\b/],
@@ -2133,7 +2143,8 @@ function anSetTab(tab, sub){
 let GAMES_READY=false;
 let GAMES=[], BUNDLES=new Map();
 let MODE='teams', IS_ADMIN=false, IS_EDITOR=false;   // IS_ADMIN: the Panel Print-out / XML (admin only); IS_EDITOR: saving a game's type (admin or analyst)
-const TYPE_OFF=new Set(), COMP_OFF=new Set(), EXCLUDED=new Set();
+const TYPE_OFF=new Set(SS_TYPES_OFF_DEFAULT), COMP_OFF=new Set(), EXCLUDED=new Set();
+let N_TRAINING=0;   // training games / sessions in this section: listed in the Library, never counted here
 const SESSION_TYPES={};   // non-admin (or failed-save) overrides, this tab only
 const SETS=[{types:new Set(['league']), off:new Set()}, {types:new Set(['championship']), off:new Set()}];
 let ALL_COMPS=[];
@@ -2148,13 +2159,14 @@ async function boot(){
     const j=await cohesionRead({action:'listGames', section:cohesionSection()});
     await xpReady;
     GAMES=(j.games||[]).map(metaOf).filter(Boolean);
+    { const all=GAMES.length; GAMES=GAMES.filter(g=>ssTypeOf(g)!=='training'); N_TRAINING=all-GAMES.length; }
     ALL_COMPS=[...new Set(GAMES.map(g=>g.competition||''))].sort((a,b)=>(a===''?1:b===''?-1:a.localeCompare(b)));
     const years=[...new Set(GAMES.map(ssYearOf).filter(y=>/^\d{4}$/.test(y)))].sort().reverse();
     ssEl('fYear').innerHTML='<option value="">All</option>'+years.map(y=>`<option>${y}</option>`).join('');
     GAMES_READY=true;
     renderTypeChips(); renderComps();
     applyFilters();
-    ssEl('status').textContent=GAMES.length+' games available in this section.'+(IS_EDITOR?'':' Game-type changes you make here last for this session only (admins can save them).');
+    ssEl('status').textContent=GAMES.length+' games available in this section.'+(N_TRAINING?' '+N_TRAINING+' training session'+(N_TRAINING===1?' is':'s are')+' never counted here.':'')+' Challenge games are left out until you tick Challenge/Friendly.'+(IS_EDITOR?'':' Game-type changes you make here last for this session only (admins can save them).');
   }catch(e){
     ssEl('status').textContent='Could not load games: '+e.message;
   }
@@ -2182,7 +2194,7 @@ function renderComps(){
 function compToggle(el){ const c=ALL_COMPS[+el.dataset.i]; if(el.checked) COMP_OFF.delete(c); else COMP_OFF.add(c); renderComps(); applyFilters(); }
 function compAll(on){ COMP_OFF.clear(); if(!on) ALL_COMPS.forEach(c=>COMP_OFF.add(c)); renderComps(); applyFilters(); }
 function clearFilters(){
-  TYPE_OFF.clear(); COMP_OFF.clear(); EXCLUDED.clear();
+  TYPE_OFF.clear(); SS_TYPES_OFF_DEFAULT.forEach(k=>TYPE_OFF.add(k)); COMP_OFF.clear(); EXCLUDED.clear();   // back to how Analysis opens
   ssEl('fYear').value=''; ssEl('fFrom').value=''; ssEl('fTo').value='';
   renderTypeChips(); renderComps(); applyFilters();
 }
@@ -2362,9 +2374,12 @@ async function runCompare(){
     const ra=teamAgg(bundles,A);
     let rb, nameB;
     if(B==='__baseline__'){
-      const teams=[...new Set(bundles.flatMap(b=>[ssUC(b.meta.homeTeam),ssUC(b.meta.awayTeam)]).filter(Boolean))];
+      // the yardstick is built from competitive games only: pre-season and challenge games in the selection count for
+      // Team A, but not towards the all-teams average it is compared with
+      const bench=bundles.filter(b=>ssIsBenchmarkType(typeOfG(b.meta)));
+      const teams=[...new Set(bench.flatMap(b=>[ssUC(b.meta.homeTeam),ssUC(b.meta.awayTeam)]).filter(Boolean))];
       // baseline = mean of each metric across teams that support it
-      rb={baseline:teams.map(t=>teamAgg(bundles,t))};
+      rb={baseline:teams.map(t=>teamAgg(bench,t))};
       nameB='ALL TEAMS AVG';
     } else { rb=teamAgg(bundles,B); nameB=B; }
     const pl=[{team:A, label:A, rows:ssPlayerXp(bundles,A)}];

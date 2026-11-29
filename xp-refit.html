@@ -289,8 +289,18 @@ async function loadGames(){
   prog.classList.add('show'); bar.style.width='0%'; msg.textContent='Listing games…';
   try{
     const list = await window.cohesionRead({ action:'listGames', section:'all' });
+    // Pre-season cups, challenge games and training never feed the model (Barry, Nov 2026): the yardstick is built from
+    // competitive football only. Their shots still GET an expected-points value everywhere; they just do not set it.
+    // (the same words Analysis and the Library read; a type saved for the game in Analysis decides first)
+    const xpKind = m => { const t = String((m && m.gameType) || '').toLowerCase().replace(/[^a-z]/g, '');
+      if (t === 'preseason' || t === 'training') return t; if (t === 'challenge' || t === 'friendly' || t === 'challengefriendly') return 'challenge'; if (t === 'league' || t === 'championship') return '';
+      const c = String((m && m.competition) || '').toUpperCase();
+      return /\bTRAINING\b/.test(c) ? 'training' : /\bFBD\b|\bO\s*['’`]?\s*BYRNE\b|\bMC\s*KENNA\b|\bMC\s*GRATH\b|\bPRE[\s-]*SEASON\b/.test(c) ? 'preseason' : /\bCHALLENGE\b|\bFRIENDL(Y|IES)\b|\bIN[\s-]*HOUSE\b/.test(c) ? 'challenge' : ''; };
+    const metaObj = g => { let m = g && g.meta; if (typeof m === 'string') { try { m = JSON.parse(m); } catch(_) { m = null; } } return m || {}; };
+    const leftOut = (list.games || []).filter(g => xpKind(metaObj(g)));
+    list.games = (list.games || []).filter(g => !xpKind(metaObj(g)));
     const metas = (list.games || []).slice().sort((a,b) => String((a.meta||{}).date||'').localeCompare(String((b.meta||{}).date||'')) || String(a.id).localeCompare(String(b.id)));
-    const games = new Array(metas.length), failed = [];
+    const games = new Array(metas.length), failed = leftOut.map(g => ({ id:g.id, title:metaObj(g).title || g.id, reason:'pre-season, challenge or training game — not used for the model' }));
     let next = 0, done = 0;
     async function worker(){
       while(next < metas.length){

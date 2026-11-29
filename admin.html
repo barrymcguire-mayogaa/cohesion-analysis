@@ -474,6 +474,11 @@ a.mode-btn{text-align:center;text-decoration:none;}
         <select class="finput" id="competition" onchange="toggleAdminDiv()">
           <option value="">Select competition</option>
           <option>FBD League</option>
+          <option>Dr McKenna Cup</option>
+          <option>O'Byrne Cup</option>
+          <option>McGrath Cup</option>
+          <option>Challenge</option>
+          <option>Training</option>
           <option>National Football League</option>
           <option>Connacht SFC</option>
           <option>Leinster SFC</option>
@@ -502,7 +507,7 @@ a.mode-btn{text-align:center;text-decoration:none;}
       </div>
       <div class="field">
         <label>Round / Stage</label>
-        <input type="text" id="round" placeholder="e.g. Quarter-Final, Round 1">
+        <input type="text" id="round" list="roundSuggest" placeholder="e.g. Quarter-Final, Round 1"><datalist id="roundSuggest"></datalist>
       </div>
       <div class="field">
         <label>Date</label>
@@ -955,8 +960,18 @@ function debugJWT(){
   }
 }
 
+// Pre-season cups, challenges and training (Nov 2026): the cups offer Round 1 / Semi-Final / Final as suggestions for the
+// round (it stays a free box); a challenge or a training session needs no round, just the date.
+function cohRoundHint(comp, inputId, listId){
+  const el=document.getElementById(inputId), dl=document.getElementById(listId); if(!el||!dl) return;
+  const cup=/^(FBD League|Dr McKenna Cup|O'Byrne Cup|McGrath Cup)$/.test(comp), none=/^(Challenge|Training)$/.test(comp);
+  dl.innerHTML=cup?['Round 1','Round 2','Round 3','Semi-Final','Final'].map(r=>'<option value="'+r+'">').join(''):'';
+  if(!el.dataset.ph) el.dataset.ph=el.placeholder;
+  el.placeholder=none?'Not needed — the date is enough':cup?'Round 1, Semi-Final or Final':el.dataset.ph;
+}
 function toggleAdminDiv(){
   const comp = document.getElementById('competition').value;
+  cohRoundHint(comp, 'round', 'roundSuggest');
   const field = document.getElementById('divisionField');
   const show = comp === 'National Football League';
   field.style.display = show ? '' : 'none';

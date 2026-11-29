@@ -549,7 +549,7 @@ select option{background:var(--card);}
       </div>
       <div class="edit-field half">
         <label>Round / Stage</label>
-        <input type="text" id="eRound" placeholder="e.g. Quarter-Final">
+        <input type="text" id="eRound" list="eRoundSuggest" placeholder="e.g. Quarter-Final"><datalist id="eRoundSuggest"></datalist>
       </div>
     </div>
     <div class="edit-field">
@@ -1194,8 +1194,18 @@ function removeEditAngle(i){
   renderEditAngles();
 }
 
+// Pre-season cups, challenges and training (Nov 2026): the cups offer Round 1 / Semi-Final / Final as suggestions for the
+// round (it stays a free box); a challenge or a training session needs no round, just the date.
+function cohRoundHint(comp, inputId, listId){
+  const el=document.getElementById(inputId), dl=document.getElementById(listId); if(!el||!dl) return;
+  const cup=/^(FBD League|Dr McKenna Cup|O'Byrne Cup|McGrath Cup)$/.test(comp), none=/^(Challenge|Training)$/.test(comp);
+  dl.innerHTML=cup?['Round 1','Round 2','Round 3','Semi-Final','Final'].map(r=>'<option value="'+r+'">').join(''):'';
+  if(!el.dataset.ph) el.dataset.ph=el.placeholder;
+  el.placeholder=none?'Not needed — the date is enough':cup?'Round 1, Semi-Final or Final':el.dataset.ph;
+}
 function toggleEditDivisionField(){
   const comp = document.getElementById('eCompetition').value;
+  cohRoundHint(comp, 'eRound', 'eRoundSuggest');
   const divRow = document.getElementById('eDivisionRow');
   const show = comp === 'National Football League';
   divRow.style.display = show ? '' : 'none';
