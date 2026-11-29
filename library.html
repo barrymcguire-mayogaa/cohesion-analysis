@@ -354,10 +354,12 @@ select option{background:var(--card);}
    the competition's name beside it) instead of half-screen squares. Desktop: all ten in one row, the same width as the game cards. */
 @media (max-width:1200px){
   .library-tile-grid{grid-template-columns:repeat(5,1fr);gap:12px;}
+  /* six cards (Pre-Season & Training in County): three and three, each the size of a five-a-row card — not five and one */
+  .library-tile-grid.six{grid-template-columns:repeat(3,1fr);width:calc(60% - 4.8px);}
 }
 @media (max-width:640px){
   .library-tile-wrap{padding:0 10px;margin-top:14px;margin-bottom:20px;}
-  .library-tile-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+  .library-tile-grid,.library-tile-grid.six{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:auto;}
   .library-tile{aspect-ratio:auto;height:52px;display:flex;align-items:center;gap:10px;}
   .library-tile:hover{transform:none;}
   .library-tile img{width:52px;height:52px;flex:none;}
@@ -771,6 +773,7 @@ function renderLibraryTiles(){
   // U20s sections, where the Pre-Season & Training side still shows Challenges and Training.
   const tiles = libTiles();
   grid.style.display = tiles.length ? '' : 'none';
+  grid.classList.toggle('six', tiles.length === 6);
   if (!tiles.length) { grid.innerHTML = ''; return; }
   grid.innerHTML = tiles.map(tile => `
     <div class="library-tile ${activeTileKey === tile.key ? 'active' : ''}"
@@ -1375,7 +1378,8 @@ async function confirmEdit(){
   const awayTeam = document.getElementById('eAwayTeam').value.trim();
   if(!homeTeam||!awayTeam){ alert('Please enter both team names.'); return; }
   const noStart=editAngles.find(a=>a.youtubeId&&a.youtubeId.trim()&&a.half1Start==null);   // the 1st start is what lines an extra camera up with Main
-  if(noStart){ alert('Please enter the 1st start time for the extra camera'+(noStart.label?' “'+noStart.label+'”':'')+' — the moment on its video that matches Main\'s 1st start. Without it the cameras cannot be lined up. (The 2nd start can stay empty for a session with no halves.)'); return; }
+  // a warning, not a refusal (Barry, 29 Nov 2026): he may be filling the times in later
+  if(noStart && !confirm('The extra camera'+(noStart.label?' “'+noStart.label+'”':'')+' has no 1st start time — the moment on its video that matches Main\'s 1st start. Without it the cameras will not be lined up.\n\nSave anyway? (Cancel to go back and add it. The 2nd start can stay empty for a session with no halves.)')) return;
   const ytRaw=document.getElementById('eMainVideo').value, ytId=libYtIdOf(ytRaw), ytWas=(g.angles&&g.angles[0]&&g.angles[0].youtubeId)||g.youtubeId||'';
   if(ytId===null){ alert('That doesn\'t look like a video link — paste the video\'s address (youtube.com/watch?v=… or youtu.be/…), its 11-character ID, or a Bunny Stream video link.'); return; }
   if(!ytId&&ytWas&&!confirm('Remove this game\'s video link? The game will show no video until a link is added again.')) return;

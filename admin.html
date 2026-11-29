@@ -980,6 +980,7 @@ function trainNoFileUi(){
   if(n) n.style.display = on ? '' : 'none';
   if(on && !xmlFile){ const eb = document.getElementById('errorBox'); if(eb && /select a match data file/.test(eb.textContent)) hideError(); }   // that message no longer applies
   if(b && !xmlFile && !(document.getElementById('skipXmlCheck')||{}).checked) b.disabled = !on;
+  if(b){ if(!b.dataset.label) b.dataset.label = b.textContent.trim(); b.textContent = (on && !xmlFile) ? '💾 Save Training Session (no match file)' : b.dataset.label; }
 }
 function toggleAdminDiv(){
   const comp = document.getElementById('competition').value;
@@ -1719,6 +1720,7 @@ async function setFile(f){
   document.getElementById('dzFileName').textContent = '✓ ' + f.name;
   document.getElementById('dropZone').classList.add('ready');
   document.getElementById('processBtn').disabled = false;
+  try{ trainNoFileUi(); }catch(_){}   // a file is chosen: the button reads as usual again
   hideError();
 
   const badge = document.getElementById('srcBadge');
