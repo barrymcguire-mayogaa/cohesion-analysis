@@ -58,6 +58,18 @@ tr.ks td{font-size:14px}tr.ks td.rw{background:transparent;color:var(--t3);font-
 .pill.live{border-color:#22c55e;color:#22c55e}.pill.off{border-color:#ef4444;color:#fff;background:#ef4444}
 #warn{display:none;position:absolute;left:18px;right:18px;top:60px;z-index:5;background:#ef4444;color:#fff;border-radius:6px;padding:5px 12px;font:800 15px 'Barlow Condensed';letter-spacing:1px;text-align:center}
 html.coach-live .back{display:none}
+.notes{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:8px 18px 0}
+.nbox{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:6px 10px 6px;min-width:0;height:124px;display:flex;flex-direction:column}
+.nbox .bt{margin-bottom:4px;display:flex;gap:8px;align-items:center}.nbox .bt b{padding:1px 8px;border-radius:4px;color:#fff;letter-spacing:1px}.nbox .bt i{font-style:normal;color:var(--t3);margin-left:auto;text-transform:none;letter-spacing:0;font:600 10.5px Barlow}
+.nlist{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.nrow{flex:0 0 21px;display:flex;align-items:center;gap:8px;font:700 13.5px 'Barlow Condensed';letter-spacing:.3px;padding:1px 6px;border-radius:4px;border-left:4px solid var(--t3);background:rgba(127,127,127,.10);white-space:nowrap;overflow:hidden;color:var(--t1)}
+.nrow .t{flex:0 0 62px;color:var(--t2);font-size:12px}.nrow .x{overflow:hidden;text-overflow:ellipsis}.nrow .now{margin-left:auto;font-size:10.5px;letter-spacing:1px;padding:0 6px;border-radius:3px;color:#fff}
+.nrow.g{border-left-color:var(--g)}.nrow.r{border-left-color:var(--r)}.nrow.g .now{background:var(--g)}.nrow.r .now{background:var(--r)}
+.nrow.on{background:rgba(127,127,127,.22)}.nrow.new{animation:nflash 1s ease-in-out 6}
+@keyframes nflash{50%{background:rgba(250,204,21,.55)}}
+.nnone{margin:auto;color:var(--t3);font:600 12px Barlow}
+html[data-skin="bright"] .nbox{background:#1c1c1c;border-color:#444}html[data-skin="bright"] .nrow{background:#fff;color:#111;border-left-width:6px}html[data-skin="bright"] .nrow .t{color:#555}
+html[data-skin="bright"] .nrow.g{border-left-color:#12a012}html[data-skin="bright"] .nrow.r{border-left-color:#f2200e}html[data-skin="bright"] .nrow.on{background:#fdf7c4}
 #msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 18px 'Barlow Condensed';letter-spacing:1px;color:var(--t2);text-align:center;padding:40px}
 
 /* ── the BRIGHT skin: white boxes and solid colours, as on the Sportscode output the coaches know ── */
@@ -102,6 +114,7 @@ html[data-skin="bright"] .foot{color:#aaa}html[data-skin="bright"] .foot b{color
   </div>
   <div class="wrap"><table id="tbl"></table></div>
   <div class="low" id="low"></div>
+  <div class="notes" id="notes"></div>
   <div class="foot" id="foot"></div>
   <div id="warn"></div>
   <div id="msg">Loading…</div>
@@ -125,6 +138,7 @@ const Q=new URLSearchParams(location.search); let GAME_ID=Q.get('game')||'';
 // two looks: BRIGHT (white boxes, solid colours — the default) and DARK. The choice is remembered on this device.
 function skin(){ const q=Q.get('skin'); let k=null; try{ k=localStorage.getItem('coh_coach_skin'); }catch(_){ } return q==='dark'||q==='bright'?q:(k==='dark'?'dark':'bright'); }
 function applySkin(){ const k=skin(); if(k==='bright') document.documentElement.dataset.skin='bright'; else delete document.documentElement.dataset.skin; const b=document.getElementById('skinBtn'); if(b){ b.textContent=k==='bright'?'🌙 DARK':'☀️ LIGHT'; b.title=k==='bright'?'Switch to the dark look':'Switch to the light look'; } }
+let SEEN=null;   // the notes already shown (null = first look: nothing flashes)
 let GAME=null, EVENTS=[], MODEL=null, LIVE_TG;   // LIVE_TG: the targets the Mac sends in a live session (undefined = not sent)
 // 🎯 the targets in force: the Mac's in a live session; else the game's own, this device's saved defaults, the built-in ones
 function targetsNow(){ if(LIVE&&LIVE_TG!==undefined) return {targets:cohCoachTargets.clean(LIVE_TG), from:'live'}; return cohCoachTargets.effective(GAME); }
@@ -191,6 +205,12 @@ function render(){
     +'<div class="box" data-box="sources"><div class="bt">Points scored from · discipline</div><div class="kv"><span></span><span class="hh">'+esc(U.slice(0,6))+'</span><span class="ah">'+esc(T.slice(0,6))+'</span>'
       +'<span>OWN KICKOUTS</span>'+v(hs?su.own:null)+v(hs?st.own:null)+'<span>THEIR KICKOUTS</span>'+v(hs?su.opp:null)+v(hs?st.opp:null)+'<span>TURNOVERS</span>'+v(hs?su.to:null)+v(hs?st.to:null)+'<span title="ball recovered, throw-in, free won…">OTHER</span>'+v(hs?su.oth:null)+v(hs?st.oth:null)
       +'<span>FREES CONCEDED</span>'+v(ft.us.fouls)+v(ft.them.fouls)+'<span title="yellow · black · red">CARDS Y · B · R</span>'+v(card(ft.us))+v(card(ft.them))+'</div></div>';
+  // 📌 events of note: one window per team, newest first; a run still going carries NOW; a note new since the last look flashes
+  const noteBox=(T, name, cls)=>{ const L=m.notes.filter(n=>n.team===T);
+    return '<div class="nbox" data-notes="'+cls+'"><div class="bt"><b style="background:var(--'+cls+')">'+esc(name.toUpperCase())+'</b> events of note · '+L.length+'<i>newest first · green = good for '+esc(usName)+', red = bad</i></div><div class="nlist">'
+      +(L.length?L.map(n=>'<div class="nrow '+(n.good?'g':'r')+(n.on?' on':'')+(SEEN&&!SEEN.has(n.key+'|'+n.n)?' new':'')+'" data-type="'+n.type+'" title="'+esc(n.text)+'"><span class="t">'+esc(n.at)+'</span><span class="x">'+esc(n.text)+'</span>'+(n.on?'<span class="now">NOW</span>':'')+'</div>').join(''):'<div class="nnone">Nothing of note yet</div>')+'</div></div>'; };
+  document.getElementById('notes').innerHTML=noteBox(m.our, usName, 'us')+noteBox(m.opp, themName, 'them');
+  SEEN=new Set(m.notes.map(n=>n.key+'|'+n.n));
   const sf=Object.keys(m.starts).map(hf=>hf+' timed from '+(m.startFrom[hf]==='first event'?'its first tag':m.startFrom[hf]==='meta'?'the game’s start time':'the time given')).join(' · ');
   const noArea=ft.us.foulsNoArea?' · <b>'+ft.us.foulsNoArea+' foul'+(ft.us.foulsNoArea===1?'':'s')+' not located</b> (not in Def. Fouls)':'';
   document.getElementById('foot').innerHTML='<span>'+esc(GAME.title||'')+' · '+esc(GAME.competition||'')+' '+esc(GAME.round||'')+' · '+esc(GAME.date||'')+'</span><span>Splits follow COHESION’s continuous clock: '+len+'-minute halves, '+m.splitMins.map((x,i)=>(i?m.splitMins[i-1]:0)+'–'+x).join(', ')+', then added time</span><span>'+esc(sf)+noArea+'</span><span>– = not tagged in this game</span>';

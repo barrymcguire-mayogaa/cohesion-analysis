@@ -18,6 +18,7 @@
 (function(root){
   'use strict';
   const UP=s=>String(s==null?'':s).trim().toUpperCase();
+  const tc=s=>String(s||'').toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase());
   const HALVES=['1st Half','2nd Half','ET 1st Half','ET 2nd Half'];
   const TARGETS={   // kind: 'max' fewer is better (strictly under = green, equal = orange) · 'min' at least (reached = green)
                     //       'pct' a percentage, higher is better (±5 points of the target = orange) · 'pctLow' lower is better
@@ -28,6 +29,9 @@
     shots:{kind:'min', v:5, per:'split', label:'5 / split'},
     koShort:{kind:'pct', v:100, per:'any'}, koMedium:{kind:'pct', v:82, per:'any'}, koLong:{kind:'pct', v:62, per:'any'}, koTotal:{kind:'pct', v:80, per:'any'},
     oppKoShort:{kind:'pct', v:30, per:'any'}, oppKoMedium:{kind:'pct', v:40, per:'any'}, oppKoLong:{kind:'pct', v:50, per:'any'}, oppKoTotal:{kind:'pct', v:40, per:'any'},
+    // 📌 events of note (kind 'note': not a target — how many it takes before the note is written)
+    nScores:{kind:'note', v:3}, nFrees:{kind:'note', v:3}, nKoLost:{kind:'note', v:3}, nTurnovers:{kind:'note', v:3}, nTurnoverMins:{kind:'note', v:5},
+    nScorelessMins:{kind:'note', v:8}, nMisses:{kind:'note', v:3}, nAttNoShot:{kind:'note', v:3}, nAttNoScore:{kind:'note', v:3},
   };
   function splitsFor(halfLen){ const m=halfLen===30?[10,20,30]:[12,24,35]; return {mins:m, secs:m.map(x=>x*60)}; }
   // green / orange / red (or '' when there is nothing to judge)
@@ -147,7 +151,62 @@
     if(ft.them.ko){ koSum.theirs={}; ['short','medium','long','total'].forEach(k=>{ const a=ft.them.ko[k], v=a[1]?Math.round(100*(a[1]-a[0])/a[1]):null; koSum.theirs[k]={v:v, col:colour(targets['oppKo'+k[0].toUpperCase()+k.slice(1)], v)}; }); }
     let koShare=null; if(ft.us.ko&&ft.them.ko){ const all=ft.us.ko.total[1]+ft.them.ko.total[1], ours=ft.us.ko.total[0]+(ft.them.ko.total[1]-ft.them.ko.total[0]);
       koShare=all?{ours:Math.round(100*ours/all), theirs:100-Math.round(100*ours/all), oursN:ours, all:all}:null; }
-    return { our:OUR, opp:OPP, home:HOME, away:AWAY, halfLen:halfLen, splitMins:SP.mins, starts:starts, startFrom:startFrom, played:played, has:has, targets:targets,
+    // ── 📌 EVENTS OF NOTE: things a coach would want pointed out, per team, newest first ─────────────────────────────
+    // A run is counted inside one half (it does not carry over the break) and is ONE note that grows while it goes on
+    // (3 scores in a row → 4 → 5). `on` = still going at the last tag of the game so far. `good` = good for OUR team.
+    const HT={'1st Half':'1H','2nd Half':'2H','ET 1st Half':'ET1','ET 2nd Half':'ET2'};
+    const N=k=>Math.max(1, +targets[k].v||TARGETS[k].v);
+    const ord=e=>HALVES.indexOf(e.half)*1e7+clock(e);
+    const S=E.slice().sort((a,b)=>ord(a)-ord(b));
+    const lastHalf=played.length?played[played.length-1]:null, lastClock=S.length?Math.max.apply(null, S.filter(e=>e.half===lastHalf).map(clock)):0;
+    const mm=c=>{ c=Math.max(0,Math.round(c)); return Math.floor(c/60)+':'+String(c%60).padStart(2,'0'); };
+    const notes=[];
+    const note=(T, type, half, c, text, goodForT, on, n)=>notes.push({team:T, ours:T===OUR, type:type, half:half, clock:c, at:(HT[half]||'')+' '+mm(c), text:text, good:(T===OUR)===!!goodForT, on:!!on, n:n||0,
+      key:[T,type,half,Math.round(c)].join('|'), ord:HALVES.indexOf(half)*1e7+c});
+    const outc=e=>UP(e.outcome||lab(e,'Shot Outcomes')), pts=e=>SCORE[outc(e)]||0;
+    played.forEach(h=>{ const H=S.filter(e=>e.half===h), isLast=h===lastHalf;
+      // 1. scores in a row (both teams' scores in order: a run ends when the other team scores)
+      { const sc=H.filter(e=>isShot(e)&&pts(e)); let i=0; while(i<sc.length){ let j=i; while(j+1<sc.length&&tm(sc[j+1])===tm(sc[i])) j++;
+          const n=j-i+1, T=tm(sc[i]); if(n>=N('nScores')){ let g=0,p=0; for(let k=i;k<=j;k++){ if(pts(sc[k])===3) g++; else p+=pts(sc[k]); }
+            note(T,'scores',h,clock(sc[j]), n+' scores in a row ('+g+'-'+String(p).padStart(2,'0')+', from '+mm(clock(sc[i]))+')', true, isLast&&j===sc.length-1, n); }
+          i=j+1; } }
+      [HOME,AWAY].forEach(T=>{ const O=T===HOME?AWAY:HOME, mine=H.filter(e=>tm(e)===T);
+        // 2. own kickouts lost in a row
+        if(has.kickouts){ const k=mine.filter(e=>base(e)==='KO'); let i=0; while(i<k.length){ if(koWon(k[i])){ i++; continue; } let j=i; while(j+1<k.length&&!koWon(k[j+1])) j++;
+            const n=j-i+1; if(n>=N('nKoLost')) note(T,'kickouts',h,clock(k[j]), n+' own kickouts lost in a row (from '+mm(clock(k[i]))+')', false, isLast&&j===k.length-1, n); i=j+1; } }
+        // 3. shots missed in a row
+        if(has.shots){ const k=mine.filter(isShot); let i=0; while(i<k.length){ if(pts(k[i])){ i++; continue; } let j=i; while(j+1<k.length&&!pts(k[j+1])) j++;
+            const n=j-i+1; if(n>=N('nMisses')) note(T,'misses',h,clock(k[j]), n+' shots missed in a row (from '+mm(clock(k[i]))+')', false, isLast&&j===k.length-1, n); i=j+1; } }
+        // 4. turnovers lost: so many inside so many minutes (one note while each new one still has that many in the window)
+        if(has.turnovers){ const k=mine.filter(e=>base(e)==='TOS').map(clock), W=N('nTurnoverMins')*60, need=N('nTurnovers'); let cur=null;
+          k.forEach((c,i)=>{ const inW=k.filter((x,xi)=>xi<=i&&x>c-W).length; if(inW>=need){ if(!cur) cur={n:0, c:c, from:c}; cur.c=c; if(inW>=cur.n){ cur.n=inW; cur.from=k[i-inW+1]; } }
+            else if(cur){ note(T,'turnovers',h,cur.c, cur.n+' turnovers lost in '+N('nTurnoverMins')+' min (from '+mm(cur.from)+')', false, false, cur.n); cur=null; } });
+          if(cur) note(T,'turnovers',h,cur.c, cur.n+' turnovers lost in '+N('nTurnoverMins')+' min (from '+mm(cur.from)+')', false, isLast&&lastClock-cur.c<W, cur.n); }
+        // 5. frees conceded inside ONE opposition attack
+        if(has.fouls&&has.attacks){ const fo=mine.filter(e=>base(e)==='FOUL');
+          H.filter(e=>tm(e)===O&&base(e)==='ATTACKS').forEach(a=>{ const a0=clock(a), a1=a0+Math.max(0,(+a.end||0)-(+a.start||0)), inA=fo.filter(f=>clock(f)>=a0-2&&clock(f)<=a1+2);
+            if(inA.length>=N('nFrees')) note(T,'frees',h,clock(inA[inA.length-1]), inA.length+' frees conceded in one '+tc(O)+' attack (from '+mm(a0)+')', false, false, inA.length); }); }
+        // 6. attacks in a row with no shot / with no score (the second is written only when a shot was taken in the run)
+        if(has.attacks&&has.shots){ const dur=e=>Math.max(0,(+e.end||0)-(+e.start||0)), sh=mine.filter(isShot).map(x=>({c:clock(x), end:clock(x)+dur(x), p:pts(x), used:false}));
+          // an attack and a shot belong together when their times overlap (a shot's row starts a few seconds before the kick)
+          const at=mine.filter(e=>base(e)==='ATTACKS').map(a=>{ const a0=clock(a), a1=a0+dur(a), inA=sh.filter(x=>x.c<=a1+2&&x.end>=a0-2); inA.forEach(x=>{ x.used=true; });
+            return {c:a0, end:a1, shot:inA.length>0, score:inA.some(x=>x.p), atk:true}; });
+          // a shot outside every attack (a long free, say) is not an attack, but it ends a run: any such shot ends "no shot", a score ends "no score"
+          const seq=at.concat(sh.filter(x=>!x.used).map(x=>({c:x.c, end:x.end, shot:true, score:!!x.p, atk:false}))).sort((x,y)=>x.c-y.c);
+          const run=(bad, need, type, txt, skip)=>{ let i=0; while(i<seq.length){ if(!seq[i].atk||!bad(seq[i])){ i++; continue; } let j=i, last=i, n=1;
+              while(j+1<seq.length&&(seq[j+1].atk?bad(seq[j+1]):(type==='noscore'&&!seq[j+1].score))){ j++; if(seq[j].atk){ n++; last=j; } }
+              const part=seq.slice(i,last+1).filter(x=>x.atk);
+              if(n>=need&&!(skip&&skip(part))) note(T,type,h,seq[last].end, n+' attacks in a row with no '+txt+' (from '+mm(seq[i].c)+')', false, isLast&&j===seq.length-1, n); i=j+1; } };
+          run(a=>!a.shot, N('nAttNoShot'), 'noshot', 'shot');
+          run(a=>!a.score, N('nAttNoScore'), 'noscore', 'score', r=>r.every(a=>!a.shot)); }
+        // 7. cards
+        mine.filter(e=>base(e)==='CARD').forEach(e=>{ const c=lab(e,'Card Outcomes')||'CARD'; note(T,'card',h,clock(e), tc(c)+(/CARD/.test(c)?'':' card')+(e.player?' — '+e.player:''), false, false, 1); });
+        // 8. no score for so long: only the drought going on now (it is cleared when they next score)
+        if(isLast&&has.shots){ const sc=mine.filter(e=>isShot(e)&&pts(e)).map(clock), since=sc.length?sc[sc.length-1]:0, gap=lastClock-since;
+          if(gap>=N('nScorelessMins')*60) note(T,'scoreless',h,lastClock, 'No score for '+Math.floor(gap/60)+' min (since '+(sc.length?mm(since):'the start of the half')+')', false, true, Math.floor(gap/60)); }
+      }); });
+    notes.sort((a,b)=>b.ord-a.ord);
+    return { notes:notes, our:OUR, opp:OPP, home:HOME, away:AWAY, halfLen:halfLen, splitMins:SP.mins, starts:starts, startFrom:startFrom, played:played, has:has, targets:targets,
       rows:rows, full:ft, koSum:koSum, koShare:koShare,
       momentum:rows.filter(r=>r.kind==='split'||r.kind==='added').map(r=>({key:r.key, label:r.kind==='added'?'Added':r.range, half:r.half, us:r.us.attacks, them:r.them.attacks})) };
   }

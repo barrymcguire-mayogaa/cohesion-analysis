@@ -1,6 +1,7 @@
 /* COHESION — 🎯 THE COACHES' DASHBOARD TARGETS: which numbers a game is judged against, and the box that changes them.
  *
- * A game's targets live in its details (meta.coachTargets = { defBreach:{v:5}, … } — only the 12 the dashboard shows;
+ * A game's targets live in its details (meta.coachTargets = { defBreach:{v:5}, … } — the 12 the dashboard shows and the 9
+ * numbers behind its 📌 events of note;
  * what each one means — fewer is better, per split, a percentage — is fixed in cohesion-coach.js). A game that has
  * none uses THIS DEVICE'S saved defaults ("Save as my defaults"), and failing those the built-in numbers.
  *
@@ -15,11 +16,11 @@
   'use strict';
   var KEY='coh_coach_targets_default';
   var FIELDS=[
-    ['Defence', [['defBreach','Def. breaches','fewer than, per split'], ['defFouls','Def. fouls','fewer than, per split']]],
-    ['Work', [['contactTackles','Contact tackles','at least, per game']]],
-    ['Attacking', [['shots','Shots','at least, per split']]],
+    ['Defence · work · attacking', [['defBreach','Def. breaches','fewer than, per split'], ['defFouls','Def. fouls','fewer than, per split'], ['contactTackles','Contact tackles','at least, per game'], ['shots','Shots','at least, per split']]],
     ['Our kickouts — % we win', [['koShort','Short','%'], ['koMedium','Medium','%'], ['koLong','Long','%'], ['koTotal','Total','%']]],
-    ['Their kickouts — % we win', [['oppKoShort','Short','%'], ['oppKoMedium','Medium','%'], ['oppKoLong','Long','%'], ['oppKoTotal','Total','%']]]
+    ['Their kickouts — % we win', [['oppKoShort','Short','%'], ['oppKoMedium','Medium','%'], ['oppKoLong','Long','%'], ['oppKoTotal','Total','%']]],
+    ['📌 Events of note — how many before it is noted', [['nScores','Scores in a row',''], ['nKoLost','Own kickouts lost in a row',''], ['nMisses','Shots missed in a row',''], ['nFrees','Frees in one attack',''], ['nAttNoShot','Attacks, no shot',''],
+      ['nAttNoScore','Attacks, no score',''], ['nTurnovers','Turnovers lost…',''], ['nTurnoverMins','…within','minutes'], ['nScorelessMins','No score for','minutes']], 5]
   ];
   function B(){ return (root.cohCoach&&root.cohCoach.TARGETS)||root.COH_COACH_TARGETS||{}; }
   function isPct(k){ var t=B()[k]; return !!t&&/^pct/.test(t.kind); }
@@ -56,19 +57,19 @@
     o=o||{}; var game=o.game||{}, eff=effective(game), cur=eff.targets;
     var old=document.getElementById('cohTg'); if(old) old.remove();
     var ov=el('div','position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;padding:16px;font:600 14px Barlow,system-ui,sans-serif'); ov.id='cohTg';
-    var bx=el('div','background:#1c1c26;color:#f1f5f9;border:1px solid #3a3a4a;border-radius:12px;width:min(640px,100%);max-height:100%;overflow:auto;padding:18px 20px;box-shadow:0 20px 60px rgba(0,0,0,.6)');
+    var bx=el('div','background:#1c1c26;color:#f1f5f9;border:1px solid #3a3a4a;border-radius:12px;width:min(760px,100%);max-height:100%;overflow:auto;padding:18px 20px;box-shadow:0 20px 60px rgba(0,0,0,.6)');
     bx.setAttribute('role','dialog'); bx.setAttribute('aria-label','Targets');
     bx.appendChild(el('div',"font:800 20px 'Barlow Condensed',sans-serif;letter-spacing:2px",'🎯 TARGETS — '+String(game.title||((game.homeTeam||'')+' v '+(game.awayTeam||''))).toUpperCase()));
     var from=el('div','color:#a8b0c0;margin:4px 0 12px;font-weight:400', eff.from==='game'?'This game has its own targets.':eff.from==='defaults'?'This game has none of its own yet: these are your saved defaults on this device.':'This game has none of its own yet: these are the built-in numbers.'); from.id='cohTgFrom'; bx.appendChild(from);
     var inputs={};
     FIELDS.forEach(function(g){
       bx.appendChild(el('div',"font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:1.5px;color:#4fc3f7;text-transform:uppercase;margin:10px 0 5px",g[0]));
-      var row=el('div','display:grid;grid-template-columns:repeat(4,1fr);gap:8px');
+      var row=el('div','display:grid;grid-template-columns:repeat('+(g[2]||4)+',1fr);gap:8px');
       g[1].forEach(function(f){
-        var lab=el('label','display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:#d5dae3'); lab.appendChild(el('span','',f[1]));
+        var lab=el('label','display:flex;flex-direction:column;justify-content:flex-end;gap:3px;font-size:12.5px;color:#d5dae3'); lab.appendChild(el('span','',f[1]));
         var i=el('input',"width:100%;font:800 20px 'Barlow Condensed',sans-serif;text-align:center;background:#fff;color:#111;border:2px solid #555;border-radius:6px;padding:4px 2px");
-        i.type='number'; i.min='0'; i.max=isPct(f[0])?'100':'999'; i.step='1'; i.inputMode='numeric'; i.value=valueOf(cur,f[0]); i.dataset.k=f[0]; i.setAttribute('aria-label',g[0]+' '+f[1]);
-        lab.appendChild(i); lab.appendChild(el('span','font-size:11px;color:#8a92a3;font-weight:400',f[2])); row.appendChild(lab); inputs[f[0]]=i; });
+        i.type='number'; i.min=/^n[A-Z]/.test(f[0])?'1':'0'; i.max=isPct(f[0])?'100':'999'; i.step='1'; i.inputMode='numeric'; i.value=valueOf(cur,f[0]); i.dataset.k=f[0]; i.setAttribute('aria-label',g[0]+' '+f[1]);
+        lab.appendChild(i); lab.appendChild(el('span','font-size:11px;color:#8a92a3;font-weight:400;min-height:13px',f[2])); row.appendChild(lab); inputs[f[0]]=i; });
       bx.appendChild(row); });
     var msg=el('div','min-height:20px;margin-top:10px;color:#fca5a5'); msg.id='cohTgMsg'; bx.appendChild(msg);
     var bar=el('div','display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;align-items:center');
@@ -80,7 +81,7 @@
     var bX=btn('cohTgCancel','CANCEL','background:transparent;color:#a8b0c0;border:1px solid #444;margin-left:auto');
     bx.appendChild(bar); ov.appendChild(bx); document.body.appendChild(ov);
     function read(){ var t={}, bad=''; Object.keys(inputs).forEach(function(k){ var s=String(inputs[k].value).trim(), v=+s, max=isPct(k)?100:999;
-      if(s===''||!isFinite(v)||v<0||v>max||Math.round(v)!==v){ bad=bad||(inputs[k].getAttribute('aria-label')+': a whole number from 0 to '+max+'.'); inputs[k].style.borderColor='#ef4444'; } else { inputs[k].style.borderColor='#555'; t[k]={v:v}; } });
+      var min=/^n[A-Z]/.test(k)?1:0; if(s===''||!isFinite(v)||v<min||v>max||Math.round(v)!==v){ bad=bad||(inputs[k].getAttribute('aria-label')+': a whole number from '+min+' to '+max+'.'); inputs[k].style.borderColor='#ef4444'; } else { inputs[k].style.borderColor='#555'; t[k]={v:v}; } });
       if(bad){ msg.style.color='#fca5a5'; msg.textContent=bad; return null; } return t; }
     function close(){ ov.remove(); document.removeEventListener('keydown', key, true); }
     function key(e){ if(e.key==='Escape'){ e.stopPropagation(); close(); } }
