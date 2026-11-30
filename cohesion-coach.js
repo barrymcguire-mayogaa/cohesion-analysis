@@ -30,7 +30,7 @@
     koShort:{kind:'pct', v:100, per:'any'}, koMedium:{kind:'pct', v:82, per:'any'}, koLong:{kind:'pct', v:62, per:'any'}, koTotal:{kind:'pct', v:80, per:'any'},
     oppKoShort:{kind:'pct', v:30, per:'any'}, oppKoMedium:{kind:'pct', v:40, per:'any'}, oppKoLong:{kind:'pct', v:50, per:'any'}, oppKoTotal:{kind:'pct', v:40, per:'any'},
     // 📌 events of note (kind 'note': not a target — how many it takes before the note is written)
-    nScores:{kind:'note', v:3}, nFrees:{kind:'note', v:3}, nKoLost:{kind:'note', v:3}, nTurnovers:{kind:'note', v:3}, nTurnoverMins:{kind:'note', v:5},
+    nScores:{kind:'note', v:3}, nFrees:{kind:'note', v:3}, nKoLost:{kind:'note', v:3}, nTurnovers:{kind:'note', v:4}, nTurnoverMins:{kind:'note', v:5},
     nScorelessMins:{kind:'note', v:8}, nMisses:{kind:'note', v:3}, nAttNoShot:{kind:'note', v:3}, nAttNoScore:{kind:'note', v:3},
   };
   function splitsFor(halfLen){ const m=halfLen===30?[10,20,30]:[12,24,35]; return {mins:m, secs:m.map(x=>x*60)}; }
