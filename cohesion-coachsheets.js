@@ -1,0 +1,87 @@
+/* COHESION — 📋 THE COACHES' DASHBOARD TEAM SHEETS (coach.html): who played for each team, and what each player did.
+ *
+ *   cohCoachSheets.build(meta, events, model) -> { us:Side, them:Side }        (model = cohCoach.compute's result)
+ *   Side = { team, hasSheet, minutes:{ok, reason}, players:[Player], subs:[{at, on, off}],
+ *            unnamed:{goals, twos, ones, total, tackles, cards}, tackles:{named, team} }
+ *   Player = { no, name, started, min|null, on:[at], off:[at], goals, twos, ones, total, cards:[{kind, at}], tackles }
+ *
+ * THE RULES (agreed with Barry, 30 Nov 2026 — nothing is guessed):
+ *   · WHO IS LISTED: the starters, then the subs who came on. With a team sheet (the game's meta.rosters, read through
+ *     the shared cohSubSheet) the starters are the sheet's; a sub is listed when a sub tag names him coming on, or any
+ *     tag of the team names him. With NO team sheet the players are the names on the team's tags, in the order they
+ *     first appear, and nobody is marked as a starter. A JERSEY NUMBER comes only from the team sheet. A tagged name is
+ *     matched to the sheet by its letters (accents, apostrophes and spaces aside); any other spelling is its own line.
+ *   · MINUTES are cohesion-minutes.js's (the rule Analysis uses): they need the team sheet and every sub tag to name
+ *     BOTH players. A game that cannot be read shows a dash for every player and says why; the sub times are still listed.
+ *   · SCORES are the team's shot tags that name the player (goals, 2-pointers, points). A score with no name is on the
+ *     NOT NAMED line, so each column adds up to the scoreboard.
+ *   · CARDS are the team's card tags that name the player (yellow / black / red, with the time).
+ *   · TACKLES are the tags that put a tackle against a NAME: a player row with "Tackle Made", or a team tackle tag that
+ *     names its player (not a missed one, not one that gave away a free). Team tackle tags with no name cannot be given
+ *     to anyone: the tab says how many of the team's contact tackles carry a name.
+ */
+(function(root){
+  'use strict';
+  var UP=function(s){ return String(s==null?'':s).toUpperCase().trim(); };
+  var fn=function(n){ return typeof root[n]==='function'?root[n]:null; };
+  var HT={'1st Half':'1H','2nd Half':'2H','ET 1st Half':'ET1','ET 2nd Half':'ET2'}, PER={'1st Half':'h1','2nd Half':'h2','ET 1st Half':'e1','ET 2nd Half':'e2'};
+  var mm=function(c){ c=Math.max(0,Math.round(c)); return Math.floor(c/60)+':'+String(c%60).padStart(2,'0'); };
+  function build(meta, events, model){
+    meta=meta||{}; events=events||[];
+    // one player, one line: a name is matched to the sheet by its letters only — accents, apostrophes and spacing aside
+    // ("Seán Morahan" = "Sean Morahan", "Daniel O'Flaherty" = "Daniel Ó Flaherty"). A different spelling is a different line.
+    var nk=function(s){ var t=String(s==null?'':s); try{ t=t.normalize('NFD').replace(/[\u0300-\u036f]/g,''); }catch(_){} return t.toLowerCase().replace(/[^a-z0-9]/g,''); };
+    var starts=(model&&model.starts)||{}, tOf=function(e){ return +(e.driveT!=null?e.driveT:e.start)||0; };
+    var clock=function(e){ return Math.max(0, tOf(e)-(+starts[e.half]||0)); }, at=function(e){ return (HT[e.half]||'')+' '+mm(clock(e)); };
+    var clockOf=function(e){ var p=PER[e&&e.half]; return p?{p:p, secs:clock(e)}:null; };
+    var isSub=fn('cohIsSubRow')||function(e){ return /(^|\s)SUB$/i.test(String(e.code||'')); }, io=fn('cohSubInOut'), sheetOf=fn('cohSubSheet'), mins=fn('cohMinutesGame');
+    var HOME=UP(meta.homeTeam), AWAY=UP(meta.awayTeam);
+    var baseOf=function(e, T){ var c=UP(e.code); return c.indexOf(T+' ')===0?c.slice(T.length+1):c; };
+    var gio=function(e){ var A=e.labelsAll&&e.labelsAll['Game Involvement Outcomes'], L=e.labels&&e.labels['Game Involvement Outcomes']; return (Array.isArray(A)?A:[]).concat(L?[L]:[]).map(UP); };
+    function side(T, ours){
+      var sd=T===HOME?'home':T===AWAY?'away':'', rows=(sd&&sheetOf)?sheetOf(meta, sd):[], mine=events.filter(function(e){ return e&&UP(e.playerTeam||e.team)===T; });
+      var out={team:T, hasSheet:rows.length>0, minutes:{ok:false, reason:''}, players:[], subs:[], unnamed:{goals:0, twos:0, ones:0, total:0, tackles:0, cards:0}, tackles:{named:0, team:null}};
+      var P=new Map(), order=[];
+      var get=function(name, make){ var k=nk(name); if(!k) return null; var p=P.get(k);
+        if(!p&&make){ p={key:k, no:'', name:String(name).replace(/\s+/g,' ').trim(), started:false, onSheet:false, used:false, min:null, on:[], off:[], goals:0, twos:0, ones:0, total:0, cards:[], tackles:0}; P.set(k, p); order.push(p); } return p||null; };
+      rows.forEach(function(r){ var p=get(r.name, true); if(!p) return; p.onSheet=true; p.no=r.no||''; if(r.role==='start'){ p.started=true; p.used=true; } });
+      var named=function(name){ var p=get(name, !out.hasSheet); if(!p&&name){ p=get(name, true); p.offSheet=true; } if(p) p.used=true; return p; };
+      // subs: the times always; the names when the tag has them
+      mine.filter(isSub).sort(function(a,b){ return tOf(a)-tOf(b); }).forEach(function(e){ var x=io?io(e, meta):{}, onN=x.in&&x.in.name||'', offN=x.out&&x.out.name||'';
+        if(!onN&&!offN&&e.player) onN=e.player;                      // a sub tag with one name and no in / out labels: the player it names, shown as on the tag
+        out.subs.push({at:at(e), on:onN, off:offN, one:!(x.in&&x.in.name)&&!(x.out&&x.out.name)&&!!e.player});
+        if(x.in&&x.in.name){ var a=named(x.in.name); if(a) a.on.push(at(e)); } if(x.out&&x.out.name){ var b=named(x.out.name); if(b) b.off.push(at(e)); }
+        if(!(x.in&&x.in.name)&&!(x.out&&x.out.name)&&e.player){ var c=named(e.player); if(c) c.subTag=at(e); } });
+      // scores
+      ((model&&model.shotList)||[]).filter(function(s){ return UP(s.team)===T&&s.scored; }).forEach(function(s){ var p=s.player?named(s.player):null, o=p||out.unnamed;
+        if(s.pts===3) o.goals++; else if(s.pts===2) o.twos++; else o.ones++; o.total+=s.pts; });
+      // cards and tackles
+      mine.forEach(function(e){ if(isSub(e)) return; var b=baseOf(e, T);
+        if(b==='CARD'||b==='CARDS'){ var kind=UP((e.labels&&(e.labels['Card Outcomes']||e.labels['Card Outcome']))||e.outcome), k=/RED/.test(kind)?'red':/BLACK/.test(kind)?'black':/YELLOW/.test(kind)?'yellow':'card';
+          var p=e.player?named(e.player):null; if(p) p.cards.push({kind:k, at:at(e)}); else out.unnamed.cards++; return; }
+        var made=(e.playerRow&&gio(e).indexOf('TACKLE MADE')>=0)||(b==='TACKLE'&&!!e.player&&!/MISSED|FREE CONCEDED/.test(UP(e.outcome||(e.labels&&e.labels['Tackle Outcomes']))));
+        if(made&&e.player){ var q=named(e.player); if(q){ q.tackles++; out.tackles.named++; } }
+        else if(e.player&&!e.playerRow) named(e.player);
+        else if(e.player&&e.playerRow){ var r=get(e.player, !out.hasSheet); if(r) r.used=true; else { r=get(e.player, true); r.offSheet=true; r.used=true; } } });
+      var F=model&&model.full&&(ours?model.full.us:model.full.them); out.tackles.team=F&&F.contactTackles!=null?F.contactTackles:null;
+      // minutes (the Analysis rule) — or the reason there are none
+      if(!out.hasSheet) out.minutes.reason='no team sheet for this team';
+      else if(!mins) out.minutes.reason='the minutes helper is not loaded';
+      else { var M=null; try{ M=mins({meta:meta, events:events, team:T, clockOf:clockOf}); }catch(_){ M=null; }
+        if(M&&M.ok){ out.minutes.ok=true; M.players.forEach(function(mp){ var p=P.get(nk(mp.name)); if(p&&(mp.started||mp.secs>0)){ p.min=Math.round(mp.secs/60); p.used=true; } }); }
+        else out.minutes.reason=(M&&M.reason)||'the game could not be read'; }
+      var used=order.filter(function(p){ return p.used; });
+      // no team sheet: in the order the names first appear on the team's tags
+      if(!out.hasSheet){ var first=new Map(); mine.forEach(function(e){ var names=[e.player]; if(isSub(e)&&io){ var x=io(e, meta); names.push(x.in&&x.in.name, x.out&&x.out.name); }
+          names.forEach(function(n){ var k=n?nk(n):''; if(k&&(!first.has(k)||tOf(e)<first.get(k))) first.set(k, tOf(e)); }); });
+        used.sort(function(a,b){ return (first.has(a.key)?first.get(a.key):1e12)-(first.has(b.key)?first.get(b.key):1e12); }); }
+      out.players=out.hasSheet?used.filter(function(p){ return p.started; }).concat(used.filter(function(p){ return !p.started; })):used;
+      return out;
+    }
+    var OUR=UP(model&&model.our)||HOME, OPP=OUR===HOME?AWAY:HOME;
+    return {us:side(OUR, true), them:side(OPP, false)};
+  }
+  var api={build:build};
+  if(typeof module!=='undefined'&&module.exports) module.exports=api;
+  root.cohCoachSheets=api;
+})(typeof window!=='undefined'?window:globalThis);

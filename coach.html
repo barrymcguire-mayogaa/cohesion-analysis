@@ -71,7 +71,15 @@ html.coach-live .back{display:none}
 html[data-skin="bright"] .nbox{background:#1c1c1c;border-color:#444}html[data-skin="bright"] .nrow{background:#fff;color:#111;border-left-width:6px}html[data-skin="bright"] .nrow .t{color:#555}
 html[data-skin="bright"] .nrow.g{border-left-color:#12a012}html[data-skin="bright"] .nrow.r{border-left-color:#f2200e}html[data-skin="bright"] .nrow.on{background:#fdf7c4}
 /* ── the SHOOTING tab ── */
-#pShoot,#pKo{padding:8px 18px 0}
+#pShoot,#pKo,#pSheets{padding:8px 18px 0}
+.tgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;height:792px}.tgrid .box{padding:8px 10px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+table.ts{border-spacing:2px;table-layout:fixed;width:100%}table.ts th{font-size:11px;padding:2px}table.ts td{font-size:14px;padding:0 2px;height:var(--rh,26px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+table.ts td.l{text-align:left;padding-left:8px;font-size:14px;letter-spacing:.3px;color:var(--t1);background:var(--card)}table.ts td.no{color:var(--t2);background:var(--card)}
+table.ts tr.sep td{height:16px;font:800 10.5px 'Barlow Condensed';letter-spacing:1.4px;text-align:left;padding-left:8px;background:transparent;color:var(--t3)}
+table.ts tr.tot td{font-weight:800}table.ts td.z{color:var(--t3)}
+.cd{display:inline-block;width:9px;height:13px;border-radius:2px;vertical-align:-2px;margin-right:3px;border:1px solid rgba(0,0,0,.5)}.cd.yellow{background:#facc15}.cd.black{background:#111;border-color:#888}.cd.red{background:#ef4444}.cd.card{background:#9ca3af}
+html[data-skin="bright"] table.ts td.l,html[data-skin="bright"] table.ts td.no{background:#3a3a3a;color:#fff}html[data-skin="bright"] table.ts th{background:transparent;color:#e8e8e8}html[data-skin="bright"] table.ts tr.sep td{background:transparent;color:#cfcfcf}
+.tnote{font:600 11.5px Barlow;color:var(--t3);padding:4px 2px 0;line-height:1.35}html[data-skin="bright"] .tnote{color:#cfcfcf}
 .sgrid.kgrid{grid-template-columns:817px 1fr}
 table.st.k4 td{font-size:14px}.kdot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin:0 3px 0 8px;border:1px solid #111}
 .sbar{display:flex;align-items:center;gap:10px;height:34px;margin-bottom:8px}
@@ -126,7 +134,7 @@ html[data-skin="bright"] .foot{color:#aaa}html[data-skin="bright"] .foot b{color
     <a class="back" id="backBtn" href="library.html">← LIBRARY</a>
     <div class="brand">COHESION</div><span class="pill">COACHES' DASHBOARD</span><span class="pill q" id="state">STORED GAME</span>
     <div class="sc" id="score"></div>
-    <div class="tabs" id="tabs"><div class="on tab" data-tab="splits">SPLITS</div><div class="tab" data-tab="shoot">SHOOTING</div><div class="tab" data-tab="ko">KICKOUTS</div><div class="soon" title="Coming next">TEAM SHEETS</div></div>
+    <div class="tabs" id="tabs"><div class="on tab" data-tab="splits">SPLITS</div><div class="tab" data-tab="shoot">SHOOTING</div><div class="tab" data-tab="ko">KICKOUTS</div><div class="tab" data-tab="sheets">TEAM SHEETS</div></div>
     <div class="seg" id="lenSeg" title="Minutes in a half — changes this screen only"><button data-l="35">35 MIN</button><button data-l="30">30 MIN</button></div>
     <div class="seg" title="Which team is ours (left, green)"><button id="swapBtn">⇄ OUR TEAM</button></div>
     <div class="seg"><button id="skinBtn">🌙 DARK</button></div>
@@ -136,6 +144,7 @@ html[data-skin="bright"] .foot{color:#aaa}html[data-skin="bright"] .foot b{color
   <div class="notes" id="notes"></div></div>
   <div id="pShoot" style="display:none"></div>
   <div id="pKo" style="display:none"></div>
+  <div id="pSheets" style="display:none"></div>
   <div class="foot" id="foot"></div>
   <div id="warn"></div>
   <div id="msg">Loading…</div>
@@ -149,6 +158,11 @@ html[data-skin="bright"] .foot{color:#aaa}html[data-skin="bright"] .foot b{color
 <script src="cohesion-coach.js"></script>
 <script src="cohesion-coachmaps.js"></script>
 <script src="cohesion-coachtargets.js"></script>
+<script src="cohesion-labels.js"></script>
+<script src="cohesion-teamsheet.js"></script>
+<script src="cohesion-periods.js"></script>
+<script src="cohesion-minutes.js"></script>
+<script src="cohesion-coachsheets.js"></script>
 <script>
 // COHESION — the coaches' dashboard for a STORED game (stage 1: the splits page). The numbers come from cohesion-coach.js —
 // the same engine the live session will use — so this page is also how the engine is checked against a known game.
@@ -180,7 +194,7 @@ function ourTeam(){ const k=store.get('coh_coach_our_'+GAME_ID); if(k) return k;
   return mine&&a.toUpperCase()===mine?a:h; }
 function halfLen(){ const k=+store.get('coh_coach_len_'+GAME_ID); return k===30||k===35?k:(+GAME.halfLen===30?30:35); }
 let TAB='splits', SH={team:'us', split:'all', sel:null}, KO={team:'us', split:'all', sel:null};
-function showTab(){ document.querySelectorAll('#tabs .tab').forEach(d=>d.classList.toggle('on', d.dataset.tab===TAB)); document.getElementById('pSplits').style.display=TAB==='splits'?'':'none'; document.getElementById('pShoot').style.display=TAB==='shoot'?'':'none'; document.getElementById('pKo').style.display=TAB==='ko'?'':'none'; }
+function showTab(){ document.querySelectorAll('#tabs .tab').forEach(d=>d.classList.toggle('on', d.dataset.tab===TAB)); document.getElementById('pSplits').style.display=TAB==='splits'?'':'none'; document.getElementById('pShoot').style.display=TAB==='shoot'?'':'none'; document.getElementById('pKo').style.display=TAB==='ko'?'':'none'; document.getElementById('pSheets').style.display=TAB==='sheets'?'':'none'; }
 // 🎯 the SHOOTING tab: one pitch (our team / theirs / both), filtered by half or split; every outcome its own colour
 function renderShoot(m, usName, themName){
   const U=usName.toUpperCase(), T=themName.toUpperCase(), M=cohCoachMaps;
@@ -279,6 +293,29 @@ function renderKo(m, usName, themName){
     +'<div class="box scard" data-box="ko-card" id="koCard">'+card+'</div></div></div>';
   if(S){ const g=[...document.querySelectorAll('#koMarks g.shot')].find(x=>x.dataset.id===String(S.id)); if(g){ g.classList.add('sel'); g.parentNode.appendChild(g); } }
 }
+// 📋 the TEAM SHEETS tab: both teams side by side — the starters, then the subs who came on; minutes, on / off, scores,
+// cards and the tackles tagged against each name (cohesion-coachsheets.js has the rules)
+function renderSheets(m, usName, themName){
+  const el=document.getElementById('pSheets'); if(typeof cohCoachSheets==='undefined'){ el.innerHTML=''; return; }
+  const R=cohCoachSheets.build(GAME, EVENTS, m), z=v=>v?'<td>'+v+'</td>':'<td class="z">·</td>';
+  const one=(S, name, cls)=>{ const st=S.players.filter(p=>p.started), sb=S.players.filter(p=>!p.started), n=S.players.length+(S.hasSheet?2:1)+2;
+    const rh=Math.max(17, Math.min(28, Math.floor((792-16-22-20-(S.minutes.ok?0:34)-34-18)/Math.max(n,1))-2));
+    const row=p=>'<tr data-p="'+esc(p.name)+'"><td class="no">'+esc(p.no||'')+'</td><td class="l">'+esc(p.name)+'</td><td'+(p.min==null?' class="z"':'')+'>'+(p.min==null?'–':p.min)+'</td>'
+      +'<td style="font-size:12px">'+esc([p.on.map(t=>'▲ '+t).join(' '), p.off.map(t=>'▼ '+t).join(' '), p.subTag?'⇄ '+p.subTag:''].filter(Boolean).join(' '))+'</td>'
+      +z(p.goals)+z(p.twos)+z(p.ones)+z(p.total)+'<td style="font-size:12px">'+p.cards.map(c=>'<span class="cd '+c.kind+'" title="'+c.kind+' card"></span>'+esc(c.at)).join(' ')+'</td>'+z(p.tackles)+'</tr>';
+    const sum=k=>S.players.reduce((a,p)=>a+p[k],0)+(S.unnamed[k]||0), U=S.unnamed, anyU=U.total||U.cards;
+    const body=(S.hasSheet?'<tr class="sep"><td colspan="10">STARTED</td></tr>':'<tr class="sep"><td colspan="10">PLAYERS NAMED ON THE TAGS · NO TEAM SHEET</td></tr>')+(S.hasSheet?st:S.players).map(row).join('')
+      +(S.hasSheet?'<tr class="sep"><td colspan="10">CAME ON</td></tr>'+(sb.map(row).join('')||'<tr><td class="no"></td><td class="l z" colspan="9" style="color:var(--t3)">no sub named on the tags</td></tr>'):'')
+      +(anyU?'<tr data-p="-"><td class="no"></td><td class="l" style="color:var(--t2)">NOT NAMED</td><td class="z">·</td><td></td>'+z(U.goals)+z(U.twos)+z(U.ones)+z(U.total)+'<td style="font-size:12px">'+(U.cards?U.cards+' card'+(U.cards===1?'':'s'):'')+'</td><td class="z">·</td></tr>':'')
+      +'<tr class="tot" data-p="="><td class="no"></td><td class="l">TOTAL</td><td class="z">·</td><td></td><td>'+sum('goals')+'</td><td>'+sum('twos')+'</td><td>'+sum('ones')+'</td><td>'+sum('total')+'</td><td></td><td>'+S.tackles.named+'</td></tr>';
+    const subs=S.subs.length?'Subs: '+S.subs.map(x=>x.at+' '+(x.one?esc(x.on)+' (the tag names one player)':(x.off||x.on)?esc(x.off||'?')+' → '+esc(x.on||'?'):'no player named')).join(' · '):'No sub tags for this team';
+    const notes=[S.minutes.ok?'':'Minutes not available: '+esc(S.minutes.reason)+'.', subs+'.', 'Tackles = the tags that name the player ('+S.tackles.named+')'+(S.tackles.team!=null?'; the team’s contact tackle tags on the splits page: '+S.tackles.team:'')+'.'].filter(Boolean);
+    return '<div class="box" data-box="ts-'+cls+'"><div class="bt" style="display:flex;gap:8px;align-items:center"><span class="tm" style="background:var(--'+cls+');color:#fff;padding:1px 8px;border-radius:4px">'+esc(name.toUpperCase())+'</span>'+(S.hasSheet?'team sheet':'no team sheet — names from the tags, no numbers')+'</div>'
+      +'<table class="ts" style="--rh:'+rh+'px" data-t="sheet-'+cls+'"><colgroup><col style="width:34px"><col><col style="width:44px"><col style="width:150px"><col style="width:34px"><col style="width:34px"><col style="width:34px"><col style="width:46px"><col style="width:112px"><col style="width:62px"></colgroup>'
+      +'<tr><th>#</th><th style="text-align:left;padding-left:8px">PLAYER</th><th>MIN</th><th>ON ▲ / OFF ▼</th><th>G</th><th>2PT</th><th>1PT</th><th>TOTAL</th><th>CARDS</th><th>TACKLES</th></tr>'+body+'</table>'
+      +'<div class="tnote" data-n="'+cls+'">'+notes.join(' ')+'</div></div>'; };
+  el.innerHTML='<div class="tgrid">'+one(R.us, usName, 'us')+one(R.them, themName, 'them')+'</div>';
+}
 function render(){
   const our=ourTeam(), len=halfLen();
   const m=MODEL=cohCoach.compute(EVENTS, GAME, {our:our, halfLen:len, targets:targetsNow().targets, conv:(typeof cohesionXpDetectConv==='function'?cohesionXpDetectConv(EVENTS):'tracker')});
@@ -337,11 +374,11 @@ function render(){
   const sf=Object.keys(m.starts).map(hf=>hf+' timed from '+(m.startFrom[hf]==='first event'?'its first tag':m.startFrom[hf]==='meta'?'the game’s start time':'the time given')).join(' · ');
   const noArea=ft.us.foulsNoArea?' · <b>'+ft.us.foulsNoArea+' foul'+(ft.us.foulsNoArea===1?'':'s')+' not located</b> (not in Def. Fouls)':'';
   document.getElementById('foot').innerHTML='<span>'+esc(GAME.title||'')+' · '+esc(GAME.competition||'')+' '+esc(GAME.round||'')+' · '+esc(GAME.date||'')+'</span><span>Splits follow COHESION’s continuous clock: '+len+'-minute halves, '+m.splitMins.map((x,i)=>(i?m.splitMins[i-1]:0)+'–'+x).join(', ')+', then added time</span><span>'+esc(sf)+noArea+'</span><span>– = not tagged in this game</span>';
-  renderShoot(m, usName, themName); renderKo(m, usName, themName); showTab();
+  renderShoot(m, usName, themName); renderKo(m, usName, themName); renderSheets(m, usName, themName); showTab();
   document.getElementById('msg').style.display='none';
 }
 document.getElementById('tabs').addEventListener('click', e=>{ const d=e.target.closest('.tab'); if(!d) return; TAB=d.dataset.tab; try{ sessionStorage.setItem('coh_coach_tab', TAB); }catch(_){} showTab(); });
-try{ const t=sessionStorage.getItem('coh_coach_tab'); if(t==='shoot'||t==='splits'||t==='ko') TAB=t; }catch(_){}
+try{ const t=sessionStorage.getItem('coh_coach_tab'); if(t==='shoot'||t==='splits'||t==='ko'||t==='sheets') TAB=t; }catch(_){}
 document.getElementById('pShoot').addEventListener('click', e=>{ if(!MODEL) return;
   const b=e.target.closest('button'), g=e.target.closest('g.shot');
   if(b&&b.dataset.team){ SH.team=b.dataset.team; } else if(b&&b.dataset.split){ SH.split=b.dataset.split; } else if(g){ SH.sel=SH.sel===g.dataset.id?null:g.dataset.id; } else return;
