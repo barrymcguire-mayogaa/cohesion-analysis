@@ -50,7 +50,9 @@
     const targets=Object.assign({}, TARGETS); Object.keys(opts.targets||{}).forEach(k=>{ if(TARGETS[k]&&opts.targets[k]) targets[k]=Object.assign({}, TARGETS[k], opts.targets[k]); });
     const tm=e=>UP(e.team), tOf=e=>+(e.driveT!=null?e.driveT:e.start)||0;
     const base=e=>{ const c=UP(e.code), t=tm(e); return t&&c.indexOf(t+' ')===0?c.slice(t.length+1):c; };   // "MAYO KO" → "KO"
-    const lab=(e,k)=>UP((e.labels||{})[k]);
+    // a label by name, however this game's template spells it ("Turnover Location" / "Turnover Locations", any capitals)
+    const norm=k=>String(k).toLowerCase().replace(/[^a-z0-9]/g,'').replace(/s$/,'');
+    const lab=(e,k)=>{ const L=e.labels||{}; if(L[k]!=null) return UP(L[k]); const n=norm(k); for(const x in L){ if(norm(x)===n) return UP(L[x]); } return ''; };
     const E=(events||[]).filter(e=>e&&e.code&&HALVES.indexOf(e.half)>=0&&(tm(e)===HOME||tm(e)===AWAY));
     // where each half starts on the events' clock
     const metaStart={'1st Half':meta.half1Start,'2nd Half':meta.half2Start,'ET 1st Half':meta.et1Start,'ET 2nd Half':meta.et2Start};
@@ -80,6 +82,7 @@
     const koWon=e=>/WON/.test(UP(e.outcome||lab(e,'Kickout Outcomes')));
     const koLen=e=>{ const l=UP(e.subtype||lab(e,'Kickout Locations')); return /SHORT/.test(l)?'short':/MED|MID/.test(l)?'medium':/LONG/.test(l)?'long':'other'; };
     const third=s=>/DEF/.test(s)?'def':/MID/.test(s)?'mid':/ATT/.test(s)?'att':'';
+    const scoringShots={}; [HOME,AWAY].forEach(T=>{ scoringShots[T]=E.filter(e=>tm(e)===T&&isShot(e)).map(e=>({start:e.start, end:e.end, p:SCORE[UP(e.outcome||lab(e,'Shot Outcomes'))]||0})).filter(x=>x.p); });
     function side(T, list){   // one team's figures over a list of events
       const mine=list.filter(e=>tm(e)===T), shots=mine.filter(isShot);
       const out={goals:0, ones:0, twos:0, wides:0, shorts:0, other:0, otherBy:{}, twoAtt:0, goalAtt:0, blockedShots:0};
@@ -105,7 +108,14 @@
       const tos=mine.filter(e=>base(e)==='TOS');
       out.turnovers=has.turnovers?tos.length:null; out.toBy={def:0, mid:0, att:0, none:0}; tos.forEach(e=>{ out.toBy[third(lab(e,'Turnover Location'))||'none']++; });
       out.cards=mine.filter(e=>base(e)==='CARD').map(e=>({player:e.player||'', card:lab(e,'Card Outcomes'), half:e.half, clock:clock(e)}));
-      out.sources={}; mine.filter(e=>base(e)==='SCORE SOURCE').forEach(e=>{ const s=lab(e,'Score Source Outcomes')||'NOT GIVEN', p=SCORE[lab(e,'Score Source Score Outcomes')]||0; const o=out.sources[s]||(out.sources[s]={scores:0, points:0}); o.scores++; o.points+=p; });
+      // where the scores came from: each SCORE SOURCE row and what its score was worth — from the row's own label when
+      // the template has one, otherwise from the scoring shot that ends that passage of play (the row runs up to its score)
+      out.sources={}; out.sourceUnmatched=0;
+      mine.filter(e=>base(e)==='SCORE SOURCE').forEach(e=>{ const s=lab(e,'Score Source Outcomes')||'NOT GIVEN'; let p=SCORE[lab(e,'Score Source Score Outcomes')]||0;
+        if(!p){ const end=+e.end||+e.start||0, st=+e.start||0; let best=null;
+          scoringShots[T].forEach(x=>{ const t=+x.start||0; if(t>=st-2&&t<=end+5){ const d=Math.abs((+x.end||t)-end); if(!best||d<best.d) best={d:d, p:x.p}; } });
+          if(best) p=best.p; else out.sourceUnmatched++; }
+        const o=out.sources[s]||(out.sources[s]={scores:0, points:0}); o.scores++; o.points+=p; });
       return out;
     }
     // possession: how many, and how long — a possession is counted in the split it starts in; its time is shared out by the clock
