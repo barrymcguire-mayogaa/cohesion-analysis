@@ -206,7 +206,21 @@
           if(gap>=N('nScorelessMins')*60) note(T,'scoreless',h,lastClock, 'No score for '+Math.floor(gap/60)+' min (since '+(sc.length?mm(since):'the start of the half')+')', false, true, Math.floor(gap/60)); }
       }); });
     notes.sort((a,b)=>b.ord-a.ord);
-    return { notes:notes, our:OUR, opp:OPP, home:HOME, away:AWAY, halfLen:halfLen, splitMins:SP.mins, starts:starts, startFrom:startFrom, played:played, has:has, targets:targets,
+    // ── 🎯 THE SHOOTING MAP: every shot once, with where it was struck from when the tag has a location ───────────────
+    // A stored spot is X = % across, Y = % down the shot map's box (goal at the top), as the Match Dashboard plots it
+    // (cohesion-graphics.js dashCoordOf / the shot map geometry): 0.878 m per X unit either side of the middle; down, the
+    // goal line, 13, 20 and 45 m lines sit at fixed heights. opts.conv 'sportscode_rot' = an older timeline turned 90°.
+    const SL=[[0,1.2],[13,15.5],[20,22.9],[45,52]];
+    const depthOf=Y=>{ const v=Y*0.75; let i=0; while(i<SL.length-2&&v>SL[i+1][1]) i++; return SL[i][0]+(v-SL[i][1])*(SL[i+1][0]-SL[i][0])/(SL[i+1][1]-SL[i][1]); };
+    const xyOf=e=>{ let x=null, y=null; if(e.x!=null&&e.y!=null){ x=+e.x; y=+e.y; }
+      else { const L=e.labels||{}, ks=Object.keys(L); for(const k of ks){ const mk=/^x([-_ ].*)$/i.exec(k); if(!mk) continue; const yk=ks.find(k2=>/^y/i.test(k2)&&k2.slice(1).toLowerCase()===mk[1].toLowerCase()); if(!yk) continue;
+          const a=parseFloat(L[k]), b=parseFloat(L[yk]); if(isFinite(a)&&isFinite(b)){ x=a; y=b; if(opts.conv==='sportscode_rot'){ x=100-b; y=100-a; } break; } } }
+      if(x==null||!isFinite(x)||!isFinite(y)) return null; return {x:Math.max(0,Math.min(100,x)), y:Math.max(0,Math.min(100,y))}; };
+    const shotList=S.filter(isShot).map(e=>{ const o=outc(e)||'NOT GIVEN', p=pts(e), xy=xyOf(e), db=/DEADBALL/.test(base(e)); let depth=null, dist=null, area=null;
+      if(xy){ depth=Math.max(0,depthOf(xy.y)); const lat=(xy.x-50)*0.878; dist=Math.sqrt(lat*lat+depth*depth); area=depth<20?'in20':dist<40?'mid':'arc'; }
+      return {id:e.id, team:tm(e), ours:tm(e)===OUR, half:e.half, clock:clock(e), at:(HT[e.half]||'')+' '+mm(clock(e)), outcome:o, pts:p, scored:p>0, deadball:db, dbType:lab(e,'Deadball Shot Type'),
+        attempt:lab(e,'Shot Attempts'), player:e.player||'', x:xy?xy.x:null, y:xy?xy.y:null, dist:dist==null?null:Math.round(dist), area:area}; });
+    return { notes:notes, shotList:shotList, our:OUR, opp:OPP, home:HOME, away:AWAY, halfLen:halfLen, splitMins:SP.mins, starts:starts, startFrom:startFrom, played:played, has:has, targets:targets,
       rows:rows, full:ft, koSum:koSum, koShare:koShare,
       momentum:rows.filter(r=>r.kind==='split'||r.kind==='added').map(r=>({key:r.key, label:r.kind==='added'?'Added':r.range, half:r.half, us:r.us.attacks, them:r.them.attacks})) };
   }
