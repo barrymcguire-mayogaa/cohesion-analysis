@@ -55,6 +55,34 @@ tr.ks td{font-size:14px}tr.ks td.rw{background:transparent;color:var(--t3);font-
 .foot{position:absolute;left:18px;right:18px;bottom:8px;display:flex;gap:16px;font:600 11px Barlow;color:var(--t3);white-space:nowrap}
 .foot b{color:var(--t2);font-weight:600}
 #msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 18px 'Barlow Condensed';letter-spacing:1px;color:var(--t2);text-align:center;padding:40px}
+
+/* ── the BRIGHT skin: white boxes and solid colours, as on the Sportscode output the coaches know ── */
+html[data-skin="bright"]{--bg:#262626;--panel:#fff;--card:#3a3a3a;--row:#fdf7c4;--border:#555;--t3:#8a8a8a;--us:#12a012;--them:#f2200e;--gt:#7df07d;--rt:#ff9a90}
+html[data-skin="bright"] table{border-spacing:2px}
+html[data-skin="bright"] td{background:#fff;color:#111;border-radius:2px;font-weight:800}
+html[data-skin="bright"] td.d{color:#999}
+html[data-skin="bright"] td.g{background:#12a012;color:#fff}html[data-skin="bright"] td.o{background:#f58a0c;color:#fff}html[data-skin="bright"] td.r{background:#f2200e;color:#fff}
+html[data-skin="bright"] td.ot{background:#cfe8fb}
+html[data-skin="bright"] tr.sum td{background:#fdf7c4}html[data-skin="bright"] tr.ft td{background:#fff}
+html[data-skin="bright"] tr.sum td.g{background:#12a012}html[data-skin="bright"] tr.sum td.o{background:#f58a0c}html[data-skin="bright"] tr.sum td.r{background:#f2200e}
+html[data-skin="bright"] td.sp,html[data-skin="bright"] tr.sum td.sp,html[data-skin="bright"] tr.ft td.sp{background:transparent}
+html[data-skin="bright"] td.rw{color:#111;font-weight:800;background:#63b8f2}html[data-skin="bright"] td.rw i{color:rgba(0,0,0,.55)}
+html[data-skin="bright"] tr.hf2 td.rw{background:#7fe97f}html[data-skin="bright"] tr.add td.rw{background:#1fc41f}
+html[data-skin="bright"] tr.sum td.rw,html[data-skin="bright"] tr.ft td.rw,html[data-skin="bright"] tr.et td.rw{background:#f0128c;color:#fff}
+html[data-skin="bright"] tr.idle td{opacity:.45}
+html[data-skin="bright"] th{color:#111;background:#ececec;border-radius:2px}html[data-skin="bright"] th:empty,html[data-skin="bright"] th.sp,html[data-skin="bright"] th.kob{background:transparent}
+html[data-skin="bright"] th.us{background:#12a012;color:#fff}html[data-skin="bright"] th.them{background:#f2200e;color:#fff}
+html[data-skin="bright"] th.grp{color:#fff;border-radius:2px;font-size:14px}
+html[data-skin="bright"] th.g-score{background:#6d0a72}html[data-skin="bright"] th.g-def{background:#f47c20}html[data-skin="bright"] th.g-work{background:#1616e6}html[data-skin="bright"] th.g-atk{background:#f0128c}html[data-skin="bright"] th.g-poss{background:#f5f032;color:#111}
+html[data-skin="bright"] .kobar{background:#f7d800;color:#111;border-radius:2px}
+html[data-skin="bright"] tr.tg td{background:#000;color:#fff;font-weight:700}html[data-skin="bright"] tr.tg td.rw{background:#000;color:#fff}html[data-skin="bright"] tr.tg td.sp{background:transparent}
+html[data-skin="bright"] tr.ks td.rw{background:transparent;color:#bbb}html[data-skin="bright"] tr.ks td.d{background:transparent}
+html[data-skin="bright"] .box{background:#1c1c1c;border-color:#444}html[data-skin="bright"] .bt{color:#e8e8e8}
+html[data-skin="bright"] .sl span.sco{background:#7fe94f;color:#111}html[data-skin="bright"] .sl span.mis{background:#f58282;color:#111}
+html[data-skin="bright"] .kv{color:#e8e8e8}html[data-skin="bright"] .kv b{background:#fff;color:#111;border-radius:2px}html[data-skin="bright"] .kv b.d{color:#999}
+html[data-skin="bright"] .kv .hh{background:#12a012;color:#fff;border-radius:2px}html[data-skin="bright"] .kv .ah{background:#f2200e;color:#fff;border-radius:2px}
+html[data-skin="bright"] .mlab{color:#ddd}html[data-skin="bright"] .top{background:#1c1c1c}
+html[data-skin="bright"] .foot{color:#aaa}html[data-skin="bright"] .foot b{color:#ddd}
 </style>
 </head>
 <body>
@@ -66,6 +94,7 @@ tr.ks td{font-size:14px}tr.ks td.rw{background:transparent;color:var(--t3);font-
     <div class="tabs"><div class="on">SPLITS</div><div title="Coming next">SHOOTING</div><div title="Coming next">KICKOUTS</div><div title="Coming next">TEAM SHEETS</div></div>
     <div class="seg" id="lenSeg" title="Minutes in a half — changes this screen only"><button data-l="35">35 MIN</button><button data-l="30">30 MIN</button></div>
     <div class="seg" title="Which team is ours (left, green)"><button id="swapBtn">⇄ OUR TEAM</button></div>
+    <div class="seg"><button id="skinBtn">🌙 DARK</button></div>
   </div>
   <div class="wrap"><table id="tbl"></table></div>
   <div class="low" id="low"></div>
@@ -83,6 +112,9 @@ tr.ks td{font-size:14px}tr.ks td.rw{background:transparent;color:var(--t3);font-
 // the same engine the live session will use — so this page is also how the engine is checked against a known game.
 if(typeof cohesionAuthGate==='function') cohesionAuthGate(); else if(!sessionStorage.getItem('cohesion_auth')) window.location.href='index.html';
 const Q=new URLSearchParams(location.search), GAME_ID=Q.get('game');
+// two looks: BRIGHT (white boxes, solid colours — the default) and DARK. The choice is remembered on this device.
+function skin(){ const q=Q.get('skin'); let k=null; try{ k=localStorage.getItem('coh_coach_skin'); }catch(_){ } return q==='dark'||q==='bright'?q:(k==='dark'?'dark':'bright'); }
+function applySkin(){ const k=skin(); if(k==='bright') document.documentElement.dataset.skin='bright'; else delete document.documentElement.dataset.skin; const b=document.getElementById('skinBtn'); if(b){ b.textContent=k==='bright'?'🌙 DARK':'☀️ LIGHT'; b.title=k==='bright'?'Switch to the dark look':'Switch to the light look'; } }
 let GAME=null, EVENTS=[], MODEL=null;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k){ try{ return localStorage.getItem(k); }catch(_){ return null; } }, set(k,v){ try{ localStorage.setItem(k,v); }catch(_){} }};
@@ -106,16 +138,16 @@ function render(){
   const S=m.koShare, tg=m.targets;
   let h='<colgroup><col style="width:128px"><col><col><col><col class="sp" style="width:7px"><col><col><col style="width:7px"><col><col><col style="width:7px"><col><col><col><col><col><col style="width:7px"><col><col><col><col><col><col style="width:7px"><col><col><col><col style="width:64px"><col style="width:56px"><col style="width:7px"><col><col><col><col style="width:56px"></colgroup>';
   h+='<tr><th></th><th colspan="3"></th><th class="sp"></th><th colspan="2"></th><th class="sp"></th><th colspan="2"></th><th class="sp"></th><th class="kob" colspan="11"><div class="kobar"><b style="background:var(--us)">'+(S?S.ours+'%':'–')+'</b>KICKOUTS WON<b style="background:var(--them)">'+(S?S.theirs+'%':'–')+'</b></div></th><th class="sp"></th><th colspan="5"></th><th class="sp"></th><th colspan="4"></th></tr>';
-  h+='<tr><th></th><th class="grp" colspan="3">SCORE</th><th class="sp"></th><th class="grp" colspan="2">DEFENCE</th><th class="sp"></th><th class="grp" colspan="2">WORK</th><th class="sp"></th><th class="grp us" colspan="5">'+esc(U)+' KICKOUTS · won / taken</th><th class="sp"></th><th class="grp them" colspan="5">'+esc(T)+' KICKOUTS · won / taken</th><th class="sp"></th><th class="grp" colspan="5">ATTACKING · '+esc(U)+'</th><th class="sp"></th><th class="grp" colspan="4">POSSESSION</th></tr>';
+  h+='<tr><th></th><th class="grp g-score" colspan="3">SCORE</th><th class="sp"></th><th class="grp g-def" colspan="2">DEFENCE</th><th class="sp"></th><th class="grp g-work" colspan="2">WORK</th><th class="sp"></th><th class="grp us" colspan="5">'+esc(U)+' KICKOUTS · won / taken</th><th class="sp"></th><th class="grp them" colspan="5">'+esc(T)+' KICKOUTS · won / taken</th><th class="sp"></th><th class="grp g-atk" colspan="5">ATTACKING · '+esc(U)+'</th><th class="sp"></th><th class="grp g-poss" colspan="4">POSSESSION</th></tr>';
   h+='<tr><th></th><th class="us">'+esc(U.slice(0,8))+'</th><th class="them">'+esc(T.slice(0,8))+'</th><th>NET</th><th class="sp"></th><th>DEF.<br>BREACH</th><th>DEF.<br>FOULS</th><th class="sp"></th><th>CONTACT<br>TACKLE</th><th>HITS</th><th class="sp"></th><th>SHORT</th><th>MED</th><th>LONG</th><th>TOTAL</th><th>%</th><th class="sp"></th><th>SHORT</th><th>MED</th><th>LONG</th><th>TOTAL</th><th>%</th><th class="sp"></th><th>ATK</th><th>SHOTS</th><th>PTS</th><th>SCORES /<br>ATTACKS</th><th>PER 10<br>ATTACKS</th><th class="sp"></th><th>TIME<br>'+esc(U.slice(0,6))+'</th><th>TIME<br>'+esc(T.slice(0,6))+'</th><th>POSS</th><th>PER 10<br>POSS</th></tr>';
   m.rows.forEach(r=>{ const u=r.us, t=r.them, c=r.col, k=r.kind==='half'||r.kind==='full';
-    h+='<tr class="'+(k?'sum':'')+(r.kind==='full'?' ft':'')+(r.any?'':' idle')+'" data-row="'+r.key+'"><td class="rw">'+esc(r.label.toUpperCase())+(r.range?'<i>'+esc(r.range)+'</i>':'')+'</td>'
+    h+='<tr class="'+(k?'sum':'')+(r.kind==='full'?' ft':'')+(r.kind==='added'?' add':'')+(r.kind==='et'?' et':'')+(/2nd/i.test(r.half||'')?' hf2':'')+(r.any?'':' idle')+'" data-row="'+r.key+'"><td class="rw">'+esc(r.label.toUpperCase())+(r.range?'<i>'+esc(r.range)+'</i>':'')+'</td>'
       +cell(u.goals+':'+u.points, c.usScore)+cell(t.goals+':'+t.points, c.themScore)+cell((r.net>0?'+':'')+r.net, c.net)+'<td class="sp"></td>'
       +cell(r.defBreach, c.defBreach)+cell(u.defFouls, c.defFouls)+'<td class="sp"></td>'+cell(u.contactTackles, c.contactTackles)+cell(u.hits)+'<td class="sp"></td>'
       +(u.ko?cell(ko(u.ko.short))+cell(ko(u.ko.medium))+cell(ko(u.ko.long))+cell(ko(u.ko.total))+cell(pc(u.ko.total), c.ko_total):dash+dash+dash+dash+dash)+'<td class="sp"></td>'
       +(t.ko?cell(ko(t.ko.short))+cell(ko(t.ko.medium))+cell(ko(t.ko.long))+cell(ko(t.ko.total))+cell(pc(t.ko.total), c.oppKoPct):dash+dash+dash+dash+dash)+'<td class="sp"></td>'
       +cell(u.attacks)+cell(u.shots, c.shots)+cell(u.total)+cell(u.attacks==null?null:u.scores+'/'+u.attacks)+cell(u.atkProd==null?null:u.atkProd.toFixed(2))+'<td class="sp"></td>'
-      +cell(mmss(u.possSecs))+cell(mmss(t.possSecs))+cell(u.possN)+cell(u.possProd==null?null:u.possProd.toFixed(2))+'</tr>'; });
+      +cell(mmss(u.possSecs))+cell(mmss(t.possSecs),'ot')+cell(u.possN)+cell(u.possProd==null?null:u.possProd.toFixed(2))+'</tr>'; });
   // our win rate on every kickout box (ours, then theirs) — with the note that says so
   const ks=o=>o?['short','medium','long','total'].map(k=>cell(o[k].v==null?null:o[k].v+'%', o[k].col)).join('')+'<td class="d"></td>':dash+dash+dash+dash+dash;
   h+='<tr class="ks" data-row="kosum"><td class="rw" colspan="10" style="text-align:right;padding-right:10px">'+esc(U)+' WIN RATE ON EVERY KICKOUT → <span style="color:var(--t2)">our own, then '+esc(T)+'’s (the share of THEIR kickouts that '+esc(U)+' won)</span></td><td class="sp"></td>'+ks(m.koSum.ours)+'<td class="sp"></td>'+ks(m.koSum.theirs)+'<td class="sp"></td><td class="d" colspan="5" style="background:transparent"></td><td class="sp"></td><td class="d" colspan="4" style="background:transparent"></td></tr>';
@@ -150,6 +182,8 @@ function render(){
   document.getElementById('msg').style.display='none';
 }
 document.getElementById('lenSeg').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b||!GAME) return; store.set('coh_coach_len_'+GAME_ID, b.dataset.l); render(); });
+document.getElementById('skinBtn').addEventListener('click',()=>{ const n=skin()==='bright'?'dark':'bright'; try{ localStorage.setItem('coh_coach_skin', n); }catch(_){ } Q.delete('skin'); applySkin(); });
+applySkin();
 document.getElementById('swapBtn').addEventListener('click',()=>{ if(!GAME) return; const cur=ourTeam(); store.set('coh_coach_our_'+GAME_ID, String(cur).toUpperCase()===String(GAME.homeTeam).toUpperCase()?GAME.awayTeam:GAME.homeTeam); render(); });
 async function boot(){
   const msg=document.getElementById('msg');
