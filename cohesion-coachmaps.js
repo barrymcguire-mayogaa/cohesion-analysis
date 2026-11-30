@@ -5,6 +5,8 @@
  *
  *   cohCoachMaps.OUTCOMES                      the known outcomes, in order, with their colours
  *   cohCoachMaps.colourOf(outcome)             -> the marker colour (an outcome not in the list: grey)
+ *   cohCoachMaps.koSvg(kickouts, {ring(ko)})   -> the kickout landing map (the Dashboard's kickout chart geometry, copied verbatim
+ *                                                 too): green = kept by the kicking team, red = lost
  *   cohCoachMaps.shotSvg(shots, {ring(shot)})  -> the <svg>: circle = open play, square = dead ball; ring() gives the
  *                                                 outline colour (the team's, when both teams are shown)
  */
@@ -56,6 +58,44 @@ function shotPitchArt(){
   return s;
 }
 // ── end shot map geometry ──
+// ── Kickout chart geometry: TRUE metric scale (shared verbatim by code-room.html and
+// cohesion-graphics.js — test_ko_scale.js checks the two copies are identical) ──
+// The chart shows the kicking goal line (top) to the far 45 m line (bottom), 84 m wide,
+// drawn as a 140 m pitch (KO_DRAW_M): 13, 20, 45 and 65 m, then halfway (dashed) at 70 m,
+// the far 65 at 75 m — the two 65s sit 5 m either side of halfway — and the far 45 at
+// 95 m, the bottom edge (KO_VIEW_M). 100-wide viewBox, 1.2 margin.
+// STORED POSITIONS: Y-KOs is "% of 137 from the kicking goal", i.e. metres = Y x 1.37.
+// KO_UNIT_M = 137 is that UNIT — it is not the length of the drawn pitch, and it must not
+// change (every stored kickout, length band and zone depends on it). A kickout plots at
+// its stored metres on this picture; nothing is converted.
+// KO_KY is the scale the chart has always had (86.6 units for 92 m), so everything from
+// the goal line to the near 65 is exactly where it was; the box is simply 3 m taller.
+const KO_PM=1.2, KO_VIEW_M=95, KO_UNIT_M=137, KO_DRAW_M=140, KO_WIDTH_M=84;
+const KO_KY=86.6/92, KO_KX=(100-2*KO_PM)/KO_WIDTH_M;   // viewBox units per metre, down / across
+const KO_VB_H=+(2*KO_PM+KO_VIEW_M*KO_KY).toFixed(2);   // viewBox height (91.82)
+function koMY(m){ return KO_PM+m*KO_KY; }                                   // metres from the kicking goal -> viewBox y
+function koMX(m){ return KO_PM+m*KO_KX; }                                   // metres from the left touchline -> viewBox x
+function koPlotY(y){ return koMY(Math.max(0, Math.min(KO_VIEW_M, y*KO_UNIT_M/100))); }   // stored Y -> viewBox y (clamped to the view)
+function koLabelToView(y){ return koPlotY(y)/KO_VB_H*100; }                 // stored Y -> % down the drawn chart
+function koViewToLabel(v){ return Math.max(0, Math.min(KO_VIEW_M, (v*KO_VB_H/100-KO_PM)/KO_KY))*100/KO_UNIT_M; }   // % down the drawn chart -> stored Y
+function koPitchArt(){
+  const W='rgba(255,255,255,.92)', f=n=>(+n.toFixed(2)), c=KO_WIDTH_M/2, x0=KO_PM, x1=100-KO_PM, y0=koMY(0), y20=f(koMY(20));
+  const ln=(m,o)=>'<line x1="'+x0+'" y1="'+f(koMY(m))+'" x2="'+x1+'" y2="'+f(koMY(m))+'" stroke="'+W+'" stroke-width="'+((o&&o.w)||.8)+'"'+(o&&o.dash?' stroke-dasharray="3.2,2.4"':'')+'/>';
+  const arc=(r,half,w)=>'<path d="M '+f(koMX(c-half))+' '+y20+' A '+f(r*KO_KX)+' '+f(r*KO_KY)+' 0 0 0 '+f(koMX(c+half))+' '+y20+'" fill="none" stroke="'+W+'" stroke-width="'+w+'"/>';
+  let s=''; const band=KO_VIEW_M*KO_KY/9;
+  for(let i=0;i<9;i++) s+='<rect x="'+x0+'" y="'+f(y0+i*band)+'" width="'+f(x1-x0)+'" height="'+f(band)+'" fill="'+(i%2?'#2e7a24':'#35862a')+'"/>';
+  s+='<rect x="'+x0+'" y="'+y0+'" width="'+f(x1-x0)+'" height="'+f(KO_VIEW_M*KO_KY)+'" fill="none" stroke="'+W+'" stroke-width="1"/>'
+    +'<line x1="'+f(koMX(c-9.5))+'" y1="'+y0+'" x2="'+f(koMX(c-9.5))+'" y2="'+f(koMY(13))+'" stroke="'+W+'" stroke-width=".8"/>'      // large rectangle: 19 m x 13 m
+    +'<line x1="'+f(koMX(c+9.5))+'" y1="'+y0+'" x2="'+f(koMX(c+9.5))+'" y2="'+f(koMY(13))+'" stroke="'+W+'" stroke-width=".8"/>'
+    +'<rect x="'+f(koMX(c-7))+'" y="'+y0+'" width="'+f(14*KO_KX)+'" height="'+f(4.5*KO_KY)+'" fill="none" stroke="'+W+'" stroke-width=".8"/>'   // small rectangle: 14 m x 4.5 m
+    +'<circle cx="'+f(koMX(c))+'" cy="'+f(koMY(11))+'" r=".7" fill="'+W+'"/>'                                                        // penalty spot: 11 m
+    +ln(13)+ln(20)
+    +arc(13, 13, .9)                                                                                                                  // the D: 13 m radius on the 20 m line
+    +arc(40, Math.sqrt(40*40-20*20), 1)                                                                                               // 40 m arc, centred on the goal, from the 20 m line
+    +ln(45)+ln(65)+ln(KO_DRAW_M/2, {w:1, dash:true})+ln(KO_DRAW_M-65);   // near 65, halfway 70 (dashed), far 65 at 75
+  return s;
+}
+// ── end kickout chart geometry ──
   var OUTCOMES=[['1 POINT','#ffffff','1 point'],['2 POINT','#f97316','2 point'],['GOAL','#ffd700','Goal'],['WIDE','#ef4444','Wide'],['SHORT','#f472b6','Short'],['BLOCKED','#a855f7','Blocked'],
     ['SAVE','#38bdf8','Saved'],['WOODWORK','#8b5a2b','Woodwork'],['45','#14b8a6','45']];
   function keyOf(o){ o=String(o||'').toUpperCase().trim(); if(/^SAVE/.test(o)) return 'SAVE'; if(/WOODWORK|POST|CROSSBAR/.test(o)) return 'WOODWORK'; if(/^.?45$/.test(o)) return '45'; return o; }
@@ -68,5 +108,13 @@ function shotPitchArt(){
     var marks=(shots||[]).filter(function(s){ return s.x!=null&&s.y!=null; }).map(function(s){ var ring=o.ring?o.ring(s):'#111';
       return '<g class="shot" data-id="'+String(s.id).replace(/"/g,'')+'" style="cursor:pointer">'+glyph(+s.x, +s.y*0.75, s.deadball, colourOf(s.outcome), ring, 1.25, o.ring?.6:.4)+'</g>'; }).join('');
     return '<svg id="shotSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 '+SHOT_VB_H+'" style="width:100%;height:100%;background:#256e17;border-radius:10px;display:block">'+shotPitchArt()+'<g id="shotMarks">'+marks+'</g></svg>'; }
-  root.cohCoachMaps={OUTCOMES:OUTCOMES, keyOf:keyOf, colourOf:colourOf, nameOf:nameOf, glyph:glyph, shotSvg:shotSvg, shotMY:shotMY, shotMX:shotMX};
+  // 🥅 the kickout landing map: green = the kicking team kept it, red = lost it. The kicking goal is at the top; a landing
+  // past the far 45 sits on the bottom edge (the chart's own rule). The faint dashed lines are the thirds of the width.
+  var KO_WON='#22c55e', KO_LOST='#ef4444';
+  function koSvg(kos, o){ o=o||{}; var f=function(n){ return (+n).toFixed(2); }, y0=koMY(0), y1=koMY(KO_VIEW_M);
+    var guide=[33.3,66.7].map(function(x){ return '<line x1="'+x+'" y1="'+f(y0)+'" x2="'+x+'" y2="'+f(y1)+'" stroke="rgba(255,255,255,.3)" stroke-width=".35" stroke-dasharray="1.2 1.4"/>'; }).join('');
+    var marks=(kos||[]).filter(function(k){ return k.x!=null&&k.y!=null; }).map(function(k){ var ring=o.ring?o.ring(k):'#111';
+      return '<g class="shot ko" data-id="'+String(k.id).replace(/"/g,'')+'" style="cursor:pointer">'+glyph(+k.x, koPlotY(+k.y), false, k.won?KO_WON:KO_LOST, ring, 1.25, o.ring?.6:.4)+'</g>'; }).join('');
+    return '<svg id="koSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 '+KO_VB_H+'" style="width:100%;height:100%;background:#256e17;border-radius:10px;display:block">'+koPitchArt()+guide+'<g id="koMarks">'+marks+'</g></svg>'; }
+  root.cohCoachMaps={KO_WON:KO_WON, KO_LOST:KO_LOST, koSvg:koSvg, KO_VB_H:KO_VB_H, OUTCOMES:OUTCOMES, keyOf:keyOf, colourOf:colourOf, nameOf:nameOf, glyph:glyph, shotSvg:shotSvg, shotMY:shotMY, shotMX:shotMX};
 })(typeof window!=='undefined'?window:globalThis);

@@ -220,7 +220,33 @@
       if(xy){ depth=Math.max(0,depthOf(xy.y)); const lat=(xy.x-50)*0.878; dist=Math.sqrt(lat*lat+depth*depth); area=depth<20?'in20':dist<40?'mid':'arc'; }
       return {id:e.id, team:tm(e), ours:tm(e)===OUR, half:e.half, clock:clock(e), at:(HT[e.half]||'')+' '+mm(clock(e)), outcome:o, pts:p, scored:p>0, deadball:db, dbType:lab(e,'Deadball Shot Type'),
         attempt:lab(e,'Shot Attempts'), player:e.player||'', x:xy?xy.x:null, y:xy?xy.y:null, dist:dist==null?null:Math.round(dist), area:area}; });
-    return { notes:notes, shotList:shotList, our:OUR, opp:OPP, home:HOME, away:AWAY, halfLen:halfLen, splitMins:SP.mins, starts:starts, startFrom:startFrom, played:played, has:has, targets:targets,
+    // ── 🥅 THE KICKOUTS MAP: every kickout once — who took it, kept or lost, how (clean / break / free / sideline), its
+    // length as tagged, and where it landed when the tag has a location. A stored landing is X = % across (left of the
+    // picture = 0, kicking goal at the top), Y = % of 137 m from the kicking goal (cohesion-graphics.js, the kickout chart
+    // geometry); the side of the pitch is the picture's third, as Analysis counts its zones (x < 33.3 left, < 66.7 centre).
+    // WHAT CAME FROM IT follows Analysis (its kickout chains): each SHOT SOURCE / SCORE SOURCE row tagged OWN KICKOUT or
+    // OPP KICKOUT belongs to the last kickout before it (a row may start up to 5 s before its kickout; failing that, the kickout
+    // that starts within the row's first 15 s) — when that kickout
+    // agrees with the tag (own = the kicker kept it and is shooting; opp = the kicker lost it). One that does not is counted
+    // in koSrc.unmatched, never guessed.
+    const koTypeOf=o=>{ const K=UP(o); return /BREAK/.test(K)?'break':/FREE/.test(K)?'free':/SIDE\s*LINE|(^|\s)SL(\s|$)/.test(K)?'sideline':/CLEAN/.test(K)?'clean':'unspecified'; };
+    const koList=S.filter(e=>base(e)==='KO').map(e=>{ const T=tm(e), o=UP(e.outcome||lab(e,'Kickout Outcomes')), xy=xyOf(e), len=koLen(e);
+      return {id:e.id, team:T, ours:T===OUR, half:e.half, clock:clock(e), at:(HT[e.half]||'')+' '+mm(clock(e)), t:+e.start||0, won:koWon(e), type:koTypeOf(o), outcome:o||'NOT GIVEN', len:len,
+        player:e.player||lab(e,'Kickout Taken By')||'', x:xy?xy.x:null, y:xy?xy.y:null, dist:xy?Math.round(xy.y*1.37):null, side:xy?(xy.x<33.3?'left':xy.x<66.7?'centre':'right'):null, follow:null}; });
+    const srcRows=S.filter(e=>/^(SCORE|SHOT) SOURCE$/.test(base(e))), koSrc={tagged:srcRows.length>0, unmatched:0};
+    if(koSrc.tagged){ koList.forEach(k=>{ k.follow={shots:0, scores:0, pts:0}; });
+      srcRows.forEach(e=>{ const T=tm(e), c=UP(lab(e,'Score Source Outcomes')||lab(e,'Shot Source Outcomes')||lab(e,'Source')), own=/OWN K/.test(c), opp=/OPP K/.test(c); if(!T||(!own&&!opp)) return;
+        const t=(+e.start||0)+5; let k=null; for(const q of koList){ if(q.half!==e.half) continue; if(q.t<=t) k=q; else break; }
+        const fits=q=>!!q&&(q.won?q.team:(q.team===HOME?AWAY:HOME))===T&&own===q.won;
+        // …a row logged a little earlier still (seen 6–8 s before its kickout): the kickout that starts inside the row's first 15 s
+        if(!fits(k)){ const end=+e.end||t; k=koList.find(q=>q.half===e.half&&q.t>t&&q.t<=t+10&&q.t<end)||null; }
+        if(!fits(k)){ koSrc.unmatched++; return; }
+        k.follow.shots++;
+        if(base(e)==='SCORE SOURCE'){ let p=SCORE[lab(e,'Score Source Score Outcomes')]||0;
+          if(!p){ const end=+e.end||+e.start||0, st=+e.start||0; let best=null;
+            scoringShots[T].forEach(x=>{ const tt=+x.start||0; if(tt>=st-2&&tt<=end+5){ const d=Math.abs((+x.end||tt)-end); if(!best||d<best.d) best={d:d, p:x.p}; } }); if(best) p=best.p; }
+          k.follow.scores++; k.follow.pts+=p; } }); }
+    return { notes:notes, shotList:shotList, koList:koList, koSrc:koSrc, our:OUR, opp:OPP, home:HOME, away:AWAY, halfLen:halfLen, splitMins:SP.mins, starts:starts, startFrom:startFrom, played:played, has:has, targets:targets,
       rows:rows, full:ft, koSum:koSum, koShare:koShare,
       momentum:rows.filter(r=>r.kind==='split'||r.kind==='added').map(r=>({key:r.key, label:r.kind==='added'?'Added':r.range, half:r.half, us:r.us.attacks, them:r.them.attacks})) };
   }

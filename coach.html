@@ -71,7 +71,9 @@ html.coach-live .back{display:none}
 html[data-skin="bright"] .nbox{background:#1c1c1c;border-color:#444}html[data-skin="bright"] .nrow{background:#fff;color:#111;border-left-width:6px}html[data-skin="bright"] .nrow .t{color:#555}
 html[data-skin="bright"] .nrow.g{border-left-color:#12a012}html[data-skin="bright"] .nrow.r{border-left-color:#f2200e}html[data-skin="bright"] .nrow.on{background:#fdf7c4}
 /* ── the SHOOTING tab ── */
-#pShoot{padding:8px 18px 0}
+#pShoot,#pKo{padding:8px 18px 0}
+.sgrid.kgrid{grid-template-columns:817px 1fr}
+table.st.k4 td{font-size:14px}.kdot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin:0 3px 0 8px;border:1px solid #111}
 .sbar{display:flex;align-items:center;gap:10px;height:34px;margin-bottom:8px}
 .sbar .seg button{padding:7px 12px}.sbar .seg button.on{background:var(--accent);color:#06121c}.sbar .lbl{font:700 11px 'Barlow Condensed';letter-spacing:1.4px;color:var(--t2)}
 .sgrid{display:grid;grid-template-columns:1000px 1fr;gap:12px;height:750px}
@@ -85,6 +87,7 @@ html[data-skin="bright"] table.st td.l{background:#3a3a3a;color:#fff;font-weight
 .scard .big{font-size:20px;color:var(--t1);letter-spacing:1px}.scard .row{display:flex;gap:8px;align-items:center;margin-top:3px}.scard b{color:var(--t1)}
 html[data-skin="bright"] .scard{color:#d5d5d5}html[data-skin="bright"] .scard .big,html[data-skin="bright"] .scard b{color:#fff}
 g.shot.sel circle,g.shot.sel rect{stroke:#00e5ff;stroke-width:1}
+.knote{font:600 11.5px Barlow;color:var(--t3);padding:3px 2px 0}html[data-skin="bright"] .knote{color:#cfcfcf}
 .scard svg{width:18px;height:18px;flex:0 0 18px;vertical-align:-3px}.scard{min-height:0;overflow:hidden}
 #msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 18px 'Barlow Condensed';letter-spacing:1px;color:var(--t2);text-align:center;padding:40px}
 
@@ -123,7 +126,7 @@ html[data-skin="bright"] .foot{color:#aaa}html[data-skin="bright"] .foot b{color
     <a class="back" id="backBtn" href="library.html">← LIBRARY</a>
     <div class="brand">COHESION</div><span class="pill">COACHES' DASHBOARD</span><span class="pill q" id="state">STORED GAME</span>
     <div class="sc" id="score"></div>
-    <div class="tabs" id="tabs"><div class="on tab" data-tab="splits">SPLITS</div><div class="tab" data-tab="shoot">SHOOTING</div><div class="soon" title="Coming next">KICKOUTS</div><div class="soon" title="Coming next">TEAM SHEETS</div></div>
+    <div class="tabs" id="tabs"><div class="on tab" data-tab="splits">SPLITS</div><div class="tab" data-tab="shoot">SHOOTING</div><div class="tab" data-tab="ko">KICKOUTS</div><div class="soon" title="Coming next">TEAM SHEETS</div></div>
     <div class="seg" id="lenSeg" title="Minutes in a half — changes this screen only"><button data-l="35">35 MIN</button><button data-l="30">30 MIN</button></div>
     <div class="seg" title="Which team is ours (left, green)"><button id="swapBtn">⇄ OUR TEAM</button></div>
     <div class="seg"><button id="skinBtn">🌙 DARK</button></div>
@@ -132,6 +135,7 @@ html[data-skin="bright"] .foot{color:#aaa}html[data-skin="bright"] .foot b{color
   <div class="low" id="low"></div>
   <div class="notes" id="notes"></div></div>
   <div id="pShoot" style="display:none"></div>
+  <div id="pKo" style="display:none"></div>
   <div class="foot" id="foot"></div>
   <div id="warn"></div>
   <div id="msg">Loading…</div>
@@ -175,8 +179,8 @@ const ko=a=>a?a[0]+'/'+a[1]:null, pc=a=>a&&a[1]?Math.round(100*a[0]/a[1])+'%':nu
 function ourTeam(){ const k=store.get('coh_coach_our_'+GAME_ID); if(k) return k; const h=String(GAME.homeTeam||''), a=String(GAME.awayTeam||''), mine=String((window.cohesionTeamName&&cohesionTeamName())||'').toUpperCase();
   return mine&&a.toUpperCase()===mine?a:h; }
 function halfLen(){ const k=+store.get('coh_coach_len_'+GAME_ID); return k===30||k===35?k:(+GAME.halfLen===30?30:35); }
-let TAB='splits', SH={team:'us', split:'all', sel:null};
-function showTab(){ document.querySelectorAll('#tabs .tab').forEach(d=>d.classList.toggle('on', d.dataset.tab===TAB)); document.getElementById('pSplits').style.display=TAB==='splits'?'':'none'; document.getElementById('pShoot').style.display=TAB==='shoot'?'':'none'; }
+let TAB='splits', SH={team:'us', split:'all', sel:null}, KO={team:'us', split:'all', sel:null};
+function showTab(){ document.querySelectorAll('#tabs .tab').forEach(d=>d.classList.toggle('on', d.dataset.tab===TAB)); document.getElementById('pSplits').style.display=TAB==='splits'?'':'none'; document.getElementById('pShoot').style.display=TAB==='shoot'?'':'none'; document.getElementById('pKo').style.display=TAB==='ko'?'':'none'; }
 // 🎯 the SHOOTING tab: one pitch (our team / theirs / both), filtered by half or split; every outcome its own colour
 function renderShoot(m, usName, themName){
   const U=usName.toUpperCase(), T=themName.toUpperCase(), M=cohCoachMaps;
@@ -217,6 +221,63 @@ function renderShoot(m, usName, themName){
     +'<div class="box" data-box="sh-types"><div class="bt">Open play v dead ball · scores / shots · efficiency</div>'+typeT+'</div>'
     +'<div class="box scard" data-box="sh-card" id="shCard">'+card+'</div></div></div>';
   if(S){ const g=[...document.querySelectorAll('#shotMarks g.shot')].find(x=>x.dataset.id===String(S.id)); if(g){ g.classList.add('sel'); g.parentNode.appendChild(g); } }
+}
+// 🥅 the KICKOUTS tab: one pitch (our kickouts / theirs / both), filtered by half or split; green = kept by the kicking
+// team, red = lost. Beside it: by length (against the targets), by side of the pitch, by outcome type, what came from it.
+function renderKo(m, usName, themName){
+  const U=usName.toUpperCase(), T=themName.toUpperCase(), M=cohCoachMaps, tg=m.targets||{};
+  const rows=m.rows.filter(r=>r.kind!=='full'); if(KO.split!=='all'&&!rows.some(r=>r.key===KO.split)) KO.split='all';
+  const R=rows.find(r=>r.key===KO.split)||null, inSplit=k=>!R||(k.half===R.half&&k.clock>=R.from&&k.clock<R.to);
+  const all=(m.koList||[]).filter(inSplit), mine=t=>all.filter(k=>t==='us'?k.ours:!k.ours);
+  const shown=KO.team==='both'?all:mine(KO.team), located=shown.filter(k=>k.x!=null), noLoc=shown.length-located.length;
+  if(KO.sel!=null&&!located.some(k=>String(k.id)===String(KO.sel))) KO.sel=null;
+  const chip=(k,l,t)=>'<button data-split="'+k+'"'+(KO.split===k?' class="on"':'')+(t?' title="'+esc(t)+'"':'')+'>'+esc(l)+'</button>';
+  const chips=chip('all','ALL')+rows.filter(r=>r.kind==='half').map(r=>chip(r.key, r.label.toUpperCase())).join('')
+    +rows.filter(r=>r.kind!=='half').map(r=>chip(r.key, r.kind==='split'?r.label.replace('Split ','S'):r.kind==='added'?(/2nd/.test(r.half)?'2H +':'1H +'):r.label.replace('Extra time ','ET'), r.label+(r.range?' · '+r.range+' min':''))).join('');
+  const tb=(k,l)=>'<button data-team="'+k+'"'+(KO.team===k?' class="on"':'')+'>'+esc(l)+'</button>';
+  const us=mine('us'), them=mine('them'), won=L=>L.filter(k=>k.won).length, pct=L=>L.length?Math.round(100*won(L)/L.length):null;
+  const txt=L=>L.length?won(L)+'/'+L.length+' · '+pct(L)+'%':'–';
+  // our kickouts: the % we kept against its target; theirs: the % WE won against its target (the cell still reads their kept / taken)
+  const td=(L,t,theirs)=>{ const v=pct(L), c=(t&&v!=null)?cohCoach.colour(t, theirs?100-v:v):''; return '<td'+(c?' class="'+c+'"':'')+'>'+txt(L)+'</td>'; };
+  const head='<tr><th style="width:34%"></th><th class="us">'+esc(U.slice(0,8))+' KICKOUTS</th><th class="them">'+esc(T.slice(0,8))+' KICKOUTS</th></tr>';
+  const LEN=[['short','SHORT','Short'],['medium','MEDIUM','Medium'],['long','LONG','Long']];
+  const lenT='<table class="st k4" data-t="kolen">'+head+LEN.map(l=>'<tr data-l="'+l[0]+'"><td class="l">'+l[1]+'</td>'+td(us.filter(k=>k.len===l[0]), tg['ko'+l[2]])+td(them.filter(k=>k.len===l[0]), tg['oppKo'+l[2]], true)+'</tr>').join('')
+    +((us.concat(them)).some(k=>k.len==='other')?'<tr data-l="other"><td class="l">LENGTH NOT TAGGED</td>'+td(us.filter(k=>k.len==='other'))+td(them.filter(k=>k.len==='other'))+'</tr>':'')
+    +'<tr data-l="total"><td class="l">TOTAL</td>'+td(us, tg.koTotal)+td(them, tg.oppKoTotal, true)+'</tr></table>';
+  const SIDE=[['left','LEFT'],['centre','CENTRE'],['right','RIGHT']];
+  const sideT='<table class="st k4" data-t="koside">'+head+SIDE.map(x=>'<tr data-s="'+x[0]+'"><td class="l">'+x[1]+'</td>'+td(us.filter(k=>k.side===x[0]))+td(them.filter(k=>k.side===x[0]))+'</tr>').join('')
+    +((us.concat(them)).some(k=>!k.side)?'<tr data-s="none"><td class="l">NO LOCATION TAGGED</td>'+td(us.filter(k=>!k.side))+td(them.filter(k=>!k.side))+'</tr>':'')+'</table>';
+  const TYPES=[['clean','CLEAN'],['break','BREAK'],['free','FREE'],['sideline','SIDELINE'],['unspecified','NOT GIVEN']];
+  const dot=w=>'<span class="kdot" style="background:'+(w?M.KO_WON:M.KO_LOST)+';margin-left:0"></span>';
+  const n=(L,w,t)=>L.filter(k=>k.won===w&&k.type===t).length;
+  const typeRows=[]; [true,false].forEach(w=>TYPES.forEach(t=>{ if(n(all,w,t[0])) typeRows.push('<tr data-o="'+(w?'won':'lost')+'-'+t[0]+'"><td class="l">'+dot(w)+(w?'KEPT':'LOST')+' · '+t[1]+'</td><td>'+n(us,w,t[0])+'</td><td>'+n(them,w,t[0])+'</td></tr>'); }));
+  const typeT='<table class="st k4" data-t="kotype">'+head+(typeRows.join('')||'<tr><td class="l">NO KICKOUTS</td><td>–</td><td>–</td></tr>')+'</table>';
+  // what came from it — in each column the team that had the ball: from its own kickouts it kept, and from the other team's it won
+  const fol=L=>{ const a=L.reduce((x,k)=>k.follow?[x[0]+k.follow.shots, x[1]+k.follow.scores, x[2]+k.follow.pts]:x,[0,0,0]); return a[0]+' shot'+(a[0]===1?'':'s')+' · '+a[1]+' score'+(a[1]===1?'':'s')+' · '+a[2]+' pt'+(a[2]===1?'':'s'); };
+  const kept=L=>L.filter(k=>k.won), lost=L=>L.filter(k=>!k.won);
+  const folT=m.koSrc&&m.koSrc.tagged
+    ?'<table class="st k4" data-t="kofollow"><tr><th style="width:34%"></th><th class="us">'+esc(U.slice(0,8))+'</th><th class="them">'+esc(T.slice(0,8))+'</th></tr>'
+      +'<tr data-f="own"><td class="l">OWN KICKOUTS KEPT</td><td>'+fol(kept(us))+'</td><td>'+fol(kept(them))+'</td></tr>'
+      +'<tr data-f="opp"><td class="l">OPP KICKOUTS WON</td><td>'+fol(lost(them))+'</td><td>'+fol(lost(us))+'</td></tr></table>'
+      +(m.koSrc.unmatched?'<div class="knote" id="koUnm">'+m.koSrc.unmatched+' source tag'+(m.koSrc.unmatched===1?'':'s')+' in the game say'+(m.koSrc.unmatched===1?'s':'')+' “kickout” but disagree with the kickout before '+(m.koSrc.unmatched===1?'it':'them')+' — not counted</div>':'')
+    :'<div class="knote" id="koNoSrc">Not available: this game has no shot / score source tags</div>';
+  const S=KO.sel!=null?located.find(k=>String(k.id)===String(KO.sel)):null;
+  const tname=k=>tc(k.ours?usName:themName), oname=k=>tc(k.ours?themName:usName);
+  const card=S?'<div class="big">'+dot(S.won)+' '+(S.won?'KEPT':'LOST')+' · '+esc((TYPES.find(t=>t[0]===S.type)||['',''])[1])+' · '+esc(tname(S).toUpperCase())+' KICKOUT</div>'
+      +'<div class="row"><b>'+esc(S.at)+'</b>'+(S.player?' · '+esc(S.player):'')+' · '+(S.won?'kept by '+esc(tname(S)):'won by '+esc(oname(S)))+'</div>'
+      +'<div class="row">'+(S.len==='other'?'Length not tagged':tc(S.len)+' (as tagged)')+' · landed about <b>'+S.dist+' m</b> out, '+esc(S.side)+'</div>'
+      +(S.follow?'<div class="row">'+(S.follow.shots?'Then: '+S.follow.shots+' shot'+(S.follow.shots===1?'':'s')+', '+(S.follow.scores?S.follow.pts+' pt'+(S.follow.pts===1?'':'s')+' scored':'no score')+' by '+esc(S.won?tname(S):oname(S)):'No shot tagged from it')+'</div>':'')
+    :'<div style="margin:auto;color:var(--t3);font:600 12.5px Barlow">Tap a kickout on the pitch for its details</div>';
+  const ring=KO.team==='both'?(k=>k.ours?'#0b3d91':'#111'):null;
+  document.getElementById('pKo').innerHTML='<div class="sbar"><span class="lbl">KICKOUTS</span><div class="seg" id="koTeam">'+tb('us',U)+tb('them',T)+tb('both','BOTH')+'</div><span class="lbl" style="margin-left:14px">PERIOD</span><div class="seg" id="koSplit">'+chips+'</div>'
+      +'<span class="lbl" style="margin-left:auto;color:var(--t3);letter-spacing:.5px;text-transform:none;font:600 11.5px Barlow">'+located.length+' kickout'+(located.length===1?'':'s')+' on the pitch · kicking goal at the top<span class="kdot" style="background:'+M.KO_WON+'"></span>kept<span class="kdot" style="background:'+M.KO_LOST+'"></span>lost'+(KO.team==='both'?' · blue outline = '+esc(usName)+', black = '+esc(themName):'')+'</span></div>'
+    +'<div class="sgrid kgrid"><div class="spitch">'+M.koSvg(located, {ring:ring})+(noLoc?'<div class="none" id="koNoLoc">'+noLoc+' kickout'+(noLoc===1?'':'s')+' with no location tagged (counted on the right, not drawn)</div>':'')+'</div>'
+    +'<div class="sside"><div class="box" data-box="ko-len"><div class="bt">By length · kept / taken · '+esc(R?R.label+(R.range?' ('+R.range+' min)':''):'whole game')+' · colour = against our targets</div>'+lenT+'</div>'
+    +'<div class="box" data-box="ko-side"><div class="bt">By side of the pitch, as drawn · kept / taken</div>'+sideT+'</div>'
+    +'<div class="box" data-box="ko-type"><div class="bt">By outcome</div>'+typeT+'</div>'
+    +'<div class="box" data-box="ko-follow"><div class="bt">What came from it · shots, scores and points that followed</div>'+folT+'</div>'
+    +'<div class="box scard" data-box="ko-card" id="koCard">'+card+'</div></div></div>';
+  if(S){ const g=[...document.querySelectorAll('#koMarks g.shot')].find(x=>x.dataset.id===String(S.id)); if(g){ g.classList.add('sel'); g.parentNode.appendChild(g); } }
 }
 function render(){
   const our=ourTeam(), len=halfLen();
@@ -276,14 +337,18 @@ function render(){
   const sf=Object.keys(m.starts).map(hf=>hf+' timed from '+(m.startFrom[hf]==='first event'?'its first tag':m.startFrom[hf]==='meta'?'the game’s start time':'the time given')).join(' · ');
   const noArea=ft.us.foulsNoArea?' · <b>'+ft.us.foulsNoArea+' foul'+(ft.us.foulsNoArea===1?'':'s')+' not located</b> (not in Def. Fouls)':'';
   document.getElementById('foot').innerHTML='<span>'+esc(GAME.title||'')+' · '+esc(GAME.competition||'')+' '+esc(GAME.round||'')+' · '+esc(GAME.date||'')+'</span><span>Splits follow COHESION’s continuous clock: '+len+'-minute halves, '+m.splitMins.map((x,i)=>(i?m.splitMins[i-1]:0)+'–'+x).join(', ')+', then added time</span><span>'+esc(sf)+noArea+'</span><span>– = not tagged in this game</span>';
-  renderShoot(m, usName, themName); showTab();
+  renderShoot(m, usName, themName); renderKo(m, usName, themName); showTab();
   document.getElementById('msg').style.display='none';
 }
 document.getElementById('tabs').addEventListener('click', e=>{ const d=e.target.closest('.tab'); if(!d) return; TAB=d.dataset.tab; try{ sessionStorage.setItem('coh_coach_tab', TAB); }catch(_){} showTab(); });
-try{ const t=sessionStorage.getItem('coh_coach_tab'); if(t==='shoot'||t==='splits') TAB=t; }catch(_){}
+try{ const t=sessionStorage.getItem('coh_coach_tab'); if(t==='shoot'||t==='splits'||t==='ko') TAB=t; }catch(_){}
 document.getElementById('pShoot').addEventListener('click', e=>{ if(!MODEL) return;
   const b=e.target.closest('button'), g=e.target.closest('g.shot');
   if(b&&b.dataset.team){ SH.team=b.dataset.team; } else if(b&&b.dataset.split){ SH.split=b.dataset.split; } else if(g){ SH.sel=SH.sel===g.dataset.id?null:g.dataset.id; } else return;
+  render(); });
+document.getElementById('pKo').addEventListener('click', e=>{ if(!MODEL) return;
+  const b=e.target.closest('button'), g=e.target.closest('g.shot');
+  if(b&&b.dataset.team){ KO.team=b.dataset.team; } else if(b&&b.dataset.split){ KO.split=b.dataset.split; } else if(g){ KO.sel=KO.sel===g.dataset.id?null:g.dataset.id; } else return;
   render(); });
 document.getElementById('lenSeg').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b||!GAME) return; store.set('coh_coach_len_'+GAME_ID, b.dataset.l); render(); });
 document.getElementById('skinBtn').addEventListener('click',()=>{ const n=skin()==='bright'?'dark':'bright'; try{ localStorage.setItem('coh_coach_skin', n); }catch(_){ } Q.delete('skin'); applySkin(); });
