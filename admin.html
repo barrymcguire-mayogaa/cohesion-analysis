@@ -189,6 +189,24 @@ a.mode-btn{text-align:center;text-decoration:none;}
 }
 .roster-input:focus{border-color:var(--accent);}
 .roster-input.changed{background:var(--accent-bg);border-color:var(--accent);}
+
+/* Re-parse: finding the game — the two sides, the sections, competition headings */
+#rpBar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px;}
+.rp-seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;}
+.rp-b{font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:1px;text-transform:uppercase;background:transparent;color:var(--t2);border:0;padding:8px 14px;cursor:pointer;}
+.rp-seg .rp-b+.rp-b{border-left:1px solid var(--border);}
+.rp-b.on{background:var(--accent);color:#06121c;}
+.rp-b span{font-weight:600;opacity:.75;margin-left:4px;}
+.rp-h{position:sticky;top:0;z-index:1;background:var(--bg,#14141b);padding:7px 14px;font:800 12px 'Barlow Condensed',sans-serif;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent);border-bottom:1px solid var(--border);}
+.rp-h span{color:var(--t3);font-weight:600;margin-left:4px;}
+.rp-row{padding:9px 14px;border-bottom:1px solid var(--border);cursor:pointer;display:flex;flex-direction:column;gap:3px;}
+.rp-row:hover,.rp-row:focus{background:var(--hover);outline:none;}
+.rp-t{font:600 13px 'Barlow Condensed',sans-serif;color:var(--t1);}
+.rp-m{font-size:11px;color:var(--t3);}
+.rp-nf{font:700 10px 'Barlow Condensed',sans-serif;letter-spacing:.8px;text-transform:uppercase;color:#f59e0b;border:1px solid #f59e0b;border-radius:5px;padding:1px 5px;margin-left:6px;}
+#rpPicked{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px;padding:9px 12px;border:1px solid var(--accent);border-radius:8px;font-size:13px;color:var(--t1);}
+#rpPicked span{display:block;font-size:11px;color:var(--t3);margin-top:2px;}
+#rpPicked .rp-b{border:1px solid var(--border);border-radius:7px;}
 </style>
 <script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
@@ -241,11 +259,13 @@ a.mode-btn{text-align:center;text-decoration:none;}
       </div>
     </div>
     <div class="field">
+      <div id="rpBar"></div>
+      <div id="rpPicked" style="display:none;"></div>
       <label>Search Games</label>
-      <input type="text" id="gameSearch" placeholder="Search by team, date, round, or competition…" oninput="filterReparseGames()" style="margin-bottom:4px;">
+      <input type="text" id="gameSearch" placeholder="Search by team, date, round, or competition…" oninput="rpShowList();filterReparseGames()" style="margin-bottom:4px;">
       <div id="gameDropdownList" style="
         border:1px solid var(--border);border-radius:7px;background:var(--card);
-        max-height:300px;overflow-y:auto;margin-bottom:12px;border-top:none;border-top-left-radius:0;border-top-right-radius:0;
+        max-height:440px;overflow-y:auto;margin-bottom:12px;border-top:none;border-top-left-radius:0;border-top-right-radius:0;
       ">
         <div style="padding:12px;color:var(--t3);font-size:12px;text-align:center;">Loading games…</div>
       </div>
@@ -974,16 +994,22 @@ function cohRoundHint(comp, inputId, listId){
 // A TRAINING session may be added with NO match file (Barry, Nov 2026): saved with its video and no events, tagged
 // later in Code Room. New games only — a re-parse always needs its file (or "skip XML").
 function trainIsComp(){ return /\bTRAINING\b/i.test(getCompetitionValue() || ''); }
-function trainNoFile(){ return !isReparse && !xmlFile && trainIsComp(); }
+// Any NEW game may too (Barry, 30 Nov 2026): a match is saved with its video and no events, marked "no match file yet"
+// (meta.noMatchFile), and its file is uploaded later in Re-parse Existing Game, where its start times are typed.
+function trainNoFile(){ return !isReparse && !xmlFile; }
+const NOFILE_NOTE = {
+  training: '<b style="color:var(--t1);">Training: the match file is optional.</b> With no file the session is saved with its video and no tags — add tags later in Code Room. Only the <b>1st start</b> is needed (empty = the start of the video); the 2nd start can stay empty.',
+  game: '<b style="color:var(--t1);">The match file is optional.</b> With no file the game is saved with its video and no tags, marked <b>No match file yet</b> in the Library. When you have the file: <b>Re-parse Existing Game</b> → pick the game → upload it and type the half start times. The start times can stay empty for now.'
+};
 function trainNoFileUi(){
-  const on = !isReparse && trainIsComp(), n = document.getElementById('trainNoFileNote'), b = document.getElementById('processBtn');
-  if(n) n.style.display = on ? '' : 'none';
+  const on = !isReparse, n = document.getElementById('trainNoFileNote'), b = document.getElementById('processBtn');
+  if(n){ n.style.display = on ? '' : 'none'; const k = trainIsComp() ? 'training' : 'game'; if(n.dataset.k !== k){ n.dataset.k = k; n.innerHTML = NOFILE_NOTE[k]; } }
   { const tr = trainIsComp(), a = document.getElementById('awayTeam'), l = a && a.previousElementSibling;   // one team is enough for Training
     if(a){ if(a.dataset.ph === undefined) a.dataset.ph = a.placeholder; a.placeholder = tr ? 'Leave empty for a session with one team' : a.dataset.ph; }
     if(l && l.tagName === 'LABEL'){ if(l.dataset.tx === undefined) l.dataset.tx = l.textContent; l.textContent = tr ? l.dataset.tx + ' (optional for Training)' : l.dataset.tx; } }
   if(on && !xmlFile){ const eb = document.getElementById('errorBox'); if(eb && /select a match data file/.test(eb.textContent)) hideError(); }   // that message no longer applies
   if(b && !xmlFile && !(document.getElementById('skipXmlCheck')||{}).checked) b.disabled = !on;
-  if(b){ if(!b.dataset.label) b.dataset.label = b.textContent.trim(); b.textContent = (on && !xmlFile) ? '💾 Save Training Session (no match file)' : b.dataset.label; }
+  if(b){ if(!b.dataset.label) b.dataset.label = b.textContent.trim(); b.textContent = (on && !xmlFile) ? (trainIsComp() ? '💾 Save Training Session (no match file)' : '💾 Save Game (no match file yet)') : b.dataset.label; }
 }
 function toggleAdminDiv(){
   const comp = document.getElementById('competition').value;
@@ -1324,61 +1350,64 @@ async function loadGamesForReparse(){
   }
 }
 
+// ── Finding the game (Barry, 30 Nov 2026): the Library's two sides (Competitions / Pre-Season & Training), one section at
+// a time (County / Club / U20s — only the ones this user has games in), and the list under competition headings.
+let rpSide = 'comp', rpSec = '';
+try{ if(localStorage.getItem('coh_rpSide') === 'pre') rpSide = 'pre'; }catch(_){}
+// the same reading of a game's kind as the Library's libKindOf (library.html) — '' = league / championship
+function rpKindOf(g){
+  const t = String((g && g.gameType) || '').toLowerCase().replace(/[^a-z]/g, '');
+  if(t === 'preseason' || t === 'training') return t;
+  if(t === 'challenge' || t === 'friendly' || t === 'challengefriendly') return 'challenge';
+  if(t === 'league' || t === 'championship') return '';
+  const c = String((g && g.competition) || '').toUpperCase();
+  if(/\bTRAINING\b/.test(c)) return 'training';
+  if(/\bFBD\b|\bO\s*['’`]?\s*BYRNE\b|\bMC\s*KENNA\b|\bMC\s*GRATH\b|\bPRE[\s-]*SEASON\b/.test(c)) return 'preseason';
+  if(/\bCHALLENGE\b|\bFRIENDL(Y|IES)\b|\bIN[\s-]*HOUSE\b/.test(c)) return 'challenge';
+  return '';
+}
+function rpSideOf(g){ return rpKindOf(g) ? 'pre' : 'comp'; }
+function rpEsc(x){ return String(x == null ? '' : x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function rpDate(d){ const x = new Date(String(d || '') + 'T00:00:00'); return isNaN(x) ? String(d || '') : x.toLocaleDateString('en-GB', { day:'numeric', month:'short', year:'numeric' }); }
+function rpSetSide(v){ rpSide = v === 'pre' ? 'pre' : 'comp'; try{ localStorage.setItem('coh_rpSide', rpSide); }catch(_){} rpShowList(); filterReparseGames(); }
+function rpSetSec(v){ rpSec = v; rpShowList(); filterReparseGames(); }
+function rpShowList(){ document.getElementById('gameDropdownList').style.display = ''; }
+function rpBar(){
+  const bar = document.getElementById('rpBar'); if(!bar) return;
+  const secs = ['county','club','u20'].filter(x => reparseGames.some(g => cohSectionOf(g) === x));
+  if(!secs.includes(rpSec)){ const cur = (typeof cohesionSection === 'function' && cohesionSection()) || ''; rpSec = secs.includes(cur) ? cur : (secs[0] || 'county'); }
+  const inSec = reparseGames.filter(g => cohSectionOf(g) === rpSec);
+  const n = v => inSec.filter(g => rpSideOf(g) === v).length;
+  const btn = (on, js, txt, id) => '<button type="button" class="rp-b' + (on ? ' on' : '') + '" data-rp="' + id + '" aria-pressed="' + (on ? 'true' : 'false') + '" onclick="' + js + '">' + txt + '</button>';
+  bar.innerHTML = '<div class="rp-seg" id="rpSideSeg">' + btn(rpSide === 'comp', "rpSetSide('comp')", 'Competitions <span>' + n('comp') + '</span>', 'comp') + btn(rpSide === 'pre', "rpSetSide('pre')", 'Pre-Season &amp; Training <span>' + n('pre') + '</span>', 'pre') + '</div>'
+    + (secs.length > 1 ? '<div class="rp-seg" id="rpSecSeg">' + secs.map(x => btn(rpSec === x, "rpSetSec('" + x + "')", rpEsc(cohSectionLabel(x)), x)).join('') + '</div>' : '');
+}
+function rpRow(g, where){
+  const bits = [rpDate(g.date), g.round, where ? g.competition : '', where].filter(Boolean).map(rpEsc).join(' · ');
+  return '<div class="rp-row" role="button" tabindex="0" data-id="' + rpEsc(g.id) + '" onclick="selectReparseGameByIdx(' + reparseGames.indexOf(g) + ')" onkeydown="if(event.key===\'Enter\')this.click()">'
+    + '<div class="rp-t">' + rpEsc(g.title || ((g.homeTeam || '') + ' v ' + (g.awayTeam || ''))) + (g.noMatchFile ? ' <span class="rp-nf">No match file yet</span>' : '') + '</div><div class="rp-m">' + bits + '</div></div>';
+}
 function filterReparseGames(){
   const query = document.getElementById('gameSearch').value.toLowerCase().trim();
   const listDiv = document.getElementById('gameDropdownList');
-
-  if(!reparseGames || reparseGames.length === 0){
-    listDiv.innerHTML = '<div style="padding:12px;color:var(--red);font-size:12px;text-align:center;">No games loaded</div>';
-    return;
+  const note = (t, c) => '<div style="padding:12px;color:var(--' + (c || 't3') + ');font-size:12px;text-align:center;">' + t + '</div>';
+  if(!reparseGames || reparseGames.length === 0){ listDiv.innerHTML = note('No games loaded', 'red'); return; }
+  rpBar();
+  const hit = g => !query || [g.homeTeam, g.awayTeam, g.title, g.date, rpDate(g.date), g.round, g.competition].map(x => x || '').join(' ').toLowerCase().includes(query);
+  const here = g => cohSectionOf(g) === rpSec && rpSideOf(g) === rpSide;
+  const toShow = reparseGames.filter(g => here(g) && hit(g));          // reparseGames is newest first
+  // under competition headings: the competition with the most recent game first, newest first inside each
+  const groups = []; const at = {};
+  toShow.forEach(g => { const k = String(g.competition || 'No competition'); if(at[k] === undefined){ at[k] = groups.length; groups.push({ k, list: [] }); } groups[at[k]].list.push(g); });
+  let html = groups.map(G => '<div class="rp-h">' + rpEsc(G.k) + ' <span>' + G.list.length + '</span></div>' + G.list.map(g => rpRow(g)).join('')).join('');
+  if(!toShow.length){
+    const sideName = rpSide === 'pre' ? 'Pre-Season &amp; Training' : 'Competitions';
+    html = note(query ? 'No ' + rpEsc(cohSectionLabel(rpSec)) + ' game in ' + sideName + ' matches “' + rpEsc(query) + '”.' : 'No ' + rpEsc(cohSectionLabel(rpSec)) + ' games in ' + sideName + ' yet.');
+    // a search that finds nothing here still shows what it finds elsewhere
+    const other = query ? reparseGames.filter(g => !here(g) && hit(g)) : [];
+    if(other.length) html += '<div class="rp-h">Found elsewhere <span>' + other.length + '</span></div>' + other.map(g => rpRow(g, cohSectionLabel(cohSectionOf(g)) + ' — ' + (rpSideOf(g) === 'pre' ? 'Pre-Season & Training' : 'Competitions'))).join('');
   }
-
-  // Format date as "15 Mar 2026"
-  const formatDate = (dateStr) => {
-    const d = new Date(dateStr + 'T00:00:00');
-    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  };
-
-  // Filter games based on search
-  let toShow = reparseGames;
-  if(query.length > 0){
-    toShow = reparseGames.filter(g => {
-      const searchStr = [
-        g.homeTeam || '',
-        g.awayTeam || '',
-        g.date || '',
-        g.round || '',
-        g.competition || '',
-      ].join(' ').toLowerCase();
-      return searchStr.includes(query);
-    });
-  }
-
-  // Render the list
-  if(toShow.length === 0){
-    listDiv.innerHTML = '<div style="padding:12px;color:var(--t3);font-size:12px;text-align:center;">No games found</div>';
-  } else {
-    listDiv.innerHTML = toShow.map((g, displayIdx) => {
-      const actualIdx = reparseGames.indexOf(g);
-      return `
-        <div style="
-          padding:10px 14px;border-bottom:1px solid var(--border);
-          cursor:pointer;transition:background .15s;
-          display:flex;flex-direction:column;gap:4px;
-        "
-        onmouseover="this.style.background='var(--hover)'"
-        onmouseout="this.style.background='transparent'"
-        onclick="selectReparseGameByIdx(${actualIdx})">
-          <div style="font:600 13px 'Barlow Condensed',sans-serif;color:var(--t1);">
-            ${g.title}
-          </div>
-          <div style="font-size:11px;color:var(--t3);">
-            ${formatDate(g.date)} · ${g.round} · ${g.competition}
-          </div>
-        </div>
-      `;
-    }).join('');
-  }
+  listDiv.innerHTML = html;
 }
 
 function selectReparseGameByIdx(idx){
@@ -1389,9 +1418,11 @@ function selectReparseGameByIdx(idx){
   // Update hidden field and display selection
   document.getElementById('reparseGame').value = idx;
 
-  // Hide dropdown list after selection
+  // Hide the list after selection: the picked game is named, with a way back to the list
   document.getElementById('gameDropdownList').style.display = 'none';
   document.getElementById('gameSearch').value = '';
+  const pk = document.getElementById('rpPicked');
+  if(pk){ pk.style.display = ''; pk.innerHTML = '<div><b>✓ ' + rpEsc(g.title || '') + '</b><span>' + [rpDate(g.date), g.round, g.competition, g.noMatchFile ? 'No match file yet' : ''].filter(Boolean).map(rpEsc).join(' · ') + '</span></div><button type="button" class="rp-b" id="rpChange" onclick="rpShowList();filterReparseGames();document.getElementById(\'gameSearch\').focus()">Choose a different game</button>'; }
 
   selectReparseGame(idx);
 }
@@ -1457,6 +1488,8 @@ function selectReparseGame(idx){
   // Pre-fill half times
   if(g.half1Start!=null) document.getElementById('t1').value = secsToHHMMSSInput(g.half1Start);
   if(g.half2Start!=null) document.getElementById('t2').value = secsToHHMMSSInput(g.half2Start);
+  // a game added with no match file and no start times: the boxes are EMPTY, so the real times must be typed with the file
+  if(g.noMatchFile){ if(!g.half1Start) document.getElementById('t1').value = ''; if(g.half2Start == null) document.getElementById('t2').value = ''; }
   if(g.et1Start)  { document.getElementById('etCheck').checked=true; document.getElementById('etFields').classList.add('show'); document.getElementById('tet1').value=secsToHHMMSSInput(g.et1Start); }
   if(g.et2Start)  { document.getElementById('tet2').value=secsToHHMMSSInput(g.et2Start); }
   // Pre-fill camera angles (skip index 0 which is the main angle)
@@ -2040,7 +2073,8 @@ async function processGame(){
   // a training session with no file: the 1st start may be empty (the start of the video), the 2nd may be empty (no halves)
   // …and so may an existing Training session whose details or cameras are being changed with its events kept
   // ("Use existing event data"): it has no halves either (Barry, 29 Nov 2026 — aligning a 4th camera was refused here).
-  const noHalves = noFile || (isReparse && skipXml && /\bTRAINING\b/i.test(competition || ''));
+  const rgNow = isReparse ? reparseGames[parseInt(document.getElementById('reparseGame').value)] : null;
+  const noHalves = noFile || (isReparse && skipXml && (/\bTRAINING\b/i.test(competition || '') || !!(rgNow && rgNow.noMatchFile)));
   const half1Video = (noHalves && !t1Str) ? 0 : parseTime(t1Str);
   const half2Video = (noHalves && !t2Str) ? null : parseTime(t2Str);
   if(half1Video === null || (half2Video === null && !(noHalves && !t2Str))){ showError(noHalves ? 'Please enter the start times as HH:MM:SS (e.g. 00:01:43) — or leave them empty.' : 'Please enter valid start times in HH:MM:SS format (e.g. 00:01:43).'); return; }
@@ -2895,6 +2929,11 @@ async function processGame(){
         try{ there = (await cohesionRead({ action:'gameBundle', id: gameId })).meta; }catch(_){ there = null; }
         if(there){ showError('A training session with these teams, this date' + (rnd ? ' and this round' : '') + ' is already in the Library. Nothing was changed — put something different in Round (e.g. “Morning session”), or use Re-parse Existing Game to update the stored one.'); return; }
       }
+      else if(noFile){
+        let there = null;
+        try{ there = (await cohesionRead({ action:'gameBundle', id: gameId })).meta; }catch(_){ there = null; }
+        if(there){ showError('A game with these teams, this competition and this year is already in the Library. Nothing was changed — a game with no match file never replaces a stored one. Use Re-parse Existing Game to update the stored one.'); return; }
+      }
     }
 
     // Build angles array if any valid alternate angles were added
@@ -2962,7 +3001,7 @@ async function processGame(){
     // They are RE-READ here (the game list on this page was loaded when the page opened and can be behind).
     // A new game takes them from the file when it is a Code Room export.
     const sidesN = o => (o && typeof o === 'object' && !Array.isArray(o)) ? ['home','away'].reduce((a,s) => a + (Array.isArray(o[s]) ? o[s].length : 0), 0) : 0;
-    let keepRosters = null, keepKeepers = null, keepPitch = null, keepDir = null, keepTargets = null;   // (🎯 the coaches' dashboard targets too)
+    let keepRosters = null, keepKeepers = null, keepPitch = null, keepDir = null, keepTargets = null, keepNoFile = false;   // (🎯 the coaches' dashboard targets too)
       // (📐 Pitch set-up and ⇆ direction of play are set in Code Room and carried forward the same way)
     if(isReparse){
       const rIdxForRoster = parseInt(document.getElementById('reparseGame').value);
@@ -2973,7 +3012,8 @@ async function processGame(){
       if(nowMeta){ if(sidesN(nowMeta.rosters)) keepRosters = nowMeta.rosters; if(sidesN(nowMeta.keepers)) keepKeepers = nowMeta.keepers;
         if(nowMeta.pitchSetup && typeof nowMeta.pitchSetup === 'object' && Object.keys(nowMeta.pitchSetup).length) keepPitch = nowMeta.pitchSetup;
         if(nowMeta.dirOfPlay && typeof nowMeta.dirOfPlay === 'object') keepDir = nowMeta.dirOfPlay;
-        if(nowMeta.coachTargets && typeof nowMeta.coachTargets === 'object' && Object.keys(nowMeta.coachTargets).length) keepTargets = nowMeta.coachTargets; }
+        if(nowMeta.coachTargets && typeof nowMeta.coachTargets === 'object' && Object.keys(nowMeta.coachTargets).length) keepTargets = nowMeta.coachTargets;
+        if(skipXml && nowMeta.noMatchFile === true) keepNoFile = true; }   // still waiting for its file (a re-parse WITH a file drops the mark)
     }
     if(!keepRosters && xmlCarry && sidesN(xmlCarry.rosters)) keepRosters = xmlCarry.rosters;
     if(!keepKeepers && xmlCarry && sidesN(xmlCarry.keepers)) keepKeepers = xmlCarry.keepers;
@@ -3013,6 +3053,7 @@ async function processGame(){
       ...(keepPitch ? {pitchSetup: keepPitch} : {}),
       ...(keepDir ? {dirOfPlay: keepDir} : {}),
       ...(keepTargets ? {coachTargets: keepTargets} : {}),
+      ...(((noFile && !trainIsComp()) || keepNoFile) ? {noMatchFile: true} : {}),
       ...(metaRows ? {rows: metaRows} : {}),
       ...(metaPeriods ? {scPeriods: metaPeriods} : {}),
     };
@@ -3037,8 +3078,8 @@ async function processGame(){
     const savedN = (result && typeof result.stored === 'number') ? result.stored : events.length;
     setProgress(100, `Done — ${savedN} events saved to database (counted after saving).`);
     document.getElementById('downloadsBlock').classList.add('show');
-    if(noFile) setProgress(100, 'Done — the session is saved with no tags.');
-    document.getElementById('dlTitle').textContent = noFile ? `✅ Session saved — ${gameMeta.title} is in the Library under Pre-Season & Training. It has no tags yet: open it in Code Room to add some.` : isReparse
+    if(noFile) setProgress(100, gameMeta.noMatchFile ? 'Done — the game is saved with no match file yet.' : 'Done — the session is saved with no tags.');
+    document.getElementById('dlTitle').textContent = (noFile && gameMeta.noMatchFile) ? `✅ Game saved — ${gameMeta.title} is in the Library, marked “No match file yet”. When you have the file: Re-parse Existing Game → pick this game → upload the file and type the half start times.` : noFile ? `✅ Session saved — ${gameMeta.title} is in the Library under Pre-Season & Training. It has no tags yet: open it in Code Room to add some.` : isReparse
       ? `✅ Events updated — ${savedN} events saved to database.`
       : `✅ Game saved — ${gameMeta.title} is now live in the library.`;
     document.getElementById('dlEvents').style.display = 'none';

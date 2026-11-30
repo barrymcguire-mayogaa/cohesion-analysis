@@ -176,6 +176,8 @@ select option{background:var(--card);}
 .card-events b{color:var(--t2);}
 .card-coach{display:inline-block;margin-top:7px;font:700 11px 'Barlow Condensed',sans-serif;letter-spacing:.8px;text-transform:uppercase;color:var(--accent);border:1px solid var(--border);border-radius:6px;padding:3px 8px;cursor:pointer;}
 .card-coach:hover{border-color:var(--accent);}
+/* a game added with no match file (Admin › New Game): marked until its file is uploaded in Re-parse */
+.card-nofile{display:inline-block;margin:6px 6px 0 0;font:700 11px 'Barlow Condensed',sans-serif;letter-spacing:.8px;text-transform:uppercase;color:#f59e0b;border:1px solid #f59e0b;border-radius:6px;padding:3px 8px;}
 /* team-sheet status beside "N coded events" — admins and analysts only (libTSLine); shown on hover, always on touch */
 .card-ts{margin-left:8px;padding:0 0 0 8px;border:none;border-left:1px solid var(--border);background:none;cursor:pointer;
   font:inherit;letter-spacing:inherit;color:#f5a623;opacity:0;transition:opacity .15s;}
@@ -1063,6 +1065,7 @@ function renderGames(games){
               ${g.round?`<div class="card-round">${g.round}</div>`:''}
             </div>
             <div class="card-events"><b>${g.eventCount||'—'}</b> coded events${CAN_EDIT?libTSLine(g):''}</div>
+            ${g.noMatchFile?`<span class="card-nofile" title="Added with no match file. Upload it in Admin › Re-parse Existing Game.">No match file yet</span>`:''}
             ${libKindOf(g)!=='training'?`<span class="card-coach" role="link" tabindex="0" title="The coaches' dashboard for this game: splits, kickouts, shooting" onclick="event.preventDefault();event.stopPropagation();location.href='coach.html?game=${encodeURIComponent(g.id)}'">📊 Coaches' dashboard</span>`:''}
           </div>
         </a>`;

@@ -129,11 +129,14 @@ exports.handler = async (event, context) => {
     const { data: prevRows, error: prevErr } = await supabase.from('games').select('id, meta').eq('id', gameId).limit(1);
     if (prevErr) throw new Error(`Could not read the stored game: ${prevErr.message}`);
     const prev = (prevRows && prevRows[0]) || null;
-    // A TRAINING session added with no match file (body.noFile): a NEW session with no events, and nothing else.
+    // A game or TRAINING session added with no match file (body.noFile): a NEW one with no events, and nothing else.
+    // (Training since Nov 2026; any game since 30 Nov 2026 — its file is uploaded later in Re-parse.)
     // It can never replace a stored game — that would remove the game's tags.
     if (body.noFile) {
-      if (eventRows.length || !/\bTRAINING\b/i.test(String(gameMeta.competition || ''))) return { statusCode: 400, body: JSON.stringify({ error: 'Only a Training session can be added with no match file.' }) };
-      if (prev) return { statusCode: 409, body: JSON.stringify({ error: 'A session with these teams and this date is already in the Library — nothing was changed. Give this one a different Round / title, or edit the existing one.' }) };
+      if (eventRows.length) return { statusCode: 400, body: JSON.stringify({ error: 'A game sent as “no match file” cannot carry events.' }) };
+      if (prev) return { statusCode: 409, body: JSON.stringify({ error: /\bTRAINING\b/i.test(String(gameMeta.competition || ''))
+        ? 'A session with these teams and this date is already in the Library — nothing was changed. Give this one a different Round / title, or edit the existing one.'
+        : 'A game with these teams, this competition and this year is already in the Library — nothing was changed. Use Re-parse Existing Game to update the stored one.' }) };
     }
     if (!isAdmin(roles)) {
       const allowed = allowedSections(roles);
