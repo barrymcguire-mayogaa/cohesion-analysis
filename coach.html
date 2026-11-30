@@ -54,6 +54,9 @@ tr.ks td{font-size:14px}tr.ks td.rw{background:transparent;color:var(--t3);font-
 .kv b{background:var(--card);border-radius:5px;text-align:center;padding:2px 0;font-size:15px;color:var(--t1)}.kv .hh{color:var(--gt);text-align:center;font-size:10.5px}.kv .ah{color:var(--rt);text-align:center;font-size:10.5px}.kv b.d{color:var(--t3)}
 .foot{position:absolute;left:18px;right:18px;bottom:8px;display:flex;gap:16px;font:600 11px Barlow;color:var(--t3);white-space:nowrap}
 .foot b{color:var(--t2);font-weight:600}
+.pill.live{border-color:#22c55e;color:#22c55e}.pill.off{border-color:#ef4444;color:#fff;background:#ef4444}
+#warn{display:none;position:absolute;left:18px;right:18px;top:60px;z-index:5;background:#ef4444;color:#fff;border-radius:6px;padding:5px 12px;font:800 15px 'Barlow Condensed';letter-spacing:1px;text-align:center}
+html.coach-live .back{display:none}
 #msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 18px 'Barlow Condensed';letter-spacing:1px;color:var(--t2);text-align:center;padding:40px}
 
 /* ── the BRIGHT skin: white boxes and solid colours, as on the Sportscode output the coaches know ── */
@@ -99,6 +102,7 @@ html[data-skin="bright"] .foot{color:#aaa}html[data-skin="bright"] .foot b{color
   <div class="wrap"><table id="tbl"></table></div>
   <div class="low" id="low"></div>
   <div class="foot" id="foot"></div>
+  <div id="warn"></div>
   <div id="msg">Loading…</div>
 </div>
 <script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
@@ -110,8 +114,12 @@ html[data-skin="bright"] .foot{color:#aaa}html[data-skin="bright"] .foot b{color
 <script>
 // COHESION — the coaches' dashboard for a STORED game (stage 1: the splits page). The numbers come from cohesion-coach.js —
 // the same engine the live session will use — so this page is also how the engine is checked against a known game.
-if(typeof cohesionAuthGate==='function') cohesionAuthGate(); else if(!sessionStorage.getItem('cohesion_auth')) window.location.href='index.html';
-const Q=new URLSearchParams(location.search), GAME_ID=Q.get('game');
+// LIVE: during a 📡 Live session the lead analyst's Mac serves this same page to a device on its network (its own script,
+// window.cohCoachLive, joins the session and hands over the game and — as tags arrive — the timeline). No sign-in there.
+const LIVE=window.cohCoachLive||null;
+if(LIVE) document.documentElement.classList.add('coach-live');
+else if(typeof cohesionAuthGate==='function') cohesionAuthGate(); else if(!sessionStorage.getItem('cohesion_auth')) window.location.href='index.html';
+const Q=new URLSearchParams(location.search); let GAME_ID=Q.get('game')||'';
 // two looks: BRIGHT (white boxes, solid colours — the default) and DARK. The choice is remembered on this device.
 function skin(){ const q=Q.get('skin'); let k=null; try{ k=localStorage.getItem('coh_coach_skin'); }catch(_){ } return q==='dark'||q==='bright'?q:(k==='dark'?'dark':'bright'); }
 function applySkin(){ const k=skin(); if(k==='bright') document.documentElement.dataset.skin='bright'; else delete document.documentElement.dataset.skin; const b=document.getElementById('skinBtn'); if(b){ b.textContent=k==='bright'?'🌙 DARK':'☀️ LIGHT'; b.title=k==='bright'?'Switch to the dark look':'Switch to the light look'; } }
@@ -185,8 +193,18 @@ document.getElementById('lenSeg').addEventListener('click',e=>{ const b=e.target
 document.getElementById('skinBtn').addEventListener('click',()=>{ const n=skin()==='bright'?'dark':'bright'; try{ localStorage.setItem('coh_coach_skin', n); }catch(_){ } Q.delete('skin'); applySkin(); });
 applySkin();
 document.getElementById('swapBtn').addEventListener('click',()=>{ if(!GAME) return; const cur=ourTeam(); store.set('coh_coach_our_'+GAME_ID, String(cur).toUpperCase()===String(GAME.homeTeam).toUpperCase()?GAME.awayTeam:GAME.homeTeam); render(); });
+// what the live script calls: the game once, then the whole timeline each time it changes, and the state of the connection
+window.cohCoachPage={
+  setGame(meta){ GAME=meta; if(meta&&meta.id) GAME_ID=String(meta.id); document.title='Coaches’ Dashboard — '+(GAME.title||''); if(EVENTS) render(); },
+  setEvents(evs){ EVENTS=(evs||[]).map(e=>Object.assign({}, e)); if(GAME) render(); },
+  // kind: 'live' | 'off' (not reaching the Mac) | 'ended' | 'wait'; text for the chip; warn = the red bar (empty = none)
+  setState(kind, text, warn){ const st=document.getElementById('state'); st.textContent=text; st.className='pill '+(kind==='live'?'live':kind==='wait'?'q':'off');
+    const w=document.getElementById('warn'); w.textContent=warn||''; w.style.display=warn?'block':'none'; },
+  message(t){ const m=document.getElementById('msg'); m.textContent=t; m.style.display=t?'flex':'none'; }
+};
 async function boot(){
   const msg=document.getElementById('msg');
+  if(LIVE){ document.getElementById('state').textContent='CONNECTING…'; try{ if(window.cohCrestsReady) cohCrestsReady(); }catch(_){} LIVE.start(window.cohCoachPage); return; }
   if(!GAME_ID){ msg.textContent='No game chosen — open this page from a game (coach.html?game=…).'; return; }
   try{
     if(typeof cohesionIdentityReady==='function') await cohesionIdentityReady();
