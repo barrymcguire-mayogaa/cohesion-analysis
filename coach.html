@@ -34,6 +34,7 @@ tr.idle td{opacity:.38}
 td.g{background:var(--gb);color:var(--gt)}td.o{background:var(--ob);color:var(--ot)}td.r{background:var(--rb);color:var(--rt)}td.d{color:var(--t3)}
 td.sp,th.sp{background:transparent;width:7px;padding:0}
 tr.tg td{background:transparent;color:var(--t3);font-size:11.5px;padding:1px}tr.tg td.rw{color:var(--t3)}
+tr.tg td.tgedit{cursor:pointer;color:var(--accent);text-decoration:underline dotted}html[data-skin="bright"] tr.tg td.tgedit{color:#7dd3fc}
 tr.ks td{font-size:14px}tr.ks td.rw{background:transparent;color:var(--t3);font-size:11px;white-space:normal;line-height:1.15}
 .low{display:grid;grid-template-columns:292px 292px 1fr 250px 250px;gap:10px;padding:8px 18px 0}
 .box{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:8px 10px;min-width:0}
@@ -111,6 +112,7 @@ html[data-skin="bright"] .foot{color:#aaa}html[data-skin="bright"] .foot b{color
 <script src="cohesion-edit.js"></script>
 <script src="cohesion-crests.js"></script>
 <script src="cohesion-coach.js"></script>
+<script src="cohesion-coachtargets.js"></script>
 <script>
 // COHESION — the coaches' dashboard for a STORED game (stage 1: the splits page). The numbers come from cohesion-coach.js —
 // the same engine the live session will use — so this page is also how the engine is checked against a known game.
@@ -123,7 +125,11 @@ const Q=new URLSearchParams(location.search); let GAME_ID=Q.get('game')||'';
 // two looks: BRIGHT (white boxes, solid colours — the default) and DARK. The choice is remembered on this device.
 function skin(){ const q=Q.get('skin'); let k=null; try{ k=localStorage.getItem('coh_coach_skin'); }catch(_){ } return q==='dark'||q==='bright'?q:(k==='dark'?'dark':'bright'); }
 function applySkin(){ const k=skin(); if(k==='bright') document.documentElement.dataset.skin='bright'; else delete document.documentElement.dataset.skin; const b=document.getElementById('skinBtn'); if(b){ b.textContent=k==='bright'?'🌙 DARK':'☀️ LIGHT'; b.title=k==='bright'?'Switch to the dark look':'Switch to the light look'; } }
-let GAME=null, EVENTS=[], MODEL=null;
+let GAME=null, EVENTS=[], MODEL=null, LIVE_TG;   // LIVE_TG: the targets the Mac sends in a live session (undefined = not sent)
+// 🎯 the targets in force: the Mac's in a live session; else the game's own, this device's saved defaults, the built-in ones
+function targetsNow(){ if(LIVE&&LIVE_TG!==undefined) return {targets:cohCoachTargets.clean(LIVE_TG), from:'live'}; return cohCoachTargets.effective(GAME); }
+function canEditTargets(){ try{ return !LIVE&&typeof cohesionCan==='function'&&!!cohesionCan('edit'); }catch(_){ return false; } }
+function editTargets(){ if(!GAME||!canEditTargets()) return; cohCoachTargets.open({game:GAME, save:t=>cohCoachTargets.saveToGame(GAME.id, t), onDone:t=>{ if(t) GAME.coachTargets=t; else delete GAME.coachTargets; render(); }}); }
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k){ try{ return localStorage.getItem(k); }catch(_){ return null; } }, set(k,v){ try{ localStorage.setItem(k,v); }catch(_){} }};
 function fit(){ const s=Math.min(innerWidth/1600, innerHeight/900), st=document.getElementById('stage'); st.style.transform='scale('+s+')'; st.style.left=Math.max(0,(innerWidth-1600*s)/2)+'px'; st.style.top=Math.max(0,(innerHeight-900*s)/2)+'px'; }
@@ -138,7 +144,7 @@ function ourTeam(){ const k=store.get('coh_coach_our_'+GAME_ID); if(k) return k;
 function halfLen(){ const k=+store.get('coh_coach_len_'+GAME_ID); return k===30||k===35?k:(+GAME.halfLen===30?30:35); }
 function render(){
   const our=ourTeam(), len=halfLen();
-  const m=MODEL=cohCoach.compute(EVENTS, GAME, {our:our, halfLen:len, targets:GAME.coachTargets||null});
+  const m=MODEL=cohCoach.compute(EVENTS, GAME, {our:our, halfLen:len, targets:targetsNow().targets});
   const usName=tc(m.our===m.home?GAME.homeTeam:GAME.awayTeam), themName=tc(m.our===m.home?GAME.awayTeam:GAME.homeTeam), ft=m.full, U=usName.toUpperCase(), T=themName.toUpperCase();
   const crest=n=>{ const src=window.cohCrestSrc?cohCrestSrc(n):null; return src?'<img src="'+esc(src)+'" alt="" onerror="this.remove()">':''; };
   document.querySelectorAll('#lenSeg button').forEach(b=>b.classList.toggle('on', +b.dataset.l===len));
@@ -160,8 +166,9 @@ function render(){
   const ks=o=>o?['short','medium','long','total'].map(k=>cell(o[k].v==null?null:o[k].v+'%', o[k].col)).join('')+'<td class="d"></td>':dash+dash+dash+dash+dash;
   h+='<tr class="ks" data-row="kosum"><td class="rw" colspan="10" style="text-align:right;padding-right:10px">'+esc(U)+' WIN RATE ON EVERY KICKOUT → <span style="color:var(--t2)">our own, then '+esc(T)+'’s (the share of THEIR kickouts that '+esc(U)+' won)</span></td><td class="sp"></td>'+ks(m.koSum.ours)+'<td class="sp"></td>'+ks(m.koSum.theirs)+'<td class="sp"></td><td class="d" colspan="5" style="background:transparent"></td><td class="sp"></td><td class="d" colspan="4" style="background:transparent"></td></tr>';
   const T1=k=>{ const t=tg[k]; return t?(t.kind==='max'?'< '+t.v:t.kind==='min'?t.v:(k==='koShort'||k==='koTotal'||k==='oppKoTotal'?'':'> ')+t.v+'%')+(t.per==='split'?' / split':''):''; };
-  h+='<tr class="tg" data-row="targets"><td class="rw">🎯 TARGETS</td><td></td><td></td><td></td><td class="sp"></td><td>'+T1('defBreach')+'</td><td>'+T1('defFouls')+'</td><td class="sp"></td><td>'+T1('contactTackles')+'</td><td></td><td class="sp"></td><td>'+T1('koShort')+'</td><td>'+T1('koMedium')+'</td><td>'+T1('koLong')+'</td><td>'+T1('koTotal')+'</td><td></td><td class="sp"></td><td>'+T1('oppKoShort')+'</td><td>'+T1('oppKoMedium')+'</td><td>'+T1('oppKoLong')+'</td><td>'+T1('oppKoTotal')+'</td><td></td><td class="sp"></td><td></td><td>'+T1('shots')+'</td><td colspan="3"></td><td class="sp"></td><td colspan="4"></td></tr>';
+  h+='<tr class="tg" data-row="targets"><td class="rw'+(canEditTargets()?' tgedit" id="tgEdit" role="button" tabindex="0" title="Change this game’s targets':'')+'" data-from="'+targetsNow().from+'">🎯 TARGETS'+(canEditTargets()?' ✎':'')+'</td><td></td><td></td><td></td><td class="sp"></td><td>'+T1('defBreach')+'</td><td>'+T1('defFouls')+'</td><td class="sp"></td><td>'+T1('contactTackles')+'</td><td></td><td class="sp"></td><td>'+T1('koShort')+'</td><td>'+T1('koMedium')+'</td><td>'+T1('koLong')+'</td><td>'+T1('koTotal')+'</td><td></td><td class="sp"></td><td>'+T1('oppKoShort')+'</td><td>'+T1('oppKoMedium')+'</td><td>'+T1('oppKoLong')+'</td><td>'+T1('oppKoTotal')+'</td><td></td><td class="sp"></td><td></td><td>'+T1('shots')+'</td><td colspan="3"></td><td class="sp"></td><td colspan="4"></td></tr>';
   document.getElementById('tbl').innerHTML=h;
+  { const te=document.getElementById('tgEdit'); if(te){ te.addEventListener('click', editTargets); te.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); editTargets(); } }); } }
   // ── the panels ──
   const shootBox=(s, name, cls)=>{ const eff=s.shots?Math.round(100*s.scores/s.shots)+'%':'–', L=(a,b,c)=>cls==='us'?'<span class="'+c+'">'+a+'</span><b>'+b+'</b>':'<b>'+b+'</b><span class="'+c+'">'+a+'</span>';
     const list='<div class="sl">'+L('1 POINT',s.ones,'sco')+L('2 POINT',s.twos,'sco')+L('GOAL',s.goals,'sco')+L('WIDE',s.wides,'mis')+L('SHORT',s.shorts,'mis')+L('OTHER',s.other,'mis')+'</div>';
@@ -200,6 +207,7 @@ window.cohCoachPage={
   // kind: 'live' | 'off' (not reaching the Mac) | 'ended' | 'wait'; text for the chip; warn = the red bar (empty = none)
   setState(kind, text, warn){ const st=document.getElementById('state'); st.textContent=text; st.className='pill '+(kind==='live'?'live':kind==='wait'?'q':'off');
     const w=document.getElementById('warn'); w.textContent=warn||''; w.style.display=warn?'block':'none'; },
+  setTargets(t){ const was=JSON.stringify(LIVE_TG); LIVE_TG=t||null; if(GAME&&JSON.stringify(LIVE_TG)!==was) render(); },
   message(t){ const m=document.getElementById('msg'); m.textContent=t; m.style.display=t?'flex':'none'; }
 };
 async function boot(){
