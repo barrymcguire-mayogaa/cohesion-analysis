@@ -474,8 +474,107 @@ function cohShotSrcApply(f){
   x.labels[f.group]=f.value;
 }
 
+// ═══════════════════════════════════════════════════════════════
+// ⚡ THE SOURCE OF A SHOT, WORKED OUT AS IT IS TAGGED (Dec 2026, Barry) — cohLiveSource(events, shot, meta, opts)
+//
+//  For a shot that has no source row and no source label of its own, the source is read from HOW ITS TEAM GOT THE BALL:
+//  the last "start event" before the shot, in the same half —
+//    · a TURNOVER the other team lost            → FORCED / UNFORCED TURNOVER (its type; a kickout-lost or shot-attempt
+//                                                   turnover row is skipped — the kickout / the shot is the event)
+//    · a KICKOUT the shooting team won           → OWN KICKOUT (it took it) / OPP KICKOUT (the other team took it)
+//    · a THROW-IN it won                         → THROW-IN
+//    · the OTHER team's shot that stayed in play — short, blocked, saved, off the woodwork → BALL RECOVERED
+//  THE ONE ATTACKING PLAY (Barry): what happens INSIDE the team's own attack does not start a new source —
+//    · a '45 (the shot is a dead ball tagged '45, or the last shot's outcome was '45),
+//    · the team's OWN earlier shot that stayed in play (it got the rebound),
+//    · a FOUL by the other team (the free is part of the same attack)
+//    are passed over: the source is whatever began the attack (for a shot: the earlier shot's own source). Measured on
+//    Mayo v Louth (AISFC SF 2026) against the analyst's 65 tagged sources this is how he tags them. FREE WON is written
+//    when the OTHER team had the ball (it won the kickout, the shooting team had lost a turnover…) and then fouled.
+//  SURE when that event hands the ball to the shooting team. A BEST GUESS (sure:false + why) when it does not:
+//    · the turnover is not marked forced / unforced → the type more of this game's typed turnovers have (forced if none)
+//    · the last event gave the ball to the OTHER team (they won the kickout, the shooting team lost a turnover, its own
+//      shot went wide or scored with no kickout tagged since…) → BALL RECOVERED
+//    · no kickout, turnover or throw-in before the shot in the half → THROW-IN (the half began with one)
+//  A guess is written all the same and marked for checking by the caller; nothing here ever replaces a source that is
+//  already there (returns null).
+//  THE SPOT (cohesion-fullpitch.js, the shooting team's frame) is taken from the start event when it has a location:
+//  the turnover's spot seen from the other end; the kickout's landing; the earlier shot's spot; the centre for the
+//  throw-in that starts a half. None otherwise.
+//  → null | {cat, text, sure, why, from (the start event or null), start (its time), spot:{x,y}|null}
+// ═══════════════════════════════════════════════════════════════
+function cohLiveSource(events, shot, meta, opts){
+  opts=opts||{};
+  const isShot=cohAsDep('cohIsShotRow'), isTo=cohAsDep('cohIsToRow'), isFoul=cohAsDep('cohIsFoulRow'), toTeams=cohAsDep('cohToTeams');
+  if(!shot||!isShot||!isShot(shot)) return null;
+  const up=x=>String(x==null?'':x).toUpperCase().trim(), T=up(shot.team), H=up(meta&&meta.homeTeam), A=up(meta&&meta.awayTeam); if(!T||(T!==H&&T!==A)) return null;
+  const O=T===H?A:H, L=e=>(e&&e.labels)||{}, lab=(e,re)=>{ const k=Object.keys(L(e)).find(k=>re.test(k.trim())); return k?up(L(e)[k]):''; };
+  // never over a source that is there: a row of its own, or its own label
+  try{ const P=cohShotSrcPairs(events, meta); if(P&&P.rowOf&&P.rowOf.get(shot)) return null; }catch(_){}
+  if(lab(shot, /^(score source outcomes|shot source outcomes|source)$/i)) return null;
+  const FP=(typeof globalThis!=='undefined'&&globalThis.cohFullPitch)||(typeof require==='function'?(function(){ try{ return require('./cohesion-fullpitch.js'); }catch(_){ return null; } })():null);
+  const tOf=ssEvT, tShot=tOf(shot), out=e=>up(lab(e, /^shot outcomes?$/i)||e.outcome);
+  const list=(events||[]).filter(e=>e&&e!==shot&&e.half===shot.half&&tOf(e)<=tShot+0.001).map((e,i)=>({e,i})).sort((a,b)=>tOf(a.e)-tOf(b.e)||a.i-b.i).map(x=>x.e);
+  const mirror=p=>p?{x:Math.round((100-p.x)*10)/10, y:Math.round((100-p.y)*10)/10}:null;
+  const xyOf=e=>{ if(e.x!=null&&e.y!=null) return {x:+e.x, y:+e.y}; const ks=Object.keys(L(e)); for(const k of ks){ const m=/^x([-_ ].*)$/i.exec(k); if(!m) continue; const yk=ks.find(k2=>/^y/i.test(k2)&&k2.slice(1).toLowerCase()===m[1].toLowerCase()); if(!yk) continue;
+      let x=parseFloat(L(e)[k]), y=parseFloat(L(e)[yk]); if(!isFinite(x)||!isFinite(y)) return null; if(opts.conv==='sportscode_rot'){ const x0=x; x=100-y; y=100-x0; } return {x, y}; } return null; };
+  // a shot's spot (X across, Y down the shot chart) → its team's full-pitch frame; a kickout's landing → the kicker's
+  const SLN=[[0,1.2],[13,15.5],[20,22.9],[45,52]], depth=Y=>{ const v=Y*0.75; let i=0; while(i<SLN.length-2&&v>SLN[i+1][1]) i++; return Math.max(0, SLN[i][0]+(v-SLN[i][1])*(SLN[i+1][0]-SLN[i][0])/(SLN[i+1][1]-SLN[i][1])); };
+  const r1=v=>Math.round(Math.max(0,Math.min(100,v))*10)/10;
+  const shotSpot=e=>{ const p=xyOf(e); return p&&FP?{x:r1(p.x), y:r1(100-depth(p.y)/FP.LEN*100)}:null; };
+  const koSpot=e=>{ const p=xyOf(e); return p&&FP?{x:r1(100-p.x), y:r1(p.y*1.37/FP.LEN*100)}:null; };
+  const srcOfShot=x=>{ let v=''; try{ const P=cohShotSrcPairs(events, meta), r=P&&P.rowOf&&P.rowOf.get(x); if(r) v=lab(r, /^(score source outcomes|shot source outcomes|source)$/i); }catch(_){} return v||lab(x, /^(score source outcomes|shot source outcomes|source)$/i); };
+  const rowOfShot=x=>{ try{ const P=cohShotSrcPairs(events, meta); return (P&&P.rowOf&&P.rowOf.get(x))||null; }catch(_){ return null; } };
+  const CAT={'OWN KICKOUT':'OWN KO','OPP KICKOUT':'OPP KO','FORCED TURNOVER':'FTO','UNFORCED TURNOVER':'UTO','BALL RECOVERED':'BR','THROW-IN':'TI','FREE WON':'FREE'};
+  const res0=(cat, sure, why, from, spot)=>({cat, text:COH_SRC_TEXT[cat], sure:!!sure, why:why||'', from:from||null, start:from?tOf(from):tShot, spot:spot||null});
+  // the other team had the ball and then fouled: the free IS how the shooting team got it → FREE WON, not a guess
+  let freeEv=null;
+  const res=(cat, sure, why, from, spot)=>(!sure&&cat==='BR'&&freeEv)?res0('FREE', true, '', freeEv, null):res0(cat, sure, why, from, spot);
+  const inPlay=o=>/^(SHORT|BLOCKED|SAVE|SAVED|WOODWORK|POST|CROSSBAR)/.test(o), is45=o=>/^.?45$/.test(o);
+  // a '45: the previous shot's source carries on
+  const dbType=lab(shot, /^deadball shot type$/i), prevShots=list.filter(e=>isShot(e)&&up(e.team)===T), lastOwn=prevShots[prevShots.length-1]||null;
+  if(is45(dbType)||(lastOwn&&is45(out(lastOwn))&&!list.slice(list.indexOf(lastOwn)+1).some(e=>(isTo&&isTo(e))||/(^|\s)(KO|KICKOUT)$/i.test(e.code||'')))){
+    const v=lastOwn?srcOfShot(lastOwn):'', c=CAT[v];
+    if(c){ const r=rowOfShot(lastOwn), sp=r&&FP?FP.read(r):null; return Object.assign(res(c, true, 'a ’45: the previous shot’s source carries on', r||lastOwn, sp), r?{start:tOf(r)}:{}); }
+    const back=lastOwn?cohLiveSource(list.slice(0, list.indexOf(lastOwn)+1), lastOwn, meta, opts):null;
+    if(back) return Object.assign({}, back, {why:back.sure?'a ’45: the previous shot’s source carries on':back.why});
+    return res('BR', false, 'a ’45 with no shot before it', lastOwn, lastOwn?shotSpot(lastOwn):null);
+  }
+  // the last start event before the shot
+  const toType=e=>{ const f=(typeof globalThis!=='undefined'&&globalThis.cohesionToTypeOf)||null; if(f) return f(L(e), e.outcome); const o=up(L(e)['Turnover Type']||L(e)['Turnover Reason']||L(e)['Turnover Outcomes']||e.outcome);
+    return /^UNFORCED|^(HANDLING|KICK PASS ASTRAY|HAND PASS ASTRAY|OVERCARRY|SHOT ATTEMPT|FREE AGAINST)$/.test(o)?'UNFORCED':/^FORCED|^(TACKLE|INTERCEPTION|BLOCK|KICKOUT LOST)$/.test(o)?'FORCED':''; };
+  const typed={FORCED:0, UNFORCED:0}; (events||[]).forEach(e=>{ if(e&&isTo&&isTo(e)){ const t=toType(e); if(typed[t]!=null) typed[t]++; } });
+  for(let i=list.length-1;i>=0;i--){ const e=list[i], c=up(e.code), et=up(e.team);
+    if(/(SCORE|SHOT) SOURCE|ASSIST|POSSESSION|ATTACKS?$|ENTRY|TACKLE|\bSUBS?\b|CARD|\bHIT\b|BREAK (WON|LOST)|GOAL (CHANCE|ATTEMPT)|BLOCK DOWN|\bSAVE$/.test(c)||e.playerRow) continue;
+    if(isTo&&isTo(e)){ const o=up(L(e)['Turnover Outcomes']||e.outcome); if(/KICK\s*OUT LOST|SHOT ATTEMPT/.test(o)) continue;
+      const tt=toTeams?toTeams(e, meta):{loser:et, winner:et===H?A:H}, sp=FP?FP.read(e):null;
+      if(up(tt.winner)===T){ const ty=toType(e); if(ty) return res(ty==='FORCED'?'FTO':'UTO', true, '', e, mirror(sp));
+        const g=typed.UNFORCED>typed.FORCED?'UTO':'FTO'; return res(g, false, 'the turnover is not marked forced or unforced', e, mirror(sp)); }
+      return res('BR', false, T+' lost the ball in a turnover just before, and nothing after it says how they got it back', e, null); }
+    if(/(^|\s)(KO|KICKOUT)$/i.test(e.code||'')){ const kicker=et, other=kicker===H?A:H, o=up(L(e)['Kickout Outcomes']||e.outcome);
+      if(!o) return res(kicker===T?'OWN KO':'OPP KO', false, 'the kickout has no outcome', e, kicker===T?koSpot(e):mirror(koSpot(e)));
+      const won=ssKoKickerWon(o, kicker, other), winner=won?kicker:other;
+      if(winner===T) return res(kicker===T?'OWN KO':'OPP KO', true, '', e, kicker===T?koSpot(e):mirror(koSpot(e)));
+      return res('BR', false, 'the last kickout was won by '+winner+', and nothing after it says how '+T+' got the ball', e, null); }
+    if(/THROW.?IN/.test(c)){ const w=up(L(e)['Won By']); const first=!list.slice(0,i).some(x=>!/THROW.?IN/i.test(x.code||''));
+      if(!w||w===T) return res('TI', !!w, w?'':'the throw-in has no winner tagged', e, first?{x:50, y:50}:null);
+      return res('BR', false, 'the throw-in was won by '+w+', and nothing after it says how '+T+' got the ball', e, null); }
+    if(isFoul&&isFoul(e)){ if(et===O){ if(!freeEv) freeEv=e; continue; } return res('BR', false, T+' fouled just before, and nothing after it says how they got the ball back', e, null); }
+    if(isShot(e)){ const o=out(e);
+      if(et===T&&(inPlay(o)||is45(o))){   // their own rebound / '45: the same attack — that shot's source carries on
+        const v=srcOfShot(e), c=CAT[v], r=rowOfShot(e);
+        if(c) return Object.assign(res(c, true, 'the same attack: the earlier shot’s source carries on', r||e, r&&FP?FP.read(r):null), r?{start:tOf(r)}:{});
+        const back=cohLiveSource(list.slice(0, i+1), e, meta, opts);
+        if(back) return Object.assign({}, back, {why:back.sure?'the same attack: the earlier shot’s source carries on':back.why});
+        return res('BR', false, 'the earlier shot of this attack has a source that is not one of the seven', e, shotSpot(e)); }
+      if(inPlay(o)) return res('BR', true, '', e, mirror(shotSpot(e)));
+      return res('BR', false, 'the last shot ('+(et===T?T:et)+', '+(o||'no outcome')+') should be followed by a kickout, and none is tagged', e, null); }
+  }
+  // nothing began the attack in this half's tags: the half began with a throw-in (a free on the way is the same attack)
+  return res0('TI', false, 'no kickout, turnover or throw-in is tagged before this shot in the half', freeEv, null);
+}
 if(typeof module!=='undefined'&&module.exports) module.exports={ssUC, ssLbl, ssL, ssLblCI, ssSideOf, ssEvT, ssIsKO, ssIsTO, ssIsPoss, ssKoWon, ssKoKickerWon, ssSrcCat,
   ssToWinnerCoded, ssToKind, ssToType, ssIsFoul, ssIsThrowIn, ssPsRowOf, ssPossSources, ssPsToOk, SS_KO_GROUPS, SS_TO_OUT_GROUPS, SS_FOUL_AREA_GROUPS,
   SS_SRC_TO_KEYS, SS_PSRC_ROWS, SS_PSRC_TOL, SS_PSRC_LAG, SS_PSTO_MIN_BOTH, SS_PSTO_MIN_AGREE,
   COH_SRC_TEXT, COH_SRC_VALUES, COH_AS_POSS_TOL, COH_AS_ROW_LEAD, COH_AS_ROW_LAG, COH_AS_REASONS, COH_AS_REASONS_SHORT, cohAutoSourcePlan,
-  cohAsGame, cohSrcPairing, cohSrcRowValue, cohSrcLabelIsOwn, cohShotSrcKeys, cohShotSrcValue, cohShotSrcGroup, cohShotSrcWant, cohShotSrcPairs, cohShotSrcFill, cohShotSrcApply};
+  cohAsGame, cohSrcPairing, cohSrcRowValue, cohSrcLabelIsOwn, cohShotSrcKeys, cohShotSrcValue, cohShotSrcGroup, cohShotSrcWant, cohShotSrcPairs, cohShotSrcFill, cohShotSrcApply, cohLiveSource};
