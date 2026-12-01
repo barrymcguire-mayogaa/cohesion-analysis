@@ -590,6 +590,7 @@ body.crfit .crsv{flex:1;min-height:0;}
 <script src="cohesion-edit.js"></script>
 <script src="cohesion-player.js"></script>
 <script src="cohesion-pitch.js"></script>
+<script src="cohesion-fullpitch.js"></script>
 <script src="cohesion-pitchsetup.js"></script>
 <script src="cohesion-xml.js"></script>
 <script src="cohesion-photos.js"></script>
@@ -6388,9 +6389,55 @@ function crStepPrefSync(){
 }
 let crStep=null;   // {rowId, steps:[…], i, typed, mode:'tag'|'sticky', side}
 let crStepArmed=null;   // the row waiting for its outcome before the card opens
-function crStepLocKind(row){
+function crStepLocKind(row, pad){
   const k=codePitchKind(row&&row.code); if(k) return k;
+  // 🗺 a turnover / a shot or score source: its spot on the FULL pitch (cohesion-fullpitch.js). An iPad in a live session
+  // (pad) still gets a turnover's third, and no step for a source.
+  if(!pad&&window.cohFullPitch){ const f=cohFullPitch.kindOf(row); if(f==='src'||(f==='to'&&crStepThirdGroup(row))) return f; }
   return crStepThirdGroup(row)?'third':null;
+}
+// ── 🗺 THE FULL PITCH: a turnover's spot, a source's spot (Dec 2026) ──────────────────────────────────────────────
+// Drawn AS ON THE VIDEO (the left goal on the left), so the click needs the game's ⇆ Direction of play for that half;
+// with none set the step asks it first and saves it (crStepDir) — a spot is never stored on a guess. Stored in the frame
+// of ONE team (a turnover: the team that LOST the ball; a source: the shooting team) as X-TOs / Y-TOs or X-Source /
+// Y-Source, and a turnover's 'Turnover Locations' third is written from it (the thirds change at the 45 m lines).
+function crFullTeam(row){ const k=cohFullPitch.kindOf(row); return String((k==='to'&&typeof cohToTeams==='function'?cohToTeams(row, GAME).loser:row&&row.team)||'').toUpperCase(); }
+function crFullLeft(row){ return (window.CohPitch&&row)?CohPitch.attacksLeft(crDirOf(), crFullTeam(row), row.half):null; }
+function crFullApply(row, sx, sy){
+  const left=crFullLeft(row), k=cohFullPitch.kindOf(row); if(left==null||!k||!row) return null;
+  const p=cohFullPitch.fromScreen(sx, sy, left), T=crFullTeam(row), m=cohFullPitch.metres(p.y);
+  row.labels=row.labels||{};
+  cohFullPitch.write(row.labels, k, p.x, p.y, T!==String(GAME.homeTeam||'').toUpperCase(), crGN);
+  let desc;
+  if(k==='to'){ const th=cohFullPitch.thirdOf(p.y), g=crStepThirdGroup(row), w=th.split(' ')[0];
+    const v=g?(g.options.find(o=>String(o).toUpperCase().includes(w))||th):th; row.labels[g?g.name:crGN('Turnover Locations')]=v;
+    desc=v+' · '+m+' m from '+crTeamNice(T)+'’s goal'; }
+  else desc='won '+m+' m from '+crTeamNice(T)+'’s goal';
+  if(!row._new) row._dirty=true;
+  return desc;
+}
+function crTeamNice(T){ const h=String(GAME.homeTeam||''), a=String(GAME.awayTeam||''); return T===h.toUpperCase()?h:T===a.toUpperCase()?a:T; }
+// the direction answered from the pop-up: "<team> attack the LEFT / RIGHT goal in this half" → the game's dirOfPlay
+async function crStepDir(side){
+  const row=crStep&&crStep.row; if(!row||(side!=='left'&&side!=='right')) return;
+  const T=crFullTeam(row), p=CohPitch.periodOf(row.half), opp=x=>x==='left'?'right':'left', d=crDirOf(); let dir=null;
+  if(p==='h1'||p==='h2'){ dir={team:crTeamNice(T), h1:p==='h1'?side:opp(side)}; if(d&&d.et1) dir.et1=String(d.team).toUpperCase()===T?d.et1:opp(d.et1); }
+  else if((p==='et1'||p==='et2')&&d){ const forT=p==='et1'?side:opp(side); dir={team:d.team, h1:d.h1, et1:String(d.team).toUpperCase()===T?forT:opp(forT)}; }
+  if(!dir) return;
+  const m=document.getElementById('crstDirMsg'); if(m) m.textContent='Saving…';
+  const err=await crDirStore(dir); if(err){ if(m) m.textContent='Not saved: '+err; return; }
+  const f=document.getElementById('codeFlash'); if(f) f.textContent='⇆ Direction of play saved — '+dir.team+' attack the '+dir.h1.toUpperCase()+' goal in the 1st half.';
+  crStepRender();
+}
+// saves a direction of play into the game (re-read + merge, as ⇆ Direction does) → '' or why it failed
+async function crDirStore(dir){
+  if(!GAME._local){
+    try{ const j=await cohesionRead({action:'gameBundle', id:GAME.id}); let fresh=j&&j.meta; if(typeof fresh==='string') fresh=JSON.parse(fresh);
+      if(!fresh||typeof fresh!=='object') throw new Error('could not read the game');
+      await cohesionAuthFetch('gameAdmin', {action:'updateMeta', gameId:GAME.id, meta:Object.assign({}, fresh, {dirOfPlay:dir})});
+    }catch(e){ return String((e&&e.message)||e); }
+  }
+  GAME.dirOfPlay=dir; if(GAME._local) crBackup(); crDirPaint(); return '';
 }
 function crStepThirdGroup(row){
   if(!row||typeof cohIsToRow!=='function'||!cohIsToRow(row)) return null;
@@ -6412,10 +6459,11 @@ function crStepMaybeOpen(){
   crStep={rowId:row._rowId, row, steps, i:0, typed:'', mode:'tag'};
   crStepRender();
 }
-function crStepsFor(row){
+function crStepsFor(row, o){
   const out=[], W=crStepWants(row);
-  if(W.loc){ const k=crStepLocKind(row);
-    if(k==='third'){ const g=crStepThirdGroup(row); if(!cohLabelVal(row, g.name)) out.push({k:'loc', kind:'third', group:g}); }
+  if(W.loc){ const k=crStepLocKind(row, !!(o&&o.pad));
+    if(k==='to'||k==='src'){ if(!cohFullPitch.read(row)) out.push({k:'loc', kind:k}); }
+    else if(k==='third'){ const g=crStepThirdGroup(row); if(!cohLabelVal(row, g.name)) out.push({k:'loc', kind:'third', group:g}); }
     else if(k) out.push({k:'loc', kind:k}); }
   if(W.player&&row.team){
     const roles=crRoleBoxes(row);
@@ -6447,6 +6495,7 @@ function crStepPitchClick(ev){
 }
 function crStepLoc(px, vy){
   const st=crStep&&crStep.steps[crStep.i], row=crStep&&crStep.row; if(!st||!row) return;
+  if(st.kind==='to'||st.kind==='src'){ const d=crFullApply(row, px, vy); if(d==null) return; crStepAfter('📍 '+d); crStepNext(); return; }
   const py=st.kind==='ko'?Math.round(koViewToLabel(vy)*10)/10:vy;
   if(st.kind==='shot') crLocClicked(row._rowId, px, py);
   const desc=crApplyLocToRow(row, st.kind, px, st.kind==='shot'?cr45Y(row.labels, py):py);
@@ -6548,8 +6597,18 @@ function crStepRender(){
   const dots=n>1?'<span class="crst-dots">'+crStep.steps.map((s,i)=>`<i class="${i<crStep.i?'done':i===crStep.i?'on':''}" title="${s.k==='loc'?'Location':'Player'}"></i>`).join('')+'</span>':'';
   let q, body;
   if(st.k==='loc'){
-    q=st.kind==='ko'?'Where did the kickout land?':st.kind==='shot'?'Where was it struck from?':'Which third was the ball lost in?';
-    if(st.kind==='third'){
+    q=st.kind==='ko'?'Where did the kickout land?':st.kind==='shot'?'Where was it struck from?':st.kind==='to'?'Where was the ball lost?':st.kind==='src'?'Where was possession won?':'Which third was the ball lost in?';
+    if(st.kind==='to'||st.kind==='src'){
+      const T=crFullTeam(row), left=crFullLeft(row), nice=esc(crTeamNice(T)), per=CohPitch.periodOf(row.half);
+      if(left==null&&(per==='et1'||per==='et2')&&!crDirOf())
+        body='<div class="crst-thirds"><div class="crst-sub" style="margin:0 0 8px;">The game’s direction of play is not set. Set the 1st half first.</div><button class="crst-third" onclick="crDirOpen()">⇆ Direction of play…</button></div>';
+      else if(left==null)
+        body='<div class="crst-thirds" id="crstDir"><div class="crst-sub" style="margin:0 0 8px;font-size:13px;color:var(--t2);">Which goal are <b>'+nice+'</b> attacking in the <b>'+esc(row.half||'')+'</b>, as the main camera sees it?<br>Asked once: it is saved as this game’s ⇆ Direction of play.</div>'
+          +'<button class="crst-third" onclick="crStepDir(\'left\')">◀ The goal on the LEFT</button><button class="crst-third" onclick="crStepDir(\'right\')">The goal on the RIGHT ▶</button><div class="crst-sub" id="crstDirMsg"></div></div>';
+      else body='<div class="crst-pitch full"><svg id="crstSvg" viewBox="0 0 '+cohFullPitch.LEN+' '+cohFullPitch.WID+'" onclick="crStepPitchClick(event)">'+cohFullPitch.art({thirds:st.kind==='to'})
+          +'<text x="'+(cohFullPitch.LEN/2)+'" y="6.5" text-anchor="middle" font-size="4.6" font-weight="800" fill="#fff" fill-opacity=".85" font-family="Barlow Condensed,sans-serif" letter-spacing=".4">'+(left?'◀ ':'')+nice.toUpperCase()+' ATTACK'+(left?'':' ▶')+'</text></svg>'
+          +'<div class="crst-sub">As on the video: '+nice+' attacking the goal on the '+(left?'left':'right')+'.'+(st.kind==='to'?' The thirds change at the 45 m lines.':' Click where '+nice+' won the ball.')+'</div></div>';
+    } else if(st.kind==='third'){
       const opts=st.group.options, cur=cohLabelVal(row, st.group.name), order=['ATTACKING','MIDDLE','DEFENSIVE'];
       const sorted=opts.map((o,i)=>({o,i})).sort((a,b)=>{ const f=x=>{ const j=order.findIndex(w=>String(x.o).toUpperCase().includes(w)); return j<0?9:j; }; return f(a)-f(b)||a.i-b.i; });
       body='<div class="crst-thirds">'+sorted.map(({o,i})=>`<button class="crst-third${cur===o?' on':''}" onclick="crStepThird('${_cq(o)}')"><span class="hk">${i+1}</span> ${esc(o)}${/ATTACKING/i.test(o)?' <small>— '+esc(row.team)+' attacking this way ↑</small>':/DEFENSIVE/i.test(o)?' <small>— '+esc(row.team)+'’s own goal</small>':''}</button>`).join('')+'</div>';
