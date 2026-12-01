@@ -170,7 +170,13 @@ function rpCompute(T, sel, ctx){
   const oppLen=tkByLen(KC.opp.kos, true);
   const RK=ctx.RK, rank=k=>rpRankOf(RK, T, k), V=k=>{ const m=rpMetric(k); const v=m.f(aT, aO, {longKo:KC.own.len.L.n?KC.own.len.L.pct:null}); return v==null||!isFinite(v)?null:v; };
   const dates=games.map(g=>ssIsoDate(g.date)).filter(Boolean).sort();
-  return {T, name:nm, games, n, per, rec, ov, aT, aO, KC, oppLen, R, F, SH, SA, faced, shooters, profiles, srcRows, titleOf, RK, rank, V,
+  // 🗺 full-pitch spots (Dec 2026): the turnovers of these games (Team Trends' tvCompute: each with its event and what
+  // followed) and every shot / score source row (anSrcSpots) — for the two map pages
+  let fp=null;
+  try{ if(typeof anFP==='function'&&anFP()&&typeof tvCompute==='function'&&typeof anSrcSpots==='function'){
+      const TV=tvCompute(T, games, 'all', bo, games);
+      fp={tos:TV.tos||[], srcTagged:(TV.srcGames||0)>0, srcs:[].concat(...games.map(g=>{ const b=bo(g.id); return b&&b.meta?anSrcSpots(b.meta, b.events):[]; }))}; } }catch(_){ fp=null; }
+  return {T, name:nm, games, n, per, rec, ov, aT, aO, KC, oppLen, R, F, SH, SA, faced, shooters, profiles, srcRows, titleOf, RK, rank, V, fp,
     comp:ctx.comp||'', season:ctx.season||'', from:dates[0]||'', to:dates[dates.length-1]||'', noPlayer:R.noPlayer};
 }
 
@@ -369,6 +375,51 @@ function rpToPage(M, opp){
     +rpNote('Thirds read from '+M.name+'’s side of the pitch: lost in their attacking third = lost near the opposition goal; forced in their defensive third = won near their own goal. Coverage: '+rpCov(g, M.n, 'turnover thirds')+'. Sources: the Overview’s score-source categories, '+rpCov(tg, M.n, 'score sources')+' — '+tp+' of '+a.pts+' points carry a source. Kickouts lost and shots turned over are not in-play turnovers.');
   return rpPage(M, body, {sec:'SECTION 03', h:opp?'Turnovers':'Turnovers and score origin', cap});
 }
+// ── 🗺 the two full-pitch pages (Dec 2026): TURNOVERS ON THE PITCH and WHERE POSSESSION WAS WON ──────────────────
+// Printed pages: a light pitch drawing is not needed — the green pitch prints as the shot and kickout maps do.
+function rpFpSvg(items, dir, thirds){
+  const FP=anFP(); return `<svg class="rp-fp" viewBox="0 0 ${FP.LEN} ${FP.WID}" style="width:100%;display:block;background:#256e17;border-radius:6px">${FP.art({thirds:!!thirds})}`
+    +`<text x="${FP.LEN/2}" y="6" text-anchor="middle" font-size="4" font-weight="800" fill="#fff" fill-opacity=".85" font-family="Barlow Condensed,sans-serif">${rpE(dir)} ▶</text>`
+    +items.map(k=>`<circle cx="${(k.sx*FP.LEN/100).toFixed(2)}" cy="${(k.sy*FP.WID/100).toFixed(2)}" r="1.7" fill="${k.hollow?'rgba(0,0,0,.25)':k.col}" stroke="${k.hollow?k.col:'#000'}" stroke-width="${k.hollow?.9:.4}"/>`).join('')+'</svg>';
+}
+function rpKey(pairs){ return '<p class="rp-note" style="margin-top:4px">'+pairs.map(p=>`<span style="white-space:nowrap;margin-right:12px"><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${rpE(p[0])};border:1px solid #333;margin-right:4px;vertical-align:-1px"></i>${rpE(p[1])}</span>`).join('')+'</p>'; }
+function rpToMapPage(M, opp){
+  const X=M.fp; if(!X||!X.tos.length) return '';
+  const FP=anFP(), T=M.T, COST=[['score','#ef4444','led to a score'],['shot','#f59e0b','led to a shot'],['none','#9ca3af','nothing came of it'],['na','#64748b','not known (no source tags)']];
+  const cost=k=>!k.follow?'na':k.follow.scores?'score':k.follow.shots?'shot':'none';
+  const lost=X.tos.filter(k=>!k.won), wonL=X.tos.filter(k=>k.won);
+  const map=(list, label)=>{ const loc=list.map(k=>({k, p:k.e?FP.read(k.e):null})).filter(o=>o.p);
+    if(!loc.length) return rpNote('No turnover '+label+' has a spot on the pitch in these games ('+list.length+' turnover'+(list.length===1?'':'s')+').');
+    return rpFpSvg(loc.map(o=>{ const p=FP.toScreen(o.p.x, o.p.y, ssUC(o.k.loser)!==T); return {sx:p.sx, sy:p.sy, col:COST.find(c=>c[0]===cost(o.k))[1]}; }), M.name.toUpperCase()+' ATTACKING', true)
+      +rpNote(loc.length+' of the '+list.length+' turnovers '+label+' have a spot.'); };
+  const sum=L=>L.reduce((a,k)=>k.follow?[a[0]+k.follow.shots, a[1]+k.follow.scores, a[2]+k.follow.pts]:a,[0,0,0]);
+  const row=(label, L, cls)=>{ const c=sum(L); return {cls:cls||'', cells:[label, L.length, X.srcTagged?c[0]:'n/a', X.srcTagged?c[1]:'n/a', X.srcTagged?c[2]:'n/a']}; };
+  const types=SS_TO_TYPES.filter(t=>t[0]!=='X'), tbl=(L)=>rpTable(['Type','Turnovers','Shots that followed','Scores','Points'], types.filter(t=>L.some(k=>k.type===t[0])).map(t=>row(t[1], L.filter(k=>k.type===t[0])))
+    .concat(L.some(k=>!k.type||k.type==='X')?[row('Type not tagged', L.filter(k=>!k.type||k.type==='X'))]:[]).concat([row('All', L, 'tot')]), {cls:'num'});
+  const body=`<div class="rp-two"><div><h3 class="rp-h3">Where ${rpE(opp?'they':'we')} lost the ball</h3>${map(lost,'lost')}</div><div><h3 class="rp-h3">Where ${rpE(opp?'they':'we')} won it</h3>${map(wonL,'won')}</div></div>`
+    +rpKey(COST.filter(c=>X.tos.some(k=>cost(k)===c[0])).map(c=>[c[1], c[2]]))
+    +`<div class="rp-two"><div><h3 class="rp-h3">Turnover impact — lost (what the opposition got)</h3>${tbl(lost)}</div><div><h3 class="rp-h3">Turnover impact — won (what ${rpE(M.name)} got)</h3>${tbl(wonL)}</div></div>`
+    +rpNote('Both pitches show '+M.name+' attacking left to right; the thirds change at the 45 m lines. A dot is where the ball was lost or won, coloured by what followed (from the shot / score source tags'+(X.srcTagged?'':' — none in these games, so what followed is not known')+'). In-play turnovers only, as on the Turnovers page.');
+  return rpPage(M, body, {sec:'SECTION 03', h:'Turnovers on the pitch', cap:M.name+' lost '+lost.length+' and won '+wonL.length+' turnovers in '+rpGl(M.n)+'.'});
+}
+function rpSrcMapPage(M, opp){
+  const X=M.fp; if(!X||!X.srcs.length) return '';
+  const FP=anFP(), T=M.T, COL=[['OWN KICKOUT','#38bdf8'],['OPP KICKOUT','#a855f7'],['FORCED TURNOVER','#f97316'],['UNFORCED TURNOVER','#facc15'],['BALL RECOVERED','#22c55e'],['THROW-IN','#f472b6'],['FREE WON','#ffffff']];
+  const col=v=>(COL.find(c=>c[0]===v)||['','#9ca3af'])[1], mine=X.srcs.filter(k=>k.team===T), theirs=X.srcs.filter(k=>k.team!==T);
+  const map=(list, who)=>{ const loc=list.filter(k=>k.x!=null);
+    if(!loc.length) return rpNote('No source of '+who+' has a spot on the pitch in these games ('+list.length+' source tag'+(list.length===1?'':'s')+').');
+    return rpFpSvg(loc.map(k=>{ const p=FP.toScreen(k.x, k.y, false); return {sx:p.sx, sy:p.sy, col:col(k.source), hollow:!k.scored}; }), who.toUpperCase()+' ATTACKING', false)+rpNote(loc.length+' of the '+list.length+' sources have a spot.'); };
+  const keys=COL.map(c=>c[0]).filter(v=>X.srcs.some(k=>k.source===v)); X.srcs.forEach(k=>{ if(keys.indexOf(k.source)<0) keys.push(k.source); });
+  const c2=L=>L.length?L.filter(k=>k.scored).length+' / '+L.length:'–';
+  const rows=keys.map(v=>[v.charAt(0)+v.slice(1).toLowerCase(), c2(mine.filter(k=>k.source===v)), c2(theirs.filter(k=>k.source===v))]).concat([{cls:'tot', cells:['All', c2(mine), c2(theirs)]}]);
+  const third=(L, z)=>c2(L.filter(k=>k.x!=null&&FP.thirdOf(k.y)===z));
+  const trows=[['Attacking third','ATTACKING THIRD'],['Middle third','MIDDLE THIRD'],['Defensive third','DEFENSIVE THIRD']].map(z=>[z[0], third(mine, z[1]), third(theirs, z[1])]);
+  const body=`<div class="rp-two"><div><h3 class="rp-h3">${rpE(M.name)}: where possession was won</h3>${map(mine, M.name)}</div><div><h3 class="rp-h3">Opponents: where possession was won</h3>${map(theirs, 'Opponents')}</div></div>`
+    +rpKey(COL.filter(c=>X.srcs.some(k=>k.source===c[0]&&k.x!=null)).map(c=>[c[1], c[0].charAt(0)+c[0].slice(1).toLowerCase()]).concat([['#9ca3af','filled = ended in a score · hollow = a shot, no score']]))
+    +`<div class="rp-two"><div><h3 class="rp-h3">Scores / shots by source</h3>${rpTable(['Source', M.name, 'Opponents'], rows, {cls:'num'})}</div><div><h3 class="rp-h3">Scores / shots by the third it was won in</h3>${rpTable(['Won in the…', M.name, 'Opponents'], trows, {cls:'num'})}</div></div>`
+    +rpNote('Each pitch shows that team attacking left to right; a dot is where the possession behind a shot was won. Thirds are the shooting team’s own and change at the 45 m lines; only located sources are in the thirds table. From the shot / score source tags of these '+rpGl(M.n)+'.');
+  return rpPage(M, body, {sec:'SECTION 03', h:'Where possession was won', cap:M.name+' had '+mine.length+' sourced shots and their opponents '+theirs.length+'.'});
+}
 function rpSitRows(S, team){ const r=x=>[x.label, x.shots, x.scores, rpP(x.pct), x.diff==null?null:rpSg(x.diff)];
   const out=S.sit.map(r);
   if(S.prTagged) S.press.forEach(x=>out.push(r(x)));
@@ -441,9 +492,9 @@ function rpBuildTeam(M, opp){
   const tiles=opp?[rpMTile(M,'ppg'), rpMTile(M,'cpg'), rpMTile(M,'ownKo'), rpTile(M.aT.srcPtsTagged?rpP(rpPct(SS_SRC_TO_KEYS.reduce((s,k)=>s+(M.aT['srcP:'+k]||0),0), M.aT.srcPtsTagged)):'n/a', 'OF POINTS FROM TURNOVERS', M.aT.srcPtsTagged?'of sourced points':'n/a — no score sources')].join('')
     :[rpMTile(M,'ppg'), rpMTile(M,'prod',{sub:'pts per 10 possessions'}), rpMTile(M,'ownKo'), rpMTile(M,'conv')].join('');
   const pages=[rpCover(M, tiles)];
-  if(opp){ pages.push(rpHeadlinePage(M, true).replace(/SECTION 01/g,'SECTION 01')); pages.push(rpOppGamesPage(M)); pages.push(rpKoPage(M, true).replace(/SECTION 02/g,'SECTION 03')); pages.push(rpToPage(M, true).replace(/SECTION 03/g,'SECTION 04'));
+  if(opp){ pages.push(rpHeadlinePage(M, true).replace(/SECTION 01/g,'SECTION 01')); pages.push(rpOppGamesPage(M)); pages.push(rpKoPage(M, true).replace(/SECTION 02/g,'SECTION 03')); pages.push(rpToPage(M, true).replace(/SECTION 03/g,'SECTION 04')); [rpToMapPage(M, true), rpSrcMapPage(M, true)].forEach(p=>{ if(p) pages.push(p.replace(/SECTION 03/g,'SECTION 04')); });
     pages.push(rpShootPage(M, true).replace(/SECTION 04/g,'SECTION 05')); rpProfilePages(M, 'SECTION 06', 'Key players').forEach(p=>pages.push(p)); pages.push(rpAgainstPage(M, true)); rpShootersPages(M, 'SECTION 08').forEach(p=>pages.push(p)); }
-  else { pages.push(rpHeadlinePage(M, false)); pages.push(rpKoPage(M, false)); pages.push(rpToPage(M, false)); pages.push(rpShootPage(M, false)); pages.push(rpAgainstPage(M, false)); rpShootersPages(M, 'SECTION 06').forEach(p=>pages.push(p)); rpProfilePages(M, 'SECTION 07', 'Player profiles').forEach(p=>pages.push(p)); }
+  else { pages.push(rpHeadlinePage(M, false)); pages.push(rpKoPage(M, false)); pages.push(rpToPage(M, false)); [rpToMapPage(M, false), rpSrcMapPage(M, false)].forEach(p=>{ if(p) pages.push(p); }); pages.push(rpShootPage(M, false)); pages.push(rpAgainstPage(M, false)); rpShootersPages(M, 'SECTION 06').forEach(p=>pages.push(p)); rpProfilePages(M, 'SECTION 07', 'Player profiles').forEach(p=>pages.push(p)); }
   pages.push(rpGamesPage(M));
   return pages.join('');
 }
