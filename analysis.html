@@ -1121,6 +1121,7 @@ body[data-sub=attacking] #tt-attacking,body[data-sub=defending] #tt-defending,bo
 <script src="cohesion-crests.js"></script>
 <script src="cohesion-photos.js"></script>
 <script src="cohesion-xp.js"></script>
+<script src="cohesion-fullpitch.js"></script>
 <script src="cohesion-gi.js"></script>
 <script src="cohesion-sources.js"></script>
 <script src="cohesion-periods.js"></script>
@@ -3014,11 +3015,59 @@ function ttSideStats(t){
 }
 // Everything Team Trends › Attacking shows for team T over the basis games.
 // pick (optional) = the games to cover instead of the basis games, oldest → newest (the games tick-list)
+// ── 🗺 FULL-PITCH SPOTS across games (Dec 2026): where each shot's possession was won, and where turnovers happened ──
+// A spot is stored in ONE team's frame (cohesion-fullpitch.js): the shooting team for a source, the team that lost it for
+// a turnover. The maps draw the chosen team attacking LEFT → RIGHT, as the thirds pitch above them does.
+const AN_SRC_COL=[['OWN KICKOUT','#38bdf8'],['OPP KICKOUT','#a855f7'],['FORCED TURNOVER','#f97316'],['UNFORCED TURNOVER','#facc15'],['BALL RECOVERED','#22c55e'],['THROW-IN','#f472b6'],['FREE WON','#ffffff']];
+const AN_COST=[['score','#ef4444','led to a score'],['shot','#f59e0b','led to a shot'],['none','#9ca3af','nothing came of it'],['na','#64748b','not known (no source tags)']];
+function anFP(){ return typeof cohFullPitch!=='undefined'&&cohFullPitch?cohFullPitch:null; }
+// every SHOT SOURCE / SCORE SOURCE row of a game: {team, source, scored, x, y (null when not located), gid}
+function anSrcSpots(meta, events){
+  const FP=anFP(), out=[]; if(!FP||!meta) return out; const H=ssUC(meta.homeTeam), A=ssUC(meta.awayTeam);
+  (events||[]).forEach(e=>{ if(!e||!/(SCORE|SHOT) SOURCE\s*$/i.test(e.code||'')) return; const T=ssUC(e.team); if(T!==H&&T!==A) return;
+    const L=e.labels||{}, v=ssUC(L['Score Source Outcomes']||L['Shot Source Outcomes']||L['Source']||''), p=FP.read(e), sc=/SCORE SOURCE\s*$/i.test(e.code||'');
+    out.push({team:T, source:v||'NOT GIVEN', scored:sc, x:p?p.x:null, y:p?p.y:null, gid:meta.id}); });
+  return out;
+}
+// the picture: items = [{sx, sy (screen %, the team attacking right), col, hollow, tip}], dir = the label over it
+function anFullPitchSVG(items, dir, aria, thirds){
+  const FP=anFP(); if(!FP) return '';
+  return `<svg class="an-fp" viewBox="0 0 ${FP.LEN} ${FP.WID}" role="img" aria-label="${ssEsc(aria)}" style="width:100%;max-width:880px;display:block;margin:0 auto;background:#256e17;border-radius:10px">${FP.art({thirds:!!thirds})}`
+    +`<text x="${FP.LEN/2}" y="6" text-anchor="middle" font-size="4" font-weight="800" fill="#fff" fill-opacity=".8" font-family="Barlow Condensed,sans-serif">${ssEsc(dir)} ▶</text><g class="an-fpm">`
+    +items.map(k=>`<circle cx="${(k.sx*FP.LEN/100).toFixed(2)}" cy="${(k.sy*FP.WID/100).toFixed(2)}" r="1.8" fill="${k.hollow?'rgba(0,0,0,.25)':k.col}" stroke="${k.hollow?k.col:'#000'}" stroke-width="${k.hollow?.9:.45}"><title>${ssEsc(k.tip||'')}</title></circle>`).join('')+'</g></svg>';
+}
+function anKeyHTML(pairs){ return '<div class="tt-key an-fpkey" style="flex-wrap:wrap;gap:4px 14px;justify-content:center;margin-top:8px">'+pairs.map(p=>`<span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${p[0]};border:1px solid #000;vertical-align:-1px;margin-right:5px"></i>${ssEsc(p[1])}</span>`).join('')+'</div>'; }
+// Team Trends › scoring: WHERE POSSESSION WAS WON, for / against, across the selected games
+function ttSrcMapHTML(list, T, ag, n){
+  const FP=anFP(); if(!FP) return '';
+  const who=ag?'the opposition':T, loc=list.filter(k=>k.x!=null), miss=list.length-loc.length;
+  if(!list.length) return `<div class="tt-card tt-empty" id="ttSrcMap">n/a — no shot-source tags for ${ssEsc(who)} in ${n===1?'this game':'these '+n+' games'}.</div>`;
+  if(!loc.length) return `<div class="tt-card tt-empty" id="ttSrcMap">No source has a spot on the pitch yet in ${n===1?'this game':'these '+n+' games'} (${list.length} source tag${list.length===1?'':'s'}). Spots are added in Code Room: the 📍 pop-up as you tag, or 📍 Locate › Sources.</div>`;
+  const items=loc.map(k=>{ const p=FP.toScreen(k.x, k.y, false); return {sx:p.sx, sy:p.sy, col:(AN_SRC_COL.find(c=>c[0]===k.source)||['','#9ca3af'])[1], hollow:!k.scored, tip:k.source+' · '+(k.scored?'ended in a score':'a shot, no score')+' · won '+FP.metres(k.y)+' m from their own goal'}; });
+  const by=z=>loc.filter(k=>FP.thirdOf(k.y)===z), cell=L=>L.length?L.filter(k=>k.scored).length+' / '+L.length:'–';
+  return `<div class="tt-card" id="ttSrcMap"><div class="tt-pitchbox">${anFullPitchSVG(items, (ag?'OPPOSITION':T.toUpperCase())+' ATTACKING', 'Where possession was won before each shot, '+who+' attacking left to right', false)}</div>`
+    +anKeyHTML(AN_SRC_COL.filter(c=>loc.some(k=>k.source===c[0])).map(c=>[c[1], c[0]]).concat([['#9ca3af','● filled = ended in a score · ○ hollow = a shot, no score']]))
+    +`<div class="dnote" id="ttSrcNote">${ssEsc(loc.length+' of the '+list.length+' tagged sources have a spot'+(miss?' ('+miss+' do not)':'')+'. Scores / shots from possessions won in the attacking third '+cell(by('ATTACKING THIRD'))+' · middle third '+cell(by('MIDDLE THIRD'))+' · defensive third '+cell(by('DEFENSIVE THIRD'))+' (thirds change at the 45 m lines).')}</div></div>`;
+}
+// Team Trends › turnovers: the SPOTS of the turnovers behind the Won | Lost switch
+function tvSpotsHTML(R, V){
+  const FP=anFP(); if(!FP) return '';
+  const T=R.team, all=V.all||[], withE=all.map(k=>({k, p:k.e?FP.read(k.e):null})), loc=withE.filter(o=>o.p);
+  if(!all.length) return '';
+  if(!loc.length) return `<div class="tt-card tt-empty" id="tvSpots">No turnover ${V.res} has a spot on the pitch yet (${all.length} turnover${all.length===1?'':'s'}). Spots are added in Code Room: the 📍 pop-up as you tag, or 📍 Locate › Turnovers.</div>`;
+  const cost=k=>!k.follow?'na':k.follow.scores?'score':k.follow.shots?'shot':'none';
+  const items=loc.map(o=>{ const k=o.k, mine=ssUC(k.loser)===ssUC(T), p=FP.toScreen(o.p.x, o.p.y, !mine);   // T attacking right: T's own spots as stored, the opposition's turned round
+    return {sx:p.sx, sy:p.sy, col:AN_COST.find(c=>c[0]===cost(k))[1], hollow:false, tip:(V.res==='won'?'Won':'Lost')+' · '+(k.type&&k.type!=='X'?(SS_TO_TYPES.find(t=>t[0]===k.type)||['',''])[1]:'type not tagged')+' · '+tvFollowTxt(k)}; });
+  const used=AN_COST.filter(c=>loc.some(o=>cost(o.k)===c[0]));
+  return `<div class="tt-card" id="tvSpots"><h4 class="td-ct">THE SPOTS <small>${loc.length} of the ${all.length} turnovers ${V.res} have one · ${ssEsc(T)} attacking left to right</small></h4><div class="tt-pitchbox">${anFullPitchSVG(items, T.toUpperCase()+' ATTACKING', 'Turnovers '+V.res+' by '+T+' on the full pitch', true)}</div>`
+    +anKeyHTML(used.map(c=>[c[1], c[2]]))
+    +`<div class="dnote">${ssEsc('Each dot is where the ball was '+V.res+', coloured by what '+(V.res==='won'?T:'the opposition')+' got from it (from the shot / score source tags). The thirds change at the 45 m lines. Hover a dot for its details.')}</div></div>`;
+}
 function ttCompute(T, games, basis, bundleOf, pick){
   const list=ovTeamGames(games, T), use=pick?pick.slice():ovBasisGames(list, basis).slice().reverse();   // oldest → newest
   const rows=use.map(g=>{ const b=bundleOf(g.id); if(!b||!b.meta||!Array.isArray(b.events)) return {g, O:'', tT:null, tO:null, shots:[]};
     const H=ssUC(b.meta.homeTeam), A=ssUC(b.meta.awayTeam), O=T===H?A:H;
-    return {g, O, tT:ssTallyCached(b,T), tO:ssTallyCached(b,O), shots:ttGameShots(b.meta, b.events)}; });
+    return {g, O, tT:ssTallyCached(b,T), tO:ssTallyCached(b,O), shots:ttGameShots(b.meta, b.events), srcs:anSrcSpots(b.meta, b.events)}; });
   const used=rows.filter(r=>r.tT&&r.tO), n=used.length;
   const trend=rows.map(r=>{ const m=ovMatch(r.g, r.tT, r.tO, T);
     return Object.assign(m, {for:m.data?ttSideStats(r.tT):null, against:m.data?ttSideStats(r.tO):null}); });
@@ -3029,7 +3078,8 @@ function ttCompute(T, games, basis, bundleOf, pick){
     const per=used.map(r=>{ const s=mine(r); return {id:r.g.id, shots:s.length, located:s.filter(x=>x.x!=null).length}; });
     return {shots, per, n, shotGames:per.filter(p=>p.shots>0).length, locGames:per.filter(p=>p.located>0).length,
       located:shots.filter(s=>s.x!=null).length, unlocatedInLocGames:per.filter(p=>p.located>0).reduce((a,p)=>a+p.shots-p.located,0),
-      src:ttSources(ssAggregate(used.map(r=>k==='for'?r.tT:r.tO)), n)};
+      src:ttSources(ssAggregate(used.map(r=>k==='for'?r.tT:r.tO)), n),
+      srcs:[].concat.apply([], used.map(r=>(r.srcs||[]).filter(x=>x.team===ssUC(k==='for'?T:r.O))))};
   };
   const dates=use.map(g=>ssIsoDate(g.date)).filter(Boolean).sort();
   return {team:T, basis, nTeamGames:list.length, nBasis:use.length, n, missing:use.length-n, from:dates[0]||'', to:dates[dates.length-1]||'',
@@ -3384,6 +3434,8 @@ function ttHTML(R, V, o){
     +`<div class="dnote">${ssEsc('Total points per game (goal = 3). '+(nData<R.trend.length?(R.trend.length-nData)+' game'+(R.trend.length-nData===1?' has':'s have')+' no shot data (n/a). ':'')+(anyXp?'xP is drawn only for games with located shots. ':'No xP: no located shots in these games. ')+'Hover, focus or tap a game for its detail.')}</div></div>`;
   // ii. sources
   h+=`<h2 class="ov-h">WHERE ATTACKS STARTED ${tag}</h2>`+ttSourceHTML(V.S.src, who);
+  // ii-b. 🗺 the spots: where the possession behind each shot was won
+  if(anFP()&&V.S.srcs) h+=`<h2 class="ov-h">WHERE POSSESSION WAS WON ${tag}</h2>`+ttSrcMapHTML(V.S.srcs, T, ag, n);
   // iii. zones
   const Zs=V.zones;
   h+=`<h2 class="ov-h">SHOOTING ZONES ${tag}</h2><div class="tt-zrow"><div class="tt-card tt-mapcard">`
@@ -4777,7 +4829,7 @@ function tvLogHTML(R, V, o){
 function tvResSecHTML(R, V, o){
   const b=(v,l)=>`<button type="button" data-tvf="res" data-tvv="${v}" class="${V.res===v?'on':''}" aria-pressed="${V.res===v?'true':'false'}">${l}</button>`;
   return `<h2 class="ov-h">WHERE ON THE PITCH <em class="tv-em ${V.res}">${V.res==='won'?'WON':'LOST'}</em></h2><div class="tv-resbar ${V.res}"><div class="tt-fg"><span>TURNOVERS</span><div class="seg tv-seg" role="group" aria-label="Turnovers won or lost">${b('won','Won')}${b('lost','Lost')}</div></div>`
-    +`<small>${ssEsc('The switch drives the pitch, the three cards and the log.')}</small></div>`+tvThirdsHTML(R, V)+tvLogHTML(R, V, o);
+    +`<small>${ssEsc('The switch drives the pitch, the three cards and the log.')}</small></div>`+tvThirdsHTML(R, V)+tvSpotsHTML(R, V)+tvLogHTML(R, V, o);
 }
 function tvHTML(R, V, o){
   o=o||{}; const T=R.team, n=R.n, SC=o.sel||null;
