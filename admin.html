@@ -3001,7 +3001,7 @@ async function processGame(){
     // They are RE-READ here (the game list on this page was loaded when the page opened and can be behind).
     // A new game takes them from the file when it is a Code Room export.
     const sidesN = o => (o && typeof o === 'object' && !Array.isArray(o)) ? ['home','away'].reduce((a,s) => a + (Array.isArray(o[s]) ? o[s].length : 0), 0) : 0;
-    let keepRosters = null, keepKeepers = null, keepPitch = null, keepDir = null, keepTargets = null, keepNoFile = false;   // (🎯 the coaches' dashboard targets too)
+    let keepRosters = null, keepKeepers = null, keepPitch = null, keepDir = null, keepTargets = null, keepNoFile = false, keepLines = null;   // (🎯 the coaches' dashboard targets too)
       // (📐 Pitch set-up and ⇆ direction of play are set in Code Room and carried forward the same way)
     if(isReparse){
       const rIdxForRoster = parseInt(document.getElementById('reparseGame').value);
@@ -3013,6 +3013,7 @@ async function processGame(){
         if(nowMeta.pitchSetup && typeof nowMeta.pitchSetup === 'object' && Object.keys(nowMeta.pitchSetup).length) keepPitch = nowMeta.pitchSetup;
         if(nowMeta.dirOfPlay && typeof nowMeta.dirOfPlay === 'object') keepDir = nowMeta.dirOfPlay;
         if(nowMeta.coachTargets && typeof nowMeta.coachTargets === 'object' && Object.keys(nowMeta.coachTargets).length) keepTargets = nowMeta.coachTargets;
+        if(nowMeta.coachLines && typeof nowMeta.coachLines === 'object' && Object.keys(nowMeta.coachLines).length) keepLines = nowMeta.coachLines;
         if(skipXml && nowMeta.noMatchFile === true) keepNoFile = true; }   // still waiting for its file (a re-parse WITH a file drops the mark)
     }
     if(!keepRosters && xmlCarry && sidesN(xmlCarry.rosters)) keepRosters = xmlCarry.rosters;
@@ -3053,6 +3054,7 @@ async function processGame(){
       ...(keepPitch ? {pitchSetup: keepPitch} : {}),
       ...(keepDir ? {dirOfPlay: keepDir} : {}),
       ...(keepTargets ? {coachTargets: keepTargets} : {}),
+      ...(keepLines ? {coachLines: keepLines} : {}),
       ...(((noFile && !trainIsComp()) || keepNoFile) ? {noMatchFile: true} : {}),
       ...(metaRows ? {rows: metaRows} : {}),
       ...(metaPeriods ? {scPeriods: metaPeriods} : {}),

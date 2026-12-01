@@ -7,7 +7,7 @@
  *
  *   cohCoachTargets.effective(meta)  -> { targets:{key:{v}}|null, from:'game'|'defaults'|'builtin' }
  *   cohCoachTargets.open({ game, save(targets|null) -> Promise, onDone(targets|null) })
- *        the box: 12 numbers · Save for this game · Save as my defaults · Built-in numbers · Cancel.
+ *        the box: the 12 targets, the 9 note numbers and the 3 tackle targets by line · Save for this game · Save as my defaults · Built-in numbers · Cancel.
  *        save(null) = this game goes back to the defaults. The page supplies save (it knows how the game is stored).
  *   cohCoachTargets.saveToGame(gameId, targets|null) -> Promise   re-reads the game's details and changes only
  *        coachTargets (gameAdmin updateMeta — admins and analysts; the server checks).
@@ -20,10 +20,12 @@
     ['Our kickouts — % we win', [['koShort','Short','%'], ['koMedium','Medium','%'], ['koLong','Long','%'], ['koTotal','Total','%']]],
     ['Their kickouts — % we win', [['oppKoShort','Short','%'], ['oppKoMedium','Medium','%'], ['oppKoLong','Long','%'], ['oppKoTotal','Total','%']]],
     ['📌 Events of note — how many before it is noted', [['nScores','Scores in a row',''], ['nKoLost','Own kickouts lost in a row',''], ['nMisses','Shots missed in a row',''], ['nFrees','Frees in one attack',''], ['nAttNoShot','Attacks, no shot',''],
-      ['nAttNoScore','Attacks, no score',''], ['nTurnovers','Turnovers lost…',''], ['nTurnoverMins','…within','minutes'], ['nScorelessMins','No score for','minutes']], 5]
+      ['nAttNoScore','Attacks, no score',''], ['nTurnovers','Turnovers lost…',''], ['nTurnoverMins','…within','minutes'], ['nScorelessMins','No score for','minutes']], 5],
+    ['📋 Team sheets — tackles a player should make in a full game, by line (empty = not judged)', [['tkBacks','Backs','per game'], ['tkMid','Midfield','per game'], ['tkFwd','Forwards','per game']], 5]
   ];
   function B(){ return (root.cohCoach&&root.cohCoach.TARGETS)||root.COH_COACH_TARGETS||{}; }
   function isPct(k){ var t=B()[k]; return !!t&&/^pct/.test(t.kind); }
+  function mayBeEmpty(k){ var t=B()[k]; return !!t&&t.kind==='line'; }   // a line's tackle target: no number = not judged
   // only known targets, whole numbers in range; null when nothing usable is left
   function clean(t){
     if(!t||typeof t!=='object') return null;
@@ -39,7 +41,7 @@
     var d=defaults(); if(d) return {targets:d, from:'defaults'};
     return {targets:null, from:'builtin'};
   }
-  function valueOf(t,k){ return t&&t[k]?t[k].v:B()[k].v; }
+  function valueOf(t,k){ var v=t&&t[k]?t[k].v:B()[k].v; return v==null?'':v; }
 
   async function saveToGame(gameId, targets){
     if(typeof root.cohesionRead!=='function'||typeof root.cohesionAuthFetch!=='function') throw new Error('Not signed in.');
@@ -81,7 +83,7 @@
     var bX=btn('cohTgCancel','CANCEL','background:transparent;color:#a8b0c0;border:1px solid #444;margin-left:auto');
     bx.appendChild(bar); ov.appendChild(bx); document.body.appendChild(ov);
     function read(){ var t={}, bad=''; Object.keys(inputs).forEach(function(k){ var s=String(inputs[k].value).trim(), v=+s, max=isPct(k)?100:999;
-      var min=/^n[A-Z]/.test(k)?1:0; if(s===''||!isFinite(v)||v<min||v>max||Math.round(v)!==v){ bad=bad||(inputs[k].getAttribute('aria-label')+': a whole number from '+min+' to '+max+'.'); inputs[k].style.borderColor='#ef4444'; } else { inputs[k].style.borderColor='#555'; t[k]={v:v}; } });
+      var min=/^n[A-Z]/.test(k)?1:0; if(s===''&&mayBeEmpty(k)){ inputs[k].style.borderColor='#555'; return; } if(s===''||!isFinite(v)||v<min||v>max||Math.round(v)!==v){ bad=bad||(inputs[k].getAttribute('aria-label')+': a whole number from '+min+' to '+max+'.'); inputs[k].style.borderColor='#ef4444'; } else { inputs[k].style.borderColor='#555'; t[k]={v:v}; } });
       if(bad){ msg.style.color='#fca5a5'; msg.textContent=bad; return null; } return t; }
     function close(){ ov.remove(); document.removeEventListener('keydown', key, true); }
     function key(e){ if(e.key==='Escape'){ e.stopPropagation(); close(); } }
@@ -94,7 +96,7 @@
     bSave.addEventListener('click', function(){ var t=read(); if(t) doSave(t); });
     bClear.addEventListener('click', function(){ doSave(null); });
     bDef.addEventListener('click', function(){ var t=read(); if(!t) return; var okd=setDefaults(t); msg.style.color=okd?'#86efac':'#fca5a5'; msg.textContent=okd?'Saved as your defaults on this device. This game is unchanged until you press Save for this game.':'This browser would not store them.'; });
-    bBuilt.addEventListener('click', function(){ Object.keys(inputs).forEach(function(k){ inputs[k].value=B()[k].v; inputs[k].style.borderColor='#555'; }); msg.style.color='#a8b0c0'; msg.textContent='Built-in numbers filled in — not saved yet.'; });
+    bBuilt.addEventListener('click', function(){ Object.keys(inputs).forEach(function(k){ inputs[k].value=B()[k].v==null?'':B()[k].v; inputs[k].style.borderColor='#555'; }); msg.style.color='#a8b0c0'; msg.textContent='Built-in numbers filled in — not saved yet.'; });
     bX.addEventListener('click', close);
     ov.addEventListener('mousedown', function(e){ if(e.target===ov) close(); });
     try{ inputs.defBreach.focus(); inputs.defBreach.select(); }catch(_){}

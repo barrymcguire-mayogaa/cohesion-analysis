@@ -32,6 +32,9 @@
     // 📌 events of note (kind 'note': not a target — how many it takes before the note is written)
     nScores:{kind:'note', v:3}, nFrees:{kind:'note', v:3}, nKoLost:{kind:'note', v:3}, nTurnovers:{kind:'note', v:4}, nTurnoverMins:{kind:'note', v:5},
     nScorelessMins:{kind:'note', v:8}, nMisses:{kind:'note', v:3}, nAttNoShot:{kind:'note', v:3}, nAttNoScore:{kind:'note', v:3},
+    // 📋 team sheets: the tackles a player of that line should make in a FULL game (kind 'line'; no built-in number —
+    // nothing is coloured until one is typed; a player's own target is pro rata by his minutes: cohesion-coachsheets.js)
+    tkBacks:{kind:'line', v:null}, tkMid:{kind:'line', v:null}, tkFwd:{kind:'line', v:null},
   };
   function splitsFor(halfLen){ const m=halfLen===30?[10,20,30]:[12,24,35]; return {mins:m, secs:m.map(x=>x*60)}; }
   // green / orange / red (or '' when there is nothing to judge)

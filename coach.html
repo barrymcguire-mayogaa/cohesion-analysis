@@ -79,6 +79,8 @@ table.ts tr.sep td{height:16px;font:800 10.5px 'Barlow Condensed';letter-spacing
 table.ts tr.tot td{font-weight:800}table.ts td.z{color:var(--t3)}
 .cd{display:inline-block;width:9px;height:13px;border-radius:2px;vertical-align:-2px;margin-right:3px;border:1px solid rgba(0,0,0,.5)}.cd.yellow{background:#facc15}.cd.black{background:#111;border-color:#888}.cd.red{background:#ef4444}.cd.card{background:#9ca3af}
 html[data-skin="bright"] table.ts td.l,html[data-skin="bright"] table.ts td.no{background:#3a3a3a;color:#fff}html[data-skin="bright"] table.ts th{background:transparent;color:#e8e8e8}html[data-skin="bright"] table.ts tr.sep td{background:transparent;color:#cfcfcf}
+.tnote small{font-size:inherit}table.ts td small{font-size:10.5px;opacity:.85;font-weight:600}
+table.ts td.ln{font:800 12px 'Barlow Condensed';letter-spacing:.5px}table.ts td.ln.number,table.ts td.ln.sub,table.ts td.ln.pos{font-style:italic;opacity:.7}table.ts td.ln.set{outline:1px solid var(--accent);outline-offset:-2px}table.ts td.ln.ed{cursor:pointer}
 .tnote{font:600 11.5px Barlow;color:var(--t3);padding:4px 2px 0;line-height:1.35}html[data-skin="bright"] .tnote{color:#cfcfcf}
 .sgrid.kgrid{grid-template-columns:817px 1fr}
 table.st.k4 td{font-size:14px}.kdot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin:0 3px 0 8px;border:1px solid #111}
@@ -298,21 +300,25 @@ function renderKo(m, usName, themName){
 function renderSheets(m, usName, themName){
   const el=document.getElementById('pSheets'); if(typeof cohCoachSheets==='undefined'){ el.innerHTML=''; return; }
   const R=cohCoachSheets.build(GAME, EVENTS, m), z=v=>v?'<td>'+v+'</td>':'<td class="z">·</td>';
+  const can=canEditTargets(), LN={GK:'GK', B:'B', M:'M', F:'F'};
+  const lineCell=(p, cls)=>'<td class="ln'+(p.line?' '+p.lineFrom:' z')+(can?' ed':'')+'" data-line="'+esc(p.key)+'" data-side="'+cls+'" data-cur="'+(p.lineFrom==='set'?p.line:'')+'" data-shown="'+(p.line||'')+'" data-auto="'+(p.auto||'')+'" title="'+(p.lineFrom==='set'?'Set for this game':p.lineFrom==='number'?'Suggested from the jersey number':p.lineFrom==='pos'?'The position on the team sheet':p.lineFrom==='sub'?'The line of the player he replaced':'No line')+(can?' — tap to change':'')+'">'+(LN[p.line]||'·')+'</td>';
   const one=(S, name, cls)=>{ const st=S.players.filter(p=>p.started), sb=S.players.filter(p=>!p.started), n=S.players.length+(S.hasSheet?2:1)+2;
     const rh=Math.max(17, Math.min(28, Math.floor((792-16-22-20-(S.minutes.ok?0:34)-34-18)/Math.max(n,1))-2));
-    const row=p=>'<tr data-p="'+esc(p.name)+'"><td class="no">'+esc(p.no||'')+'</td><td class="l">'+esc(p.name)+'</td><td'+(p.min==null?' class="z"':'')+'>'+(p.min==null?'–':p.min)+'</td>'
+    const row=p=>'<tr data-p="'+esc(p.name)+'"><td class="no">'+esc(p.no||'')+'</td><td class="l">'+esc(p.name)+'</td>'+lineCell(p, cls)+'<td'+(p.min==null?' class="z"':'')+'>'+(p.min==null?'–':p.min)+'</td>'
       +'<td style="font-size:12px">'+esc([p.on.map(t=>'▲ '+t).join(' '), p.off.map(t=>'▼ '+t).join(' '), p.subTag?'⇄ '+p.subTag:''].filter(Boolean).join(' '))+'</td>'
-      +z(p.goals)+z(p.twos)+z(p.ones)+z(p.total)+'<td style="font-size:12px">'+p.cards.map(c=>'<span class="cd '+c.kind+'" title="'+c.kind+' card"></span>'+esc(c.at)).join(' ')+'</td>'+z(p.tackles)+'</tr>';
+      +z(p.goals)+z(p.twos)+z(p.ones)+z(p.total)+'<td style="font-size:12px">'+p.cards.map(c=>'<span class="cd '+c.kind+'" title="'+c.kind+' card"></span>'+esc(c.at)).join(' ')+'</td>'+(p.tkTarget!=null?'<td class="'+p.tkCol+'" data-tk="'+p.tkTarget+'" title="'+p.tackles+' tackles · target '+p.tkTarget+(p.min!=null?' for '+p.min+' min':' (full game)')+'">'+p.tackles+'<small> / '+p.tkTarget+'</small></td>':z(p.tackles))+'</tr>';
     const sum=k=>S.players.reduce((a,p)=>a+p[k],0)+(S.unnamed[k]||0), U=S.unnamed, anyU=U.total||U.cards;
-    const body=(S.hasSheet?'<tr class="sep"><td colspan="10">STARTED</td></tr>':'<tr class="sep"><td colspan="10">PLAYERS NAMED ON THE TAGS · NO TEAM SHEET</td></tr>')+(S.hasSheet?st:S.players).map(row).join('')
-      +(S.hasSheet?'<tr class="sep"><td colspan="10">CAME ON</td></tr>'+(sb.map(row).join('')||'<tr><td class="no"></td><td class="l z" colspan="9" style="color:var(--t3)">no sub named on the tags</td></tr>'):'')
-      +(anyU?'<tr data-p="-"><td class="no"></td><td class="l" style="color:var(--t2)">NOT NAMED</td><td class="z">·</td><td></td>'+z(U.goals)+z(U.twos)+z(U.ones)+z(U.total)+'<td style="font-size:12px">'+(U.cards?U.cards+' card'+(U.cards===1?'':'s'):'')+'</td><td class="z">·</td></tr>':'')
-      +'<tr class="tot" data-p="="><td class="no"></td><td class="l">TOTAL</td><td class="z">·</td><td></td><td>'+sum('goals')+'</td><td>'+sum('twos')+'</td><td>'+sum('ones')+'</td><td>'+sum('total')+'</td><td></td><td>'+S.tackles.named+'</td></tr>';
+    const body=(S.hasSheet?'<tr class="sep"><td colspan="11">STARTED</td></tr>':'<tr class="sep"><td colspan="11">PLAYERS NAMED ON THE TAGS · NO TEAM SHEET</td></tr>')+(S.hasSheet?st:S.players).map(row).join('')
+      +(S.hasSheet?'<tr class="sep"><td colspan="11">CAME ON</td></tr>'+(sb.map(row).join('')||'<tr><td class="no"></td><td class="l z" colspan="10" style="color:var(--t3)">no sub named on the tags</td></tr>'):'')
+      +(anyU?'<tr data-p="-"><td class="no"></td><td class="l" style="color:var(--t2)">NOT NAMED</td><td></td><td class="z">·</td><td></td>'+z(U.goals)+z(U.twos)+z(U.ones)+z(U.total)+'<td style="font-size:12px">'+(U.cards?U.cards+' card'+(U.cards===1?'':'s'):'')+'</td><td class="z">·</td></tr>':'')
+      +'<tr class="tot" data-p="="><td class="no"></td><td class="l">TOTAL</td><td></td><td class="z">·</td><td></td><td>'+sum('goals')+'</td><td>'+sum('twos')+'</td><td>'+sum('ones')+'</td><td>'+sum('total')+'</td><td></td><td>'+S.tackles.named+'</td></tr>';
     const subs=S.subs.length?'Subs: '+S.subs.map(x=>x.at+' '+(x.one?esc(x.on)+' (the tag names one player)':(x.off||x.on)?esc(x.off||'?')+' → '+esc(x.on||'?'):'no player named')).join(' · '):'No sub tags for this team';
-    const notes=[S.minutes.ok?'':'Minutes not available: '+esc(S.minutes.reason)+'.', subs+'.', 'Tackles = the tags that name the player ('+S.tackles.named+')'+(S.tackles.team!=null?'; the team’s contact tackle tags on the splits page: '+S.tackles.team:'')+'.'].filter(Boolean);
+    const notes=[S.minutes.ok?'':'Minutes not available: '+esc(S.minutes.reason)+'.', subs+'.', 'Tackles = the tags that name the player ('+S.tackles.named+')'+(S.tackles.team!=null?'; the team’s contact tackle tags on the splits page: '+S.tackles.team:'')+'.',
+      S.tkTargets?((S.tkTargets.B!=null||S.tkTargets.M!=null||S.tkTargets.F!=null)?'Tackle targets for a full game: backs '+(S.tkTargets.B==null?'–':S.tkTargets.B)+' · midfield '+(S.tkTargets.M==null?'–':S.tkTargets.M)+' · forwards '+(S.tkTargets.F==null?'–':S.tkTargets.F)+(S.minutes.ok?', cut to each player’s minutes.':' (no minutes: starters are judged on the full target, subs are not judged).'):'Tackle targets by line are not set'+(can?' — add them in 🎯 Targets on the Splits tab.':'.')):'',
+      can&&cls==='us'?'Tap a LINE to change it for this game (B → M → F → GK); an outlined line is one you set.':''].filter(Boolean);
     return '<div class="box" data-box="ts-'+cls+'"><div class="bt" style="display:flex;gap:8px;align-items:center"><span class="tm" style="background:var(--'+cls+');color:#fff;padding:1px 8px;border-radius:4px">'+esc(name.toUpperCase())+'</span>'+(S.hasSheet?'team sheet':'no team sheet — names from the tags, no numbers')+'</div>'
-      +'<table class="ts" style="--rh:'+rh+'px" data-t="sheet-'+cls+'"><colgroup><col style="width:34px"><col><col style="width:44px"><col style="width:150px"><col style="width:34px"><col style="width:34px"><col style="width:34px"><col style="width:46px"><col style="width:112px"><col style="width:62px"></colgroup>'
-      +'<tr><th>#</th><th style="text-align:left;padding-left:8px">PLAYER</th><th>MIN</th><th>ON ▲ / OFF ▼</th><th>G</th><th>2PT</th><th>1PT</th><th>TOTAL</th><th>CARDS</th><th>TACKLES</th></tr>'+body+'</table>'
+      +'<table class="ts" style="--rh:'+rh+'px" data-t="sheet-'+cls+'"><colgroup><col style="width:34px"><col><col style="width:38px"><col style="width:42px"><col style="width:136px"><col style="width:34px"><col style="width:34px"><col style="width:34px"><col style="width:46px"><col style="width:100px"><col style="width:66px"></colgroup>'
+      +'<tr><th>#</th><th style="text-align:left;padding-left:8px">PLAYER</th><th>LINE</th><th>MIN</th><th>ON ▲ / OFF ▼</th><th>G</th><th>2PT</th><th>1PT</th><th>TOTAL</th><th>CARDS</th><th>TACKLES</th></tr>'+body+'</table>'
       +'<div class="tnote" data-n="'+cls+'">'+notes.join(' ')+'</div></div>'; };
   el.innerHTML='<div class="tgrid">'+one(R.us, usName, 'us')+one(R.them, themName, 'them')+'</div>';
 }
@@ -387,6 +393,14 @@ document.getElementById('pKo').addEventListener('click', e=>{ if(!MODEL) return;
   const b=e.target.closest('button'), g=e.target.closest('g.shot');
   if(b&&b.dataset.team){ KO.team=b.dataset.team; } else if(b&&b.dataset.split){ KO.split=b.dataset.split; } else if(g){ KO.sel=KO.sel===g.dataset.id?null:g.dataset.id; } else return;
   render(); });
+// 📋 a player's line for this game: tap to change (admins and analysts, a stored game) — saved with the game a moment later
+let LINE_T=null;
+document.getElementById('pSheets').addEventListener('click', e=>{ const c=e.target.closest('td.ln.ed'); if(!c||!GAME||!MODEL||!canEditTargets()) return;
+  const usHome=String(MODEL.our||'').toUpperCase()===String(GAME.homeTeam||'').toUpperCase(), sd=(c.dataset.side==='us')===usHome?'home':'away';
+  const L=GAME.coachLines=Object.assign({}, GAME.coachLines||{}); L[sd]=Object.assign({}, L[sd]||{});
+  const next={'':'B', B:'M', M:'F', F:'GK', GK:'B'}[c.dataset.shown||'']; if(next&&next!==c.dataset.auto) L[sd][c.dataset.line]=next; else delete L[sd][c.dataset.line];   // back on the suggestion = nothing set
+  render(); clearTimeout(LINE_T);
+  LINE_T=setTimeout(()=>{ cohCoachSheets.saveLines(GAME.id, GAME.coachLines).then(()=>{ window.__linesSaved=(window.__linesSaved||0)+1; }).catch(err=>{ const n=document.querySelector('.tnote[data-n="us"]'); if(n) n.insertAdjacentHTML('afterbegin','<b style="color:#fca5a5">The lines were not saved: '+esc((err&&err.message)||err)+'. </b>'); }); }, 700); });
 document.getElementById('lenSeg').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b||!GAME) return; store.set('coh_coach_len_'+GAME_ID, b.dataset.l); render(); });
 document.getElementById('skinBtn').addEventListener('click',()=>{ const n=skin()==='bright'?'dark':'bright'; try{ localStorage.setItem('coh_coach_skin', n); }catch(_){ } Q.delete('skin'); applySkin(); });
 applySkin();
