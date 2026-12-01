@@ -2750,7 +2750,8 @@ ${CR_PITCH_KO}
 
 // ── 🗺 Edit mode: the full pitch for a turnover / a source (the draft's X-TOs / Y-TOs or X-Source / Y-Source) ──
 function crFullDraftEv(){ const e=EVENTS.find(x=>x._rowId===activeId); return e&&draft?Object.assign({}, e, {code:draft.code}):null; }
-function crFullDraftKind(){ const e=crFullDraftEv(); return e&&window.cohFullPitch?cohFullPitch.kindOf(e):null; }
+function crFP(){ return typeof cohFullPitch!=='undefined'&&cohFullPitch?cohFullPitch:null; }   // cohesion-fullpitch.js, when it is loaded
+function crFullDraftKind(){ const e=crFullDraftEv(); return e&&crFP()?cohFullPitch.kindOf(e):null; }
 function crFullDraftLabels(){ const L={}; (draft?draft.groups:[]).forEach(r=>{ L[r.g]=r.v; }); return L; }
 function crFullDraftSpot(){ const e=crFullDraftEv(); return e?cohFullPitch.read(Object.assign({}, e, {labels:crFullDraftLabels()})):null; }
 function crFullMap(){
@@ -3756,8 +3757,7 @@ function renderPanel(){
       <button onclick="nudge(1)">+1s</button><button onclick="nudge(5)">+5s</button>
     </div>
     <div class="nudge" style="margin-top:6px;"><button class="setnow" onclick="setNow()">⏱ Set to current video moment</button></div>
-    ${crFullDraftKind()?`<div class="nudge" style="margin-top:6px;"><button id="fpBtn" onclick="crFullMap()" style="flex:1;">📍 ${crFullDraftSpot()?(crFullDraftKind()==='to'?'Turnover spot set ('+esc(cohFullPitch.thirdOf(crFullDraftSpot().y))+')':'Source spot set ('+cohFullPitch.metres(crFullDraftSpot().y)+' m from own goal)')+' — change':(crFullDraftKind()==='to'?'Locate the turnover on the full pitch':'Locate where possession was won')}</button></div>`:''}
-    ${/SHOT/i.test(draft.code)&&!/SOURCE/i.test(draft.code)?`<div class="nudge" style="margin-top:6px;"><button onclick="crShotMap()" style="flex:1;">📍 ${draft.x!=null?'Shot location set ('+((draft.groups.find(r=>r.g==='Shot Zones')||{}).v||(Math.round(draft.x)+','+Math.round(draft.y)))+') — change':'Set shot location'}</button></div>${crAttNote.id===activeId&&crAttNote.text?`<div class="crattnote" style="font-size:11px;color:var(--green);margin-top:4px;">✓ ${esc(crAttNote.text)}</div>`:''}`:''}
+    ${crFullDraftKind()?`<div class="nudge" style="margin-top:6px;"><button id="fpBtn" onclick="crFullMap()" style="flex:1;">📍 ${crFullDraftSpot()?(crFullDraftKind()==='to'?'Turnover spot set ('+esc(cohFullPitch.thirdOf(crFullDraftSpot().y))+')':'Source spot set ('+cohFullPitch.metres(crFullDraftSpot().y)+' m from own goal)')+' — change':(crFullDraftKind()==='to'?'Locate the turnover on the full pitch':'Locate where possession was won')}</button></div>`:''}${/SHOT/i.test(draft.code)&&!/SOURCE/i.test(draft.code)?`<div class="nudge" style="margin-top:6px;"><button onclick="crShotMap()" style="flex:1;">📍 ${draft.x!=null?'Shot location set ('+((draft.groups.find(r=>r.g==='Shot Zones')||{}).v||(Math.round(draft.x)+','+Math.round(draft.y)))+') — change':'Set shot location'}</button></div>${crAttNote.id===activeId&&crAttNote.text?`<div class="crattnote" style="font-size:11px;color:var(--green);margin-top:4px;">✓ ${esc(crAttNote.text)}</div>`:''}`:''}
     ${/KICKOUT|\bKO\b/i.test(draft.code)?`<div class="nudge" style="margin-top:6px;"><button onclick="crKoMap()" style="flex:1;">📍 ${draft.x!=null?'Kickout landing set ('+((draft.groups.find(r=>r.g==='Kickout Zones')||{}).v||(Math.round(draft.x)+','+Math.round(draft.y)))+') — change':'Set kickout landing'}</button></div>`:''}
     <div class="ep-lbl">Labels</div>
     ${subDraft?crSubPanelHtml(e):''}${labelRows.trim()||(subDraft?'':'<div style="font-size:12px;color:var(--t3);margin-bottom:4px;">No labels.</div>')}
@@ -6452,7 +6452,7 @@ function crStepLocKind(row, pad){
   const k=codePitchKind(row&&row.code); if(k) return k;
   // 🗺 a turnover / a shot or score source: its spot on the FULL pitch (cohesion-fullpitch.js). An iPad in a live session
   // (pad) still gets a turnover's third, and no step for a source.
-  if(!pad&&window.cohFullPitch){ const f=cohFullPitch.kindOf(row); if(f==='src'||(f==='to'&&crStepThirdGroup(row))) return f; }
+  if(!pad&&crFP()){ const f=cohFullPitch.kindOf(row); if(f==='src'||(f==='to'&&crStepThirdGroup(row))) return f; }
   return crStepThirdGroup(row)?'third':null;
 }
 // ── 🗺 THE FULL PITCH: a turnover's spot, a source's spot (Dec 2026) ──────────────────────────────────────────────
@@ -9103,9 +9103,9 @@ const CR_LOC_Q={
     need:e=>!crCoordOf(e), hint:'Click the pitch where the kickout landed' },
   // (Dec 2026) a turnover's SPOT on the full pitch — its third is written from it; and a 4th queue: the shot / score sources
   to:{ name:'Turnovers', one:'turnover', re:/(^|\s)(TOS?|TURNOVER( WON)?)$/i, map:'full', groups:['Turnover Locations'],
-    need:e=>!cohFullPitch.read(e), hint:'Click the full pitch where the ball was lost (its third is filled in from the spot)' },
+    need:e=>crFP()?!cohFullPitch.read(e):!cohLabelVal(e,'Turnover Locations'), hint:'Click the full pitch where the ball was lost (its third is filled in from the spot)' },
   src:{ name:'Sources', one:'source', re:/(^|\s)(SHOT|SCORE) SOURCE$/i, map:'full', groups:null,
-    need:e=>!cohFullPitch.read(e), hint:'Click the full pitch where possession was won' }
+    need:e=>crFP()?!cohFullPitch.read(e):false, hint:'Click the full pitch where possession was won' }
 };
 let crLoc={open:false, q:'shot', ids:[], i:0, mapOv:null, msg:''};
 function crLocTargets(q){
@@ -9165,7 +9165,7 @@ function crLocMap(){
   if(String(activeId)!==String(e._rowId)) pick(e._rowId);
   crLocCloseMap();
   const before=document.body.lastElementChild;
-  if(Q.map==='full') crFullMap(); else if(Q.map==='ko') crKoMap(); else crShotMap();
+  if(Q.map==='full'){ if(!crFP()) return; crFullMap(); } else if(Q.map==='ko') crKoMap(); else crShotMap();
   const ov=document.body.lastElementChild;
   if(!ov||ov===before) return;
   crLoc.mapOv=ov;
@@ -9207,7 +9207,8 @@ function crLocWire(ov){ ['smGo','smClear','smX','koGo','koClear','koX','fmGo','f
 function crLocIsDone(id){
   const e=EVENTS.find(x=>String(x._rowId)===String(id)); if(!e) return false;
   const here=draft&&String(activeId)===String(id);
-  if(CR_LOC_Q[crLoc.q].map==='full') return here?!!crFullDraftSpot():!!cohFullPitch.read(e);
+  if(CR_LOC_Q[crLoc.q].map==='full'&&crFP()) return here?!!crFullDraftSpot():!!cohFullPitch.read(e);
+  if(crLoc.q==='to') return here?!!crLocVal('Turnover Locations'):!!cohLabelVal(e,'Turnover Locations');
   if(here&&draft.x!=null) return true;
   return !!crCoordOf(e);
 }
