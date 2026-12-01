@@ -6444,7 +6444,8 @@ function crStepPrefSet(k, v){ crStepPref[k]=!!v; try{ localStorage.setItem('cr_t
 function crStepPrefSync(){
   const b=document.getElementById('codeSteps'); if(!b) return;
   b.innerHTML=`<button class="cbtn mini${crStepPref.loc?' on':''}" style="padding:2px 8px;" onclick="crStepPrefSet('loc',${!crStepPref.loc})" title="After a shot, kickout or turnover: a pitch over the video for where it happened">📍 Location ${crStepPref.loc?'on':'off'}</button>`
-    +`<button class="cbtn mini${crStepPref.player?' on':''}" style="padding:2px 8px;" onclick="crStepPrefSet('player',${!crStepPref.player})" title="After each tag: the team in formation, to pick the player (skipped when you chose him before tagging)">👕 Player ${crStepPref.player?'on':'off'}</button>`;
+    +`<button class="cbtn mini${crStepPref.player?' on':''}" style="padding:2px 8px;" onclick="crStepPrefSet('player',${!crStepPref.player})" title="After each tag: the team in formation, to pick the player (skipped when you chose him before tagging)">👕 Player ${crStepPref.player?'on':'off'}</button>`
+    +`<button class="cbtn mini${crAutoSrcPref?' on':''}" id="autoSrcTog" style="padding:2px 8px;" onclick="crAutoSrcSet(${!crAutoSrcPref})" title="A shot with no source gets its SCORE / SHOT SOURCE row by itself, from how the attack began (a kickout, a turnover, a throw-in…). One it is not sure of is flagged ⚑ to check. A source you tag yourself always stands.">⚡ Source ${crAutoSrcPref?'auto':'off'}</button>`;
 }
 let crStep=null;   // {rowId, steps:[…], i, typed, mode:'tag'|'sticky', side}
 let crStepArmed=null;   // the row waiting for its outcome before the card opens
@@ -6853,6 +6854,7 @@ function codeShotQual(group,value){
   if(group==='Kickout Locations') crSyncKoTOLoc(sq);
   if(group==='Shot Zones') crRowAutoSide(sq);
   if(/source/i.test(group)) crSrcStepCode(sq, prev);   // a source value on a shot or a source row: the other side follows
+  if(group==='Deadball Shot Type'&&crAutoSrcRowOf(sq)){ const p2=crClone(sq); crAutoSrcRefresh(sq); crSrcStepCode(sq, p2); }   // ⚡ a '45: the previous shot's source carries on
   if(group==='Deadball Shot Type'&&CR_LOC_RE.test(sq.code||'')){   // '45 set (or unset) after the location was clicked: on / off the 45 m line
     const ny=cr45Resnap(sq._rowId, sq.labels, sq.x, sq.y);
     if(ny!=null) crApplyLocToRow(sq, 'shot', sq.x, ny);
@@ -7017,12 +7019,15 @@ function codeApplyOutcome(value){
     crKoCompanions(row, value);
     crToCompanions(row, value);
     if(!pl.link.noOutcome) crLinkRulesFire(row, value);   // your linked-tag rules for this outcome
+    crAutoSrc(row);                             // ⚡ a shot with no source: its source row, from how the attack began
+    crAutoSrcYield(row);                        // …and a source tagged by hand over an automatic one takes its place
     crScoreSourceSweep(row);                    // scoring shot fills covering SCORE SOURCEs
     crScoreSourceAutoScore(row);                // SCORE SOURCE answered after its shot
     crSrcStepCode(row, prev);                   // the shot's source label ↔ its source row
     crBackup(); crUpdatePending(); renderList();
     const f=document.getElementById('codeFlash');
-    if(f) f.textContent='✓ '+(row.code||'')+' → '+value+'  — paused; press Space to resume';
+    if(f) f.textContent='✓ '+(row.code||'')+' → '+value+crAutoSrcNote+'  — paused; press Space to resume';
+    crAutoSrcNote='';
   }
   codeMode.pendingLink=null; renderCodeLink();
   if(!crStepHold) crStepMaybeOpen();                // the tag pop-up, now the outcome is in
@@ -7030,6 +7035,9 @@ function codeApplyOutcome(value){
 function codeSkipLink(silent){
   // a turnover's reason skipped (Esc, Skip, or the next tag pressed): it keeps its type — FORCED / UNFORCED TURNOVER
   if(codeMode.pendingLink&&codeMode.pendingLink.link.toStep===2){ crToStepFinish(codeMode.pendingLink, '', !!silent); if(silent) crStepArmed=null; return; }
+  { const sk=codeMode.pendingLink&&EVENTS.find(e=>e._rowId===codeMode.pendingLink.rowId);   // a shot whose outcome is skipped still gets its source
+    if(sk&&typeof cohIsShotRow==='function'&&cohIsShotRow(sk)){ const prev=crClone(sk); if(crAutoSrc(sk)){ crSrcStepCode(sk, prev); crBackup(); crUpdatePending(); renderList(); } }
+    else if(sk) crAutoSrcYield(sk); }
   codeMode.pendingLink=null; renderCodeLink();
   if(!silent){ const f=document.getElementById('codeFlash'); if(f && f.textContent) f.textContent=f.textContent.replace(/ — paused.*/,'')+' — outcome skipped'; }
   if(!silent) crStepMaybeOpen(); else crStepArmed=null;
@@ -9824,6 +9832,70 @@ function crSrcRowKind(row, shot, P, touch){
   if(sc){ const o=String((shot.labels||{})['Shot Outcomes']||shot.outcome||'').toUpperCase(); if(CR_SCORE_VALS.has(o)) L[crGN('Score Source Score Outcomes')]=o; }
 }
 // Deleting a source row: its shots' labels that carry its value go with it. → snapshots of the shots changed
+// ── ⚡ AUTO SOURCE (Dec 2026, Barry): a shot's SCORE SOURCE / SHOT SOURCE row written as the shot is tagged ─────────
+// When a shot's outcome is answered (or skipped) and the shot has no source of its own, cohLiveSource (cohesion-sources.js)
+// reads it from how the team got the ball and the row is added — tied to the shot (deleted and undone with it), from the
+// start of the attack to the shot, with its spot on the full pitch when the start event has one. A source the rule is
+// not sure of is still written, and MARKED FOR CHECKING: ⚑ (Review = Flag) and a 'Source Check' label saying why.
+// It never replaces a source that is there, and a source the analyst tags over the shot afterwards takes its place
+// (crAutoSrcYield). On / off beside "After each tag" (⚡ Source auto), remembered in this browser; on by default.
+let crAutoSrcNote='';   // what the green line adds after the tag that set it off
+let crAutoSrcPref=true; try{ if(localStorage.getItem('cr_autoSrc')==='0') crAutoSrcPref=false; }catch(_){}
+function crAutoSrcSet(on){ crAutoSrcPref=!!on; try{ localStorage.setItem('cr_autoSrc', on?'1':'0'); }catch(_){} crStepPrefSync(); }
+function crAutoSrcRowOf(shot){ return EVENTS.find(x=>x._autoSrcOf!=null&&String(x._autoSrcOf)===String(shot._rowId))||null; }
+// the rule's answer for a shot, as if its own automatic row were not there
+function crAutoSrcCompute(shot){
+  if(typeof cohLiveSource!=='function'||!GAME) return null;
+  const mine=crAutoSrcRowOf(shot), bare=Object.assign({}, shot, {labels:Object.assign({}, shot.labels||{})});
+  if(mine) Object.keys(bare.labels).forEach(k=>{ if(/^(score source outcomes|shot source outcomes)$/i.test(k.trim())) delete bare.labels[k]; });
+  const list=EVENTS.filter(x=>x!==mine).map(x=>x===shot?bare:x);
+  try{ return cohLiveSource(list, bare, GAME, {conv:crRot()?'sportscode_rot':'tracker'}); }catch(e){ console.warn('auto source', e); return null; }
+}
+function crAutoSrcLabels(shot, S){
+  const sc=cohShotScored(shot)===true, L={};
+  L[crGN(sc?'Score Source Outcomes':'Shot Source Outcomes')]=S.text;
+  if(sc){ const o=String((shot.labels||{})['Shot Outcomes']||shot.outcome||'').toUpperCase(); if(CR_SCORE_VALS.has(o)) L[crGN('Score Source Score Outcomes')]=o; }
+  if(S.spot&&crFP()) cohFullPitch.write(L, 'src', S.spot.x, S.spot.y, String(shot.team||'').toUpperCase()!==String(GAME.homeTeam||'').toUpperCase(), crGN);
+  if(!S.sure){ L['Review']='Flag'; L[crGN('Source Check')]=S.why||'a best guess'; }
+  return {sc, L};
+}
+function crAutoSrc(shot){
+  if(!crAutoSrcPref||!shot||typeof cohIsShotRow!=='function'||!cohIsShotRow(shot)||!shot.team) return null;
+  const have=crAutoSrcRowOf(shot); if(have) return crAutoSrcRefresh(shot);
+  const S=crAutoSrcCompute(shot); if(!S) return null;                       // it has a source already: left alone
+  const {sc, L}=crAutoSrcLabels(shot, S), tmpId='tmp-'+(++crTmpCounter), from=S.from;
+  const st=from&&from.start!=null?Math.min(+from.start, +shot.start):shot.start, dt=from&&from.driveT!=null?Math.min(+from.driveT, +(shot.driveT??shot.start)):shot.driveT;
+  const code=String(shot.team)+' '+(sc?'SCORE SOURCE':'SHOT SOURCE');
+  const row={ id:'autosrc-'+Date.now()+'-'+tmpId, start:st, end:shot.end, half:shot.half, code, team:shot.team, player:'', outcome:S.text, subtype:'',
+    category:catOf(code)||'Other', driveT:dt, labels:L, _manual:true, _rowId:tmpId, _new:true, _shotComp:shot._rowId, _autoSrcOf:shot._rowId };
+  EVENTS.push(row);
+  const i=undoStack.map(o=>o.type==='add'&&String(o.rowId)===String(shot._rowId)).lastIndexOf(true);
+  if(i>=0) undoStack[i]={type:'merge', rowIds:[shot._rowId, tmpId], snaps:[], dels:[]}; else undoStack.push({type:'add', rowId:tmpId});
+  EVENTS.sort((a,b)=>(a.driveT??0)-(b.driveT??0)||(a.start??0)-(b.start??0));
+  crAutoSrcNote=' · ⚡ source: '+S.text+(S.sure?'':' ⚑ check');
+  return row;
+}
+// the shot changed after its automatic row was written (a dead ball now tagged '45, its outcome…): the row follows
+function crAutoSrcRefresh(shot){
+  const row=crAutoSrcRowOf(shot); if(!row) return null;
+  const S=crAutoSrcCompute(shot); if(!S) return row;
+  const {sc, L}=crAutoSrcLabels(shot, S), keep={};
+  Object.keys(row.labels||{}).forEach(k=>{ if(!/^(score source outcomes|shot source outcomes|score source score outcomes|review|source check|[xy][-_ ]?source(_away)?)$/i.test(k.trim())) keep[k]=row.labels[k]; });
+  row.labels=Object.assign(keep, L); row.outcome=S.text; row.code=String(row.code||'').replace(/(SCORE|SHOT) SOURCE\s*$/i, sc?'SCORE SOURCE':'SHOT SOURCE');
+  if(!row._new) row._dirty=true;
+  return row;
+}
+// a source the ANALYST tagged over a shot that has an automatic one: his stands, the automatic row goes (one Undo)
+function crAutoSrcYield(manual){
+  if(!manual||!/(SCORE|SHOT) SOURCE\s*$/i.test(manual.code||'')||manual._autoSrcOf!=null) return;
+  const a=(manual.start??0)-2, b=(manual.end??manual.start??0)+3, T=String(manual.team||'').toUpperCase();
+  const gone=EVENTS.filter(x=>x._autoSrcOf!=null&&String(x.team||'').toUpperCase()===T&&x.half===manual.half).filter(x=>{ const sh=EVENTS.find(e=>String(e._rowId)===String(x._autoSrcOf)), t=sh?(sh.driveT??sh.start??0):null; return t!=null&&t>=a&&t<=b; });
+  if(!gone.length) return;
+  const snaps=[]; gone.forEach(x=>crSrcOnDelete(x).forEach(sn=>snaps.push(sn)));
+  undoStack.push({type:'merge', rowIds:[], snaps, dels:gone.map(x=>({data:crClone(x), wasNew:!!x._new}))});
+  gone.forEach(x=>{ if(!x._new) crDeleted.push({id:x._rowId}); });
+  const del=new Set(gone); EVENTS=EVENTS.filter(x=>!del.has(x));
+}
 function crSrcOnDelete(row){
   const snaps=[];
   if(!row||!GAME||typeof cohShotSrcPairs!=='function'||!/(SCORE|SHOT) SOURCE\s*$/i.test(row.code||'')) return snaps;
@@ -9836,8 +9908,10 @@ function crSrcOnDelete(row){
 // (Undo then takes the row out and puts the other rows back), else one step of its own.
 function crSrcStepCode(row, prev){
   const extra=crSrcStep(row, prev); if(!extra.length) return;
-  const i=undoStack.map(o=>o.type==='add'&&String(o.rowId)===String(row._rowId)).lastIndexOf(true);
-  if(i>=0) undoStack[i]={type:'merge', rowIds:[row._rowId], snaps:extra, dels:[]};
+  // (the row's own step may already be a merge: ⚡ auto source folds the shot and its source row into one Undo)
+  const mine=o=>(o.type==='add'&&String(o.rowId)===String(row._rowId))||(o.type==='merge'&&(o.rowIds||[]).some(r=>String(r)===String(row._rowId)));
+  const i=undoStack.map(mine).lastIndexOf(true);
+  if(i>=0){ const o=undoStack[i]; undoStack[i]=o.type==='merge'?{type:'merge', rowIds:o.rowIds, snaps:(o.snaps||[]).concat(extra.filter(x=>!(o.rowIds||[]).some(r=>String(r)===String(x.id)))), dels:o.dels||[]}:{type:'merge', rowIds:[row._rowId], snaps:extra, dels:[]}; }
   else undoStack.push({type:'bulkedit', snaps:[{id:row._rowId, data:prev}].concat(extra)});
 }
 function crShotCompanion(row, value){
