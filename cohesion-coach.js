@@ -248,8 +248,43 @@
         if(base(e)==='SCORE SOURCE'){ let p=SCORE[lab(e,'Score Source Score Outcomes')]||0;
           if(!p){ const end=+e.end||+e.start||0, st=+e.start||0; let best=null;
             scoringShots[T].forEach(x=>{ const tt=+x.start||0; if(tt>=st-2&&tt<=end+5){ const d=Math.abs((+x.end||tt)-end); if(!best||d<best.d) best={d:d, p:x.p}; } }); if(best) p=best.p; }
-          k.follow.scores++; k.follow.pts+=p; } }); }
-    return { notes:notes, shotList:shotList, koList:koList, koSrc:koSrc, our:OUR, opp:OPP, home:HOME, away:AWAY, halfLen:halfLen, splitMins:SP.mins, starts:starts, startFrom:startFrom, played:played, has:has, targets:targets,
+          if(p>0){ k.follow.scores++; k.follow.pts+=p; } } }); }   // a SCORE SOURCE tag with no score beside it (its shot missed) is a shot, not a score
+    // ── 🗺 TURNOVERS AND SOURCES on the full pitch (cohesion-fullpitch.js) ─────────────────────────────────────────
+    // toList: every turnover once (a TOs row = that team LOST the ball) — its type (forced / unforced: the label, else read
+    // from its reason / outcome), its reason, its spot in the losing team's frame when located, its third (from the spot,
+    // else its 'Turnover Locations' label) and WHAT IT COST: the shots, scores and points the other team's source rows tagged
+    // FORCED / UNFORCED TURNOVER put on it — each such row belongs to the last turnover of the other team before it (a row
+    // may start up to 5 s before its turnover; failing that the turnover that starts within the row's first 15 s). A source
+    // row with no turnover before it in the half is counted in toSrc.unmatched, never guessed.
+    // srcList: every SHOT SOURCE / SCORE SOURCE row once — its source, whether it was a score and what it was worth, and
+    // its spot (where possession was won, in the shooting team's frame) when located.
+    const FP=root.cohFullPitch||(typeof require==='function'?(function(){ try{ return require('./cohesion-fullpitch.js'); }catch(_){ return null; } })():null);
+    const spotOf=e=>FP?FP.read(e):null;
+    const toType=e=>{ const L={'Turnover Type':lab(e,'Turnover Type'), 'Turnover Reason':lab(e,'Turnover Reason'), 'Turnover Outcomes':UP(e.outcome||lab(e,'Turnover Outcomes'))};
+      const t=L['Turnover Type']; if(t==='FORCED'||t==='UNFORCED') return t; const o=L['Turnover Reason']||L['Turnover Outcomes'];
+      if(/^UNFORCED/.test(o)) return 'UNFORCED'; if(/^FORCED/.test(o)) return 'FORCED';
+      return /^(TACKLE|INTERCEPTION|BLOCK|KICKOUT LOST)$/.test(o)?'FORCED':/^(HANDLING|KICK PASS ASTRAY|HAND PASS ASTRAY|OVERCARRY|SHOT ATTEMPT|FREE AGAINST)$/.test(o)?'UNFORCED':''; };
+    const thirdName={def:'DEFENSIVE THIRD', mid:'MIDDLE THIRD', att:'ATTACKING THIRD'};
+    const toList=S.filter(e=>base(e)==='TOS').map(e=>{ const T=tm(e), xy=spotOf(e), o=UP(e.outcome||lab(e,'Turnover Outcomes')), r=lab(e,'Turnover Reason')||(/^(FORCED|UNFORCED) TURNOVER$/.test(o)?'':o);
+      const th=xy?FP.thirdOf(xy.y):(thirdName[third(lab(e,'Turnover Locations')||lab(e,'Turnover Location'))]||'');
+      return {id:e.id, team:T, ours:T===OUR, half:e.half, clock:clock(e), at:(HT[e.half]||'')+' '+mm(clock(e)), t:+e.start||0, type:toType(e), reason:r, outcome:o, third:th,
+        x:xy?xy.x:null, y:xy?xy.y:null, m:xy?FP.metres(xy.y):null, player:e.player||'', cost:null}; });
+    const srcVal=e=>UP(lab(e,'Score Source Outcomes')||lab(e,'Shot Source Outcomes')||lab(e,'Source'));
+    const srcPts=(e,T)=>{ if(base(e)!=='SCORE SOURCE') return 0; let p=SCORE[lab(e,'Score Source Score Outcomes')]||0;
+      if(!p){ const end=+e.end||+e.start||0, st=+e.start||0; let best=null; scoringShots[T].forEach(x=>{ const tt=+x.start||0; if(tt>=st-2&&tt<=end+5){ const d=Math.abs((+x.end||tt)-end); if(!best||d<best.d) best={d:d, p:x.p}; } }); if(best) p=best.p; }
+      return p; };
+    const toSrc={tagged:srcRows.length>0, unmatched:0};
+    if(toSrc.tagged){ toList.forEach(k=>{ k.cost={shots:0, scores:0, pts:0}; });
+      srcRows.forEach(e=>{ const T=tm(e), c=srcVal(e); if(!T||!/TURNOVER/.test(c)) return; const L=T===HOME?AWAY:HOME, t=(+e.start||0)+5, end=+e.end||t;
+        let k=null; for(const q of toList){ if(q.half!==e.half||q.team!==L) continue; if(q.t<=t) k=q; else break; }
+        if(!k) k=toList.find(q=>q.half===e.half&&q.team===L&&q.t>t&&q.t<=t+10&&q.t<end)||null;
+        if(!k){ toSrc.unmatched++; return; }
+        k.cost.shots++; { const p=srcPts(e, T); if(p>0){ k.cost.scores++; k.cost.pts+=p; } } }); }
+    // (a SCORE SOURCE tag with no score beside it — its shot missed — is a shot: scored false, mis true; srcMis counts them)
+    const srcList=srcRows.map(e=>{ const T=tm(e), xy=spotOf(e), p=srcPts(e, T), sc=p>0;
+      return {id:e.id, team:T, ours:T===OUR, half:e.half, clock:clock(e), at:(HT[e.half]||'')+' '+mm(clock(e)), source:srcVal(e)||'NOT GIVEN', scored:sc, mis:base(e)==='SCORE SOURCE'&&!sc, pts:p, goal:p===3,
+        x:xy?xy.x:null, y:xy?xy.y:null, m:xy?FP.metres(xy.y):null, third:xy?FP.thirdOf(xy.y):''}; });
+    return { notes:notes, shotList:shotList, koList:koList, koSrc:koSrc, toList:toList, toSrc:toSrc, srcList:srcList, srcMis:srcList.filter(x=>x.mis).length, our:OUR, opp:OPP, home:HOME, away:AWAY, halfLen:halfLen, splitMins:SP.mins, starts:starts, startFrom:startFrom, played:played, has:has, targets:targets,
       rows:rows, full:ft, koSum:koSum, koShare:koShare,
       momentum:rows.filter(r=>r.kind==='split'||r.kind==='added').map(r=>({key:r.key, label:r.kind==='added'?'Added':r.range, half:r.half, us:r.us.attacks, them:r.them.attacks})) };
   }

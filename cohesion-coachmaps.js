@@ -116,5 +116,14 @@ function koPitchArt(){
     var marks=(kos||[]).filter(function(k){ return k.x!=null&&k.y!=null; }).map(function(k){ var ring=o.ring?o.ring(k):'#111';
       return '<g class="shot ko" data-id="'+String(k.id).replace(/"/g,'')+'" style="cursor:pointer">'+glyph(+k.x, koPlotY(+k.y), false, k.won?KO_WON:KO_LOST, ring, 1.25, o.ring?.6:.4)+'</g>'; }).join('');
     return '<svg id="koSvg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 '+KO_VB_H+'" style="width:100%;height:100%;background:#256e17;border-radius:10px;display:block">'+koPitchArt()+guide+'<g id="koMarks">'+marks+'</g></svg>'; }
-  root.cohCoachMaps={KO_WON:KO_WON, KO_LOST:KO_LOST, koSvg:koSvg, KO_VB_H:KO_VB_H, OUTCOMES:OUTCOMES, keyOf:keyOf, colourOf:colourOf, nameOf:nameOf, glyph:glyph, shotSvg:shotSvg, shotMY:shotMY, shotMX:shotMX};
+  // 🗺 the FULL pitch (cohesion-fullpitch.js): turnovers or sources, OUR team always attacking to the right — so a spot of
+  // the other team (stored in its own frame) is turned round onto the same pitch. o.fill(item) / o.ring(item) / o.hollow(item).
+  function fullSvg(items, o){ o=o||{}; var FP=root.cohFullPitch; if(!FP) return '';
+    var marks=(items||[]).filter(function(k){ return k.x!=null&&k.y!=null; }).map(function(k){ var p=FP.toScreen(k.x, k.y, !k.ours), x=p.sx*FP.LEN/100, y=p.sy*FP.WID/100, fill=o.fill?o.fill(k):'#fff', ring=o.ring?o.ring(k):'#111', hol=o.hollow&&o.hollow(k);
+      return '<g class="shot fp" data-id="'+String(k.id).replace(/"/g,'')+'" style="cursor:pointer">'+(o.square&&o.square(k)
+        ?'<rect x="'+(x-1.7).toFixed(2)+'" y="'+(y-1.7).toFixed(2)+'" width="3.4" height="3.4" fill="'+(hol?'none':fill)+'" stroke="'+(hol?fill:ring)+'" stroke-width="'+(hol?1:.6)+'"/>'
+        :'<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="1.9" fill="'+(hol?'rgba(0,0,0,.25)':fill)+'" stroke="'+(hol?fill:ring)+'" stroke-width="'+(hol?1:.6)+'"/>')+'</g>'; }).join('');
+    var lab=o.label?'<text x="'+(FP.LEN/2)+'" y="6" text-anchor="middle" font-size="4.2" font-weight="800" fill="#fff" fill-opacity=".8" font-family="Barlow Condensed,sans-serif" letter-spacing=".4">'+o.label+'</text>':'';
+    return '<svg id="'+(o.id||'fpSvg')+'" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+FP.LEN+' '+FP.WID+'" style="width:100%;height:100%;background:#256e17;border-radius:10px;display:block">'+FP.art({thirds:!!o.thirds})+lab+'<g id="'+(o.marks||'fpMarks')+'">'+marks+'</g></svg>'; }
+  root.cohCoachMaps={fullSvg:fullSvg, KO_WON:KO_WON, KO_LOST:KO_LOST, koSvg:koSvg, KO_VB_H:KO_VB_H, OUTCOMES:OUTCOMES, keyOf:keyOf, colourOf:colourOf, nameOf:nameOf, glyph:glyph, shotSvg:shotSvg, shotMY:shotMY, shotMX:shotMX};
 })(typeof window!=='undefined'?window:globalThis);
