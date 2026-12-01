@@ -228,6 +228,8 @@ canvas#tlC{display:block;width:100%;cursor:crosshair;}
 <script src="cohesion-edit.js"></script>
 <script src="cohesion-crests.js"></script>
 <script src="cohesion-xp.js"></script>
+<script src="cohesion-fullpitch.js"></script>
+<script src="cohesion-coach.js"></script>
 <script src="cohesion-graphics.js"></script>
 <script src="cohesion-player.js"></script>
 <script src="cohesion-photos.js"></script>
@@ -908,12 +910,16 @@ function renderSV(){
   if(shAs.length) h+=statSection('Shot Assists', `${shH.length} &nbsp;|&nbsp; ${shA.length}`, pRows(topS(shH),topS(shA)));
 
   const nShots=locEvents('shot').length, nKos=locEvents('ko').length;
-  if(nShots||nKos){
+  const nTos=(typeof locFullItems==='function')?locFullItems('to').length:0, nSrc=(typeof locFullItems==='function')?locFullItems('src').length:0;   // 🗺 full-pitch spots
+  if(nShots||nKos||nTos||nSrc){
     h+=statSection('Location Maps','',
       '<div style="display:flex;gap:8px;padding:2px 0 8px;">'
       +(nShots?'<button class="tl-pb" style="flex:1;padding:9px;font-size:11px;cursor:pointer;" onclick="openLocMap(\'shot\')">📍 Shot map ('+nShots+')</button>':'')
       +(nKos?'<button class="tl-pb" style="flex:1;padding:9px;font-size:11px;cursor:pointer;" onclick="openLocMap(\'ko\')">📍 Kickout map ('+nKos+')</button>':'')
-      +'</div>');
+      +'</div>'
+      +((nTos||nSrc)?'<div style="display:flex;gap:8px;padding:0 0 8px;">'
+        +(nTos?'<button class="tl-pb" id="locToBtn" style="flex:1;padding:9px;font-size:11px;cursor:pointer;" onclick="openLocMap(\'to\')">📍 Turnover map ('+nTos+')</button>':'')
+        +(nSrc?'<button class="tl-pb" id="locSrcBtn" style="flex:1;padding:9px;font-size:11px;cursor:pointer;" onclick="openLocMap(\'src\')">📍 Source map ('+nSrc+')</button>':'')+'</div>':''));
   }
   h+=`<div class="stt-note">Click any number or outcome to see those events. Quarters split each half at 18:00 on the game clock.</div>`;
   sc.innerHTML=h;

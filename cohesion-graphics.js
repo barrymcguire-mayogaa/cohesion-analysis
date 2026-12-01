@@ -271,7 +271,24 @@ function pct(n,d){ return d?Math.round((n/d)*100)+'%':'—'; }
 function sumKeys(tal,side,keys){ const b=side==='h'?tal.h:tal.a; return Object.entries(b).filter(([k])=>keys.some(t=>k.toUpperCase().includes(t))).reduce((s,[,v])=>s+v,0); }
 
 // ── Location maps (shots + kickouts plotted on the pitch) ─────
+// 🗺 the FULL-PITCH maps (Dec 2026): 'to' = where each turnover happened, 'src' = where each shot's possession was won
+// (cohesion-fullpitch.js spots; the figures behind them — what a turnover cost, a source's points — are the coaches'
+// dashboard engine's, cohesion-coach.js, so the two pages always agree). Offered only where both files are loaded.
+const LOC_FULL={to:1, src:1};
+function locFullOk(){ return typeof cohFullPitch!=='undefined'&&!!cohFullPitch&&typeof cohCoach!=='undefined'&&!!cohCoach; }
+let _locFullC=null;
+function locFullModel(){
+  if(!locFullOk()) return null;
+  if(_locFullC&&_locFullC.all===ALL&&_locFullC.n===ALL.length) return _locFullC.m;
+  let m=null; try{ m=cohCoach.compute(ALL.filter(e=>!giSup(e)), GAME, {our:GAME.homeTeam, conv:dashCoordConv()}); }catch(e){ console.warn('full-pitch maps', e); m=null; }
+  _locFullC={all:ALL, n:ALL.length, m}; return m;
+}
+function locFullItems(kind){ const m=locFullModel(); if(!m) return []; return ((kind==='to'?m.toList:m.srcList)||[]).filter(k=>k.x!=null); }
+const LOC_TO_COST=[['score','#ef4444','they scored from it'],['shot','#f59e0b','they got a shot'],['none','#9ca3af','nothing came of it']];
+const LOC_SRC_COL=[['OWN KICKOUT','#38bdf8'],['OPP KICKOUT','#a855f7'],['FORCED TURNOVER','#f97316'],['UNFORCED TURNOVER','#facc15'],['BALL RECOVERED','#22c55e'],['THROW-IN','#f472b6'],['FREE WON','#ffffff']];
+function locToCost(k){ return !k.cost?'none':k.cost.scores?'score':k.cost.shots?'shot':'none'; }
 function locPitchSvg(kind){
+  if(LOC_FULL[kind]&&locFullOk()) return `<svg id="locSvg" viewBox="0 0 ${cohFullPitch.LEN} ${cohFullPitch.WID}" style="width:100%;aspect-ratio:${cohFullPitch.LEN}/${cohFullPitch.WID};background:#256e17;border-radius:10px;display:block;">${cohFullPitch.art({thirds:kind==='to'})}<text id="locAtk" x="${cohFullPitch.LEN/2}" y="6" text-anchor="middle" font-size="4.2" font-weight="800" fill="#fff" fill-opacity=".8" font-family="Barlow Condensed,sans-serif"></text><g id="mapMarks"></g></svg>`;
   if(kind==='shot') return `<svg id="locSvg" viewBox="0 0 100 75" style="width:100%;aspect-ratio:4/3;background:#256e17;border-radius:10px;display:block;">${shotPitchArt()}<g id="mapMarks"></g></svg>`;
   return `<svg id="locSvg" viewBox="0 0 100 ${KO_VB_H}" style="width:100%;aspect-ratio:100/${KO_VB_H};background:#256e17;border-radius:10px;display:block;">${koPitchArt()}<g id="mapMarks"></g></svg>`;
 }
@@ -477,9 +494,9 @@ function openLocMap(kind){
   const ov=document.createElement('div'); ov.id='locOv';
   ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:10005;';
   ov.addEventListener('click',e=>{ if(e.target===ov) closeLocMap(); });
-  ov.innerHTML=`<div style="background:var(--panel);color:var(--t1);border:1px solid var(--border);border-radius:14px;padding:20px;width:460px;max-width:calc(100vw - 40px);max-height:calc(100vh - 60px);overflow-y:auto;font-family:Barlow,sans-serif;">
+  ov.innerHTML=`<div style="background:var(--panel);color:var(--t1);border:1px solid var(--border);border-radius:14px;padding:20px;width:${LOC_FULL[kind]?760:460}px;max-width:calc(100vw - 40px);max-height:calc(100vh - 60px);overflow-y:auto;font-family:Barlow,sans-serif;">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
-      <div style="font:800 17px 'Barlow Condensed',sans-serif;letter-spacing:.5px;flex:1;">${kind==='shot'?'Shot map':'Kickout map'}</div>
+      <div style="font:800 17px 'Barlow Condensed',sans-serif;letter-spacing:.5px;flex:1;">${kind==='shot'?'Shot map':kind==='to'?'Turnover map — where the ball was lost':kind==='src'?'Source map — where possession was won':'Kickout map'}</div>
       <div id="locTeamBtns" style="display:flex;gap:4px;"></div>
       <button onclick="closeLocMap()" style="padding:6px 10px;border-radius:7px;border:1px solid var(--border);background:var(--card);color:var(--t2);font:700 12px 'Barlow Condensed',sans-serif;cursor:pointer;">✕</button>
     </div>
@@ -491,6 +508,12 @@ function openLocMap(kind){
 }
 // The hover / tap card of a map marker (a native SVG <title> is slow and does not show on touch or in every browser)
 function locTipText(e){
+  if(e&&e.__full){ const k=e.__full, nm=tc(k.team), rows=[];
+    if(locMap.kind==='to'){ rows.push('<b>'+esc(nm)+' lost it</b>'+(k.type?' · '+esc(k.type):'')+(k.reason?' · '+esc(k.reason):''));
+      rows.push(esc(k.at)+(k.player?' · '+esc(k.player):'')); rows.push(esc(tc(k.third))+' · '+k.m+' m from '+esc(nm)+'’s goal');
+      rows.push(k.cost&&k.cost.shots?'Cost: '+k.cost.shots+' shot'+(k.cost.shots===1?'':'s')+', '+(k.cost.scores?k.cost.pts+' pt'+(k.cost.pts===1?'':'s')+' conceded':'no score'):'Nothing came of it'); }
+    else { rows.push('<b>'+esc(nm)+'</b> · '+esc(k.source)); rows.push(esc(k.at)+' · won '+k.m+' m from '+esc(nm)+'’s goal ('+esc(tc(k.third))+')'); rows.push(k.scored?(k.goal?'A goal':k.pts+' point'+(k.pts===1?'':'s'))+' scored':'A shot, no score'); }
+    return rows.join('<br>'); }
   const L=e.labels||{}, xp=locMap.kind==='shot'?dashXpOf(e):null;
   const out=String(L['Shot Outcomes']||L['Kickout Outcomes']||L['ShotOutcome']||L['Outcome']||e.outcome||'').trim();
   const att=locMap.kind==='shot'?String(L['Shot Attempts']||'').trim():String(L['Kickout Locations']||'').trim();
@@ -534,6 +557,21 @@ function renderLocMap(){
   if(!btns||!marks) return;
   const H=tc(GAME.homeTeam||'Home'), A=tc(GAME.awayTeam||'Away');
   btns.innerHTML=`<div class="tl-pb ${locMap.team==='h'?'on':''}" onclick="locSetTeam('h')" style="cursor:pointer;">${H}</div><div class="tl-pb ${locMap.team==='a'?'on':''}" onclick="locSetTeam('a')" style="cursor:pointer;">${A}</div>`;
+  if(LOC_FULL[locMap.kind]&&locFullOk()){   // 🗺 the chosen team always attacking to the right
+    const T=String(locMap.team==='h'?GAME.homeTeam:GAME.awayTeam||'').toUpperCase(), FP=cohFullPitch, to=locMap.kind==='to';
+    const items=locFullItems(locMap.kind).filter(k=>String(k.team).toUpperCase()===T);
+    const byId=new Map(ALL.map(e=>[String(e.id), e]));
+    locMap.evs=items.map(k=>Object.assign(Object.create(byId.get(String(k.id))||{}), {__full:k}));
+    { const a=document.getElementById('locAtk'); if(a) a.textContent=(locMap.team==='h'?H:A).toUpperCase()+' ATTACK ▶'; }
+    marks.innerHTML=items.map((k,i)=>{ const p=FP.toScreen(k.x, k.y, false), x=p.sx*FP.LEN/100, y=p.sy*FP.WID/100;
+      const col=to?LOC_TO_COST.find(c=>c[0]===locToCost(k))[1]:((LOC_SRC_COL.find(c=>c[0]===k.source)||['','#9ca3af'])[1]), hol=!to&&!k.scored;
+      return `<circle data-li="${i}" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="2" fill="${hol?'rgba(0,0,0,.25)':col}" stroke="${hol?col:'#000'}" stroke-width="${hol?1:.5}" style="cursor:pointer"></circle>`; }).join('');
+    locTipWire(marks);
+    if(leg) leg.innerHTML=to
+      ? `${items.length} located turnover${items.length===1?'':'s'} lost by ${esc(locMap.team==='h'?H:A)} — `+LOC_TO_COST.map(c=>`<span style="color:${c[1]}">●</span> ${c[2]}`).join(' · ')+' · the thirds change at the 45 m lines · hover or tap a dot for its details'
+      : `${items.length} located source${items.length===1?'':'s'} of ${esc(locMap.team==='h'?H:A)}’s shots — ● ended in a score ○ a shot, no score · `+LOC_SRC_COL.filter(c=>items.some(k=>k.source===c[0])).map(c=>`<span style="color:${c[1]}">●</span> ${tc(c[0])}`).join(' · ')+' · hover or tap a dot for its details';
+    return;
+  }
   const yf=locMap.kind==='shot'?0.75:null;   // ko uses koPlotY (full-pitch % labels)
   const evs=locEvents(locMap.kind).filter(e=>statSide(e)===locMap.team);
   locMap.evs=evs;
@@ -2442,9 +2480,9 @@ function dashXpSectionHtml(){
 }
 // ═════════════ END — moved unchanged from dashboard.html ═════════════
 return { setContext, giSup, statPeriodNow, halfOf, etInferred,
-  esc, _tnorm, _statSideMap, statSide, statQOf, statPred, setStatPeriod, tallyOutcome, koWonCount, codeCount, statNav, statSection, statRows, pct, sumKeys, locPitchSvg, locShotGlyph, koPlotY, dashCoordOf, dashXpInvalidate, dashCoordConv, dashXpModel, dashXpLevel, dashShotPts, dashXpAll, dashXpOf, DASH_XP_CATS, dashXpSummary, dashXpF, dashXpSigned, dashXpScale, locEvents, openLocMap, closeLocMap, locSetTeam, renderLocMap, cohPacksLoad, cohPacksStore, cohPackTeam, cohTeamColourDefault, cohImportTeamPack, dashComputeStats, TARGET_METRICS, dashTargetsEval, dashTargetsHtml, dashBuildStatsCanvas, dashShareStatsCard, dashMomentumData, dashBuildMomentumCanvas, dashBuildWormCanvas, dashBuildXpWormCanvas, dashMapData, dashMapSvg, dashSvgImg, dashGlyph, dashXpSizeKey, dashBuildMapCanvas, dashBuildShotMixCanvas, dashBuildPossDoughnut, dashBuildKoRetentionCanvas, dashBuildScoreSourceCanvas, dashExportPDF, dashPlayerDetails, dashDlBlob, dashTeamHexes, dashTeamSecondary, dashLoadImg, dashHexLum, dashHexMix, dashFileStem, dashBusy, dashBuildMapsImage, dashDownloadMapsImage, dashInfographicData, dashBuildInfographic, dashDownloadInfographic, dashXpChartSvg, dashXpSectionHtml };
+  esc, _tnorm, _statSideMap, statSide, statQOf, statPred, setStatPeriod, tallyOutcome, koWonCount, codeCount, statNav, statSection, statRows, pct, sumKeys, locPitchSvg, locFullItems, locFullOk, locShotGlyph, koPlotY, dashCoordOf, dashXpInvalidate, dashCoordConv, dashXpModel, dashXpLevel, dashShotPts, dashXpAll, dashXpOf, DASH_XP_CATS, dashXpSummary, dashXpF, dashXpSigned, dashXpScale, locEvents, openLocMap, closeLocMap, locSetTeam, renderLocMap, cohPacksLoad, cohPacksStore, cohPackTeam, cohTeamColourDefault, cohImportTeamPack, dashComputeStats, TARGET_METRICS, dashTargetsEval, dashTargetsHtml, dashBuildStatsCanvas, dashShareStatsCard, dashMomentumData, dashBuildMomentumCanvas, dashBuildWormCanvas, dashBuildXpWormCanvas, dashMapData, dashMapSvg, dashSvgImg, dashGlyph, dashXpSizeKey, dashBuildMapCanvas, dashBuildShotMixCanvas, dashBuildPossDoughnut, dashBuildKoRetentionCanvas, dashBuildScoreSourceCanvas, dashExportPDF, dashPlayerDetails, dashDlBlob, dashTeamHexes, dashTeamSecondary, dashLoadImg, dashHexLum, dashHexMix, dashFileStem, dashBusy, dashBuildMapsImage, dashDownloadMapsImage, dashInfographicData, dashBuildInfographic, dashDownloadInfographic, dashXpChartSvg, dashXpSectionHtml };
 }
 // the names the dashboard keeps as page globals (its inline handlers and its
 // Stats / Events views call them directly)
-cohesionGraphics.GLOBALS=["esc","_tnorm","_statSideMap","statSide","statQOf","statPred","setStatPeriod","tallyOutcome","koWonCount","codeCount","statNav","statSection","statRows","pct","sumKeys","locPitchSvg","locShotGlyph","koPlotY","dashCoordOf","dashXpInvalidate","dashCoordConv","dashXpModel","dashXpLevel","dashShotPts","dashXpAll","dashXpOf","DASH_XP_CATS","dashXpSummary","dashXpF","dashXpSigned","dashXpScale","locEvents","openLocMap","closeLocMap","locSetTeam","renderLocMap","cohPacksLoad","cohPacksStore","cohPackTeam","cohTeamColourDefault","cohImportTeamPack","dashComputeStats","TARGET_METRICS","dashTargetsEval","dashTargetsHtml","dashBuildStatsCanvas","dashShareStatsCard","dashBuildMomentumCanvas","dashBuildWormCanvas","dashBuildXpWormCanvas","dashMapData","dashMapSvg","dashSvgImg","dashGlyph","dashXpSizeKey","dashBuildMapCanvas","dashBuildShotMixCanvas","dashBuildPossDoughnut","dashBuildKoRetentionCanvas","dashBuildScoreSourceCanvas","dashExportPDF","dashPlayerDetails","dashDlBlob","dashTeamHexes","dashTeamSecondary","dashLoadImg","dashHexLum","dashHexMix","dashFileStem","dashBusy","dashBuildMapsImage","dashDownloadMapsImage","dashInfographicData","dashBuildInfographic","dashDownloadInfographic","dashXpChartSvg","dashXpSectionHtml"];
+cohesionGraphics.GLOBALS=["esc","_tnorm","_statSideMap","statSide","statQOf","statPred","setStatPeriod","tallyOutcome","koWonCount","codeCount","statNav","statSection","statRows","pct","sumKeys","locPitchSvg","locFullItems","locFullOk","locShotGlyph","koPlotY","dashCoordOf","dashXpInvalidate","dashCoordConv","dashXpModel","dashXpLevel","dashShotPts","dashXpAll","dashXpOf","DASH_XP_CATS","dashXpSummary","dashXpF","dashXpSigned","dashXpScale","locEvents","openLocMap","closeLocMap","locSetTeam","renderLocMap","cohPacksLoad","cohPacksStore","cohPackTeam","cohTeamColourDefault","cohImportTeamPack","dashComputeStats","TARGET_METRICS","dashTargetsEval","dashTargetsHtml","dashBuildStatsCanvas","dashShareStatsCard","dashBuildMomentumCanvas","dashBuildWormCanvas","dashBuildXpWormCanvas","dashMapData","dashMapSvg","dashSvgImg","dashGlyph","dashXpSizeKey","dashBuildMapCanvas","dashBuildShotMixCanvas","dashBuildPossDoughnut","dashBuildKoRetentionCanvas","dashBuildScoreSourceCanvas","dashExportPDF","dashPlayerDetails","dashDlBlob","dashTeamHexes","dashTeamSecondary","dashLoadImg","dashHexLum","dashHexMix","dashFileStem","dashBusy","dashBuildMapsImage","dashDownloadMapsImage","dashInfographicData","dashBuildInfographic","dashDownloadInfographic","dashXpChartSvg","dashXpSectionHtml"];
 if(typeof module!=='undefined'&&module.exports) module.exports={cohesionGraphics, cohGfxPrepare, cohGfxApplyVisualSync, cohGfxSortEvents, cohGfxFillTeams, cohGfxTitleCase, cohGfxVisualSyncPeriod};
