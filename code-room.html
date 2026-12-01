@@ -3586,7 +3586,7 @@ function crPanelPlayersHtml(e){
   if(others.length) h+=others.map(({row,i})=>`
     <div class="lblrow">
       ${gl(row)}
-      <input value="${esc(row.v)}" oninput="setPlayerIdx(${i},this.value);acShow(this,crPlayers(),acNoop)" onfocus="acShow(this,crPlayers(),acNoop)" onkeydown="acKey(event)" onblur="setTimeout(acHide,150)" autocomplete="off">
+      <input value="${esc(row.v)}" oninput="setPlayerIdx(${i},this.value);acShow(this,crPlayers(),v=>setPlayerIdx(${i},v))" onfocus="acShow(this,crPlayers(),v=>setPlayerIdx(${i},v))" onkeydown="acKey(event)" onblur="setTimeout(acHide,150)" autocomplete="off">
       <span class="x" onclick="removePlayerIdx(${i})" title="Remove this player from the event">✕</span>
     </div>`).join('');
   return h;
@@ -3629,6 +3629,12 @@ function renderPanel(){
     const lk=cohesionLinkFor(draft.code);
     if(lk&&/^turnover outcomes?$/i.test(lk.group||'')&&!defined.some(d=>d.name.toLowerCase()===lk.group.toLowerCase())) defined.unshift({name:lk.group, options:(lk.options||[]).slice()});
   }
+  // A SHOT SOURCE / SCORE SOURCE row always offers its source too (the 'Shot / Score Source Outcomes' list of the same
+  // links), set or not, with a blank choice — it used to be a typed box that only showed once the row had the label (Dec 2026).
+  if(/(SHOT|SCORE) SOURCE/i.test(draft.code||'')&&window.cohesionLinkFor){
+    const lk=cohesionLinkFor(draft.code);
+    if(lk&&/source outcomes?$/i.test(lk.group||'')&&!defined.some(d=>d.name.toLowerCase()===lk.group.toLowerCase())) defined.unshift({name:lk.group, options:(lk.options||[]).slice()});
+  }
   const definedNames=new Set(defined.map(d=>d.name.toLowerCase()));
   const curMap={}; draft.groups.forEach(({g,v})=>{curMap[g.toLowerCase()]=v;});
   // Shots always show every shot label (attempt, dead-ball type, leg, side,
@@ -3660,7 +3666,7 @@ function renderPanel(){
   const freeRows=freeAll.filter(o=>!tech(o.row.g)).concat(crEdTechOpen?freeAll.filter(o=>tech(o.row.g)):[]).map(({row,i})=>`
     <div class="lblrow">
       <span class="g" title="${esc(row.g)}">${esc(row.g)}</span>
-      <input value="${esc(row.v)}" oninput="setLabelIdx(${i},this.value);acShow(this,crLabelValues('${_cq(row.g)}'),acNoop)" onfocus="acShow(this,crLabelValues('${_cq(row.g)}'),acNoop)" onkeydown="acKey(event)" onblur="setTimeout(acHide,150)" autocomplete="off">
+      <input value="${esc(row.v)}" oninput="setLabelIdx(${i},this.value);acShow(this,crLabelValues('${_cq(row.g)}'),v=>setLabelIdx(${i},v))" onfocus="acShow(this,crLabelValues('${_cq(row.g)}'),v=>setLabelIdx(${i},v))" onkeydown="acKey(event)" onblur="setTimeout(acHide,150)" autocomplete="off">
       <span class="x" onclick="removeLabelIdx(${i})" title="Remove label">✕</span>
     </div>${row.g==='Sub Detail'&&!subDraft&&crSubNames({team:e.team,labels:{'Sub Detail':row.v}})?`<div style="margin:-2px 0 8px 124px;font-size:11.5px;color:var(--accent);" title="Names from this game's team sheet — the stored label stays as numbers">${esc(crSubNames({team:e.team,labels:{'Sub Detail':row.v}}))}</div>`:''}`).join('');
   const labelRows=definedRows+freeRows+(techN?`<div class="lbltech" onclick="crEdTechOpen=!crEdTechOpen;renderPanel()" title="Map positions, file ids and other labels the game file brings — kept, just tucked away">${crEdTechOpen?'▴ Hide':'⋯ '+techN+' more'} (map positions, file ids)</div>`:'');
