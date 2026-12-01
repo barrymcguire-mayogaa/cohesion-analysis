@@ -3628,6 +3628,14 @@ function renderPanel(){
   if(/\bTOS?\b|TURNOVER/i.test(draft.code||'')&&!/SOURCE/i.test(draft.code||'')&&window.cohesionLinkFor){
     const lk=cohesionLinkFor(draft.code);
     if(lk&&/^turnover outcomes?$/i.test(lk.group||'')&&!defined.some(d=>d.name.toLowerCase()===lk.group.toLowerCase())) defined.unshift({name:lk.group, options:(lk.options||[]).slice()});
+    // …and its two steps above it: the TYPE (forced / unforced) and the REASON (the type's reasons; every reason while no
+    // type is set). Changing either rewrites 'Turnover Outcomes' to the one of the six it stands for (setDefinedLabel).
+    if(window.COHESION_TO_REASONS&&!/\bKO\b|KICKOUT/i.test(draft.code||'')){
+      const tg=crGN(COHESION_TO_TYPE_GROUP), rg=crGN(COHESION_TO_REASON_GROUP), tv=String((draft.groups.filter(x=>x.g.toLowerCase()===tg.toLowerCase()).pop()||{}).v||'').toUpperCase();
+      const rs=COHESION_TO_REASONS[tv]?COHESION_TO_REASONS[tv].slice():COHESION_TO_REASONS.FORCED.concat(COHESION_TO_REASONS.UNFORCED);
+      if(!defined.some(d=>d.name.toLowerCase()===rg.toLowerCase())) defined.unshift({name:rg, options:rs});
+      if(!defined.some(d=>d.name.toLowerCase()===tg.toLowerCase())) defined.unshift({name:tg, options:['FORCED','UNFORCED']});
+    }
   }
   // A SHOT SOURCE / SCORE SOURCE row always offers its source too (the 'Shot / Score Source Outcomes' list of the same
   // links), set or not, with a blank choice — it used to be a typed box that only showed once the row had the label (Dec 2026).
@@ -3820,6 +3828,22 @@ function setDraftColor(v){ if(!draft)return; draft.color=v||''; refreshSave(); i
 function setDraftColorHex(v){ v=(v||'').trim(); if(!v){ setDraftColor(''); return; } if(/^#?[0-9a-fA-F]{6}$/.test(v)){ if(v[0]!=='#') v='#'+v; setDraftColor(v); const ci=document.getElementById('evColor'); if(ci) ci.value=v; } }
 function crResetColor(){ setDraftColor(''); const e=EVENTS.find(x=>String(x._rowId)===String(activeId)); const def=crDefColour(e); const ci=document.getElementById('evColor'); if(ci) ci.value=def; const hx=document.getElementById('evColorHex'); if(hx) hx.value=''; }
 function setLabelIdx(i,v){ if(draft&&draft.groups[i]){ draft.groups[i].v=v; crDraft45Sync(draft.groups[i].g); if(draft.groups[i].g.toLowerCase()==='shot zones'){ crDraftAutoSide(); renderPanel(); } refreshSave(); } }
+// A turnover's three labels in the Edit panel follow each other (Dec 2026):
+//  · the TYPE changed → a reason of the other type is dropped; 'Turnover Outcomes' = what type + reason stand for
+//  · the REASON changed → the type becomes the reason's own; 'Turnover Outcomes' likewise
+//  · 'Turnover Outcomes' changed by hand (one of the six) → the type it implies; the reason = it when it is a reason, else dropped
+function crDraftToSync(name){
+  if(!draft||!window.COHESION_TO_REASONS||!/\bTOS?\b|TURNOVER/i.test(draft.code||'')||/SOURCE|\bKO\b|KICKOUT/i.test(draft.code||'')) return;
+  const tg=crGN(COHESION_TO_TYPE_GROUP), rg=crGN(COHESION_TO_REASON_GROUP), og=crGN('Turnover Outcomes'), n=String(name||'').toLowerCase();
+  if(![tg,rg,og].some(g=>g.toLowerCase()===n)) return;
+  const get=g=>{ let v=''; draft.groups.forEach(x=>{ if(x.g.toLowerCase()===g.toLowerCase()) v=x.v; }); return String(v||'').toUpperCase().trim(); };
+  const set=(g,v)=>{ let i=-1; draft.groups.forEach((x,k)=>{ if(x.g.toLowerCase()===g.toLowerCase()) i=k; }); if(!v){ if(i>=0) draft.groups.splice(i,1); } else if(i>=0) draft.groups[i].v=v; else draft.groups.push({g, v}); };
+  if(n===og.toLowerCase()){ const o=get(og); set(tg, cohesionToTypeOf({'Turnover Outcomes':o})); set(rg, cohesionToReasonType(o)?o:''); return; }
+  let t=get(tg), r=get(rg);
+  if(n===rg.toLowerCase()&&r){ t=cohesionToReasonType(r)||t; set(tg, t); }
+  if(n===tg.toLowerCase()&&r&&cohesionToReasonType(r)&&cohesionToReasonType(r)!==t){ r=''; set(rg, ''); }
+  set(og, cohesionToOutcome(t, r));
+}
 function setDefinedLabel(name,value){
   if(!draft)return;
   let idx=-1; draft.groups.forEach((x,i)=>{ if(x.g.toLowerCase()===name.toLowerCase()) idx=i; });   // the last value of the group (the one its dropdown shows)
@@ -3827,6 +3851,7 @@ function setDefinedLabel(name,value){
   else if(idx>=0) draft.groups[idx].v=value;
   else draft.groups.push({g:name,v:value});
   crDraft45Sync(name);
+  crDraftToSync(name);                                                // a turnover's type / reason / outcome follow each other
   if(String(name).toLowerCase()==='shot zones') crDraftAutoSide();   // the zone picked by hand: its side follows
   refreshSave(); renderPanel();
 }
@@ -6183,6 +6208,7 @@ function codeTag(baseCode, opts){
   // Shots also get their per-shot detail panel (leg/side/pressure/assist),
   // fresh each time; anything else clears it.
   codeMode.shotQual=((window.cohesionGroupsFor&&cohesionGroupsFor(code).length)||crRoleBoxes(row).length)?{rowId:tmpId}:null;
+  link=crToStepLink(code, link);                                   // a turnover: forced / unforced first, then the reason
   codeMode.pendingLink=link?{rowId:tmpId, link}:null;
   renderCodeLink();
   crStepArm(row);                                                  // the tag pop-up (📍 / 👕), after the outcome
@@ -6224,7 +6250,7 @@ function crDurToggle(baseCode){
     const f=document.getElementById('codeFlash');
     if(f) f.textContent='✓ '+code+' · '+fmt(start)+'–'+fmt(end)+' ('+(end-start)+'s)';
     crScoreSourceAutoScore(row);                    // SCORE SOURCE: score value from the shot inside it
-    const link=crAutoLinkFor(code);                 // outcome prompt ON STOP
+    const link=crToStepLink(code, crAutoLinkFor(code));   // outcome prompt ON STOP (a turnover: its two steps)
     codeMode.pendingLink=link?{rowId:tmpId, link}:null;
     codeMode.shotQual=((window.cohesionGroupsFor&&cohesionGroupsFor(code).length)||crRoleBoxes(row).length)?{rowId:tmpId}:null;
     renderCodeLink();
@@ -6828,8 +6854,41 @@ function codeShotAssist(value, group){
     const t=cohSubDetailText(sq, GAME, EVENTS, cohLabelVal(sq,'Player Out'), cohLabelVal(sq,'Player In')); if(t) cohSubDetailSet(sq, {pair:t}); }   // (a blood sub's RETURNED value stays)
   crBackup(); crUpdatePending(); renderCodeLink();
 }
+// ── A TURNOVER'S TWO STEPS (Dec 2026): FORCED / UNFORCED, then the reason (cohesion-config.js COHESION_TO_REASONS).
+// 'Turnover Outcomes' — one of the six the Sportscode template and every reader know — is worked out from the two
+// (cohesionToOutcome) and goes through the usual path (companions, linked tags, the pop-up) once, when the second
+// step is answered or skipped. A turnover whose first step is skipped is left as it always was: no type, no outcome.
+function crToStepLink(code, link){
+  if(!link||!window.COHESION_TO_REASONS||!/\bTOS?\b|TURNOVER/i.test(code||'')||/SOURCE|\bKO\b|KICKOUT/i.test(code||'')) return link;
+  if(!/^turnover outcomes?$/i.test(link.baseName||link.group||'')) return link;
+  return {group:crGN(COHESION_TO_TYPE_GROUP), prompt:'Turnover — forced or unforced?', options:['FORCED','UNFORCED'], toStep:1, outGroup:link.group};
+}
+// finish the two steps: write the reason (when given) and hand the worked-out outcome to codeApplyOutcome
+function crToStepFinish(pl, reason, quiet){
+  const row=EVENTS.find(e=>e._rowId===pl.rowId), out=cohesionToOutcome(pl.link.toType, reason);
+  if(row&&reason){ row.labels=row.labels||{}; row.labels[crGN(COHESION_TO_REASON_GROUP)]=reason; if(!row._new) row._dirty=true; }
+  codeMode.pendingLink={rowId:pl.rowId, link:{group:pl.link.outGroup, prompt:'', options:[]}};
+  if(quiet){ const f=document.getElementById('codeFlash'), was=f?f.textContent:''; crStepHold=true; try{ codeApplyOutcome(out); } finally{ crStepHold=false; } if(f) f.textContent=was; }
+  else codeApplyOutcome(out);
+}
+let crStepHold=false;   // true while a turnover is finished because the NEXT tag was pressed: its pop-up must not open over the new tag
 function codeApplyOutcome(value){
   const pl=codeMode.pendingLink; if(!pl) return;
+  if(pl.link.toStep===1&&!/^(FORCED|UNFORCED)$/.test(String(value||'').toUpperCase())){
+    // answered in one go with one of the six, or a reason (an iPad in a live session, a linked-tag key, an older call):
+    // the type it implies is written, the reason when it is one, and there is no second question
+    const v=String(value||'').toUpperCase(), row0=EVENTS.find(e=>e._rowId===pl.rowId), t=cohesionToTypeOf({'Turnover Outcomes':v}), isR=!!cohesionToReasonType(v);
+    if(row0&&t){ row0.labels=row0.labels||{}; row0.labels[pl.link.group]=t; }
+    if(isR){ crToStepFinish({rowId:pl.rowId, link:{toType:t, outGroup:pl.link.outGroup}}, v); return; }
+    codeMode.pendingLink={rowId:pl.rowId, link:{group:pl.link.outGroup, prompt:'', options:[]}}; codeApplyOutcome(value); return;
+  }
+  if(pl.link.toStep===1){                                   // forced / unforced → ask the reason
+    const row1=EVENTS.find(e=>e._rowId===pl.rowId);
+    if(row1){ row1.labels=row1.labels||{}; row1.labels[pl.link.group]=value; if(!row1._new) row1._dirty=true; crBackup(); crUpdatePending(); }
+    codeMode.pendingLink={rowId:pl.rowId, link:{group:crGN(COHESION_TO_REASON_GROUP), prompt:'Turnover — '+String(value).toLowerCase()+': the reason?', options:(COHESION_TO_REASONS[value]||[]).slice(), toStep:2, toType:value, outGroup:pl.link.outGroup}};
+    renderCodeLink(); return;
+  }
+  if(pl.link.toStep===2){ crToStepFinish(pl, value); return; }
   const row=EVENTS.find(e=>e._rowId===pl.rowId);
   if(row){
     const prev=crClone(row);
@@ -6848,9 +6907,11 @@ function codeApplyOutcome(value){
     if(f) f.textContent='✓ '+(row.code||'')+' → '+value+'  — paused; press Space to resume';
   }
   codeMode.pendingLink=null; renderCodeLink();
-  crStepMaybeOpen();                                // the tag pop-up, now the outcome is in
+  if(!crStepHold) crStepMaybeOpen();                // the tag pop-up, now the outcome is in
 }
 function codeSkipLink(silent){
+  // a turnover's reason skipped (Esc, Skip, or the next tag pressed): it keeps its type — FORCED / UNFORCED TURNOVER
+  if(codeMode.pendingLink&&codeMode.pendingLink.link.toStep===2){ crToStepFinish(codeMode.pendingLink, '', !!silent); if(silent) crStepArmed=null; return; }
   codeMode.pendingLink=null; renderCodeLink();
   if(!silent){ const f=document.getElementById('codeFlash'); if(f && f.textContent) f.textContent=f.textContent.replace(/ — paused.*/,'')+' — outcome skipped'; }
   if(!silent) crStepMaybeOpen(); else crStepArmed=null;

@@ -196,6 +196,43 @@ window.COHESION_EVENT_LINKS = [
     options: ['CONTACT','MISSED TACKLE','TACKLE FREE CONCEDED','CHANGE OF DIRECTION','FOUL CONCEDED'] },
 ];
 
+/* TURNOVERS IN TWO STEPS (Dec 2026, Barry) — the TYPE, then the REASON.
+ *
+ *   'Turnover Type'    FORCED | UNFORCED
+ *   'Turnover Reason'  one of the type's reasons below (optional)
+ *   'Turnover Outcomes' stays what it always was — ONE OF THE SIX the Sportscode template, the exports and every reader
+ *                      know (FORCED TURNOVER, UNFORCED TURNOVER, KICKOUT LOST, HANDLING, FREE AGAINST, SHOT ATTEMPT). It is
+ *                      worked out from the two above (cohesionToOutcome): a reason that IS one of the six is written as
+ *                      itself; any other reason, or none, is written as FORCED TURNOVER / UNFORCED TURNOVER.
+ * A row tagged before this (or brought in by a file) has only 'Turnover Outcomes': cohesionToTypeOf reads its type from it.
+ */
+window.COHESION_TO_TYPE_GROUP = 'Turnover Type';
+window.COHESION_TO_REASON_GROUP = 'Turnover Reason';
+window.COHESION_TO_REASONS = {
+  FORCED:   ['TACKLE','INTERCEPTION','BLOCK','KICKOUT LOST'],
+  UNFORCED: ['HANDLING','KICK PASS ASTRAY','HAND PASS ASTRAY','OVERCARRY','SHOT ATTEMPT','FREE AGAINST']
+};
+window.COHESION_TO_SIX = ['FORCED TURNOVER','UNFORCED TURNOVER','KICKOUT LOST','HANDLING','FREE AGAINST','SHOT ATTEMPT'];
+// the type a reason belongs to ('' when it is not a known reason)
+window.cohesionToReasonType = function(reason){
+  const r = String(reason || '').toUpperCase().trim();
+  return window.COHESION_TO_REASONS.FORCED.includes(r) ? 'FORCED' : window.COHESION_TO_REASONS.UNFORCED.includes(r) ? 'UNFORCED' : '';
+};
+// (type, reason) -> the 'Turnover Outcomes' value to store and export ('' when there is neither)
+window.cohesionToOutcome = function(type, reason){
+  const r = String(reason || '').toUpperCase().trim(), t = String(type || '').toUpperCase().trim() || window.cohesionToReasonType(r);
+  if(r && window.COHESION_TO_SIX.includes(r)) return r;
+  return t === 'FORCED' ? 'FORCED TURNOVER' : t === 'UNFORCED' ? 'UNFORCED TURNOVER' : '';
+};
+// a row's type: its 'Turnover Type' label, else read from its reason, else from the six ('' when nothing says)
+window.cohesionToTypeOf = function(labels, outcome){
+  const L = labels || {}, t = String(L['Turnover Type'] || '').toUpperCase().trim();
+  if(t === 'FORCED' || t === 'UNFORCED') return t;
+  const o = String(L['Turnover Reason'] || L['Turnover Outcomes'] || outcome || '').toUpperCase().trim();
+  if(/^UNFORCED/.test(o)) return 'UNFORCED'; if(/^FORCED/.test(o)) return 'FORCED';
+  return window.cohesionToReasonType(o);
+};
+
 // Return the first event link whose appliesTo matches the code, or null.
 window.cohesionLinkFor = function(code){
   const c = (code || '').toUpperCase();
