@@ -151,8 +151,21 @@ select option{background:var(--card);}
 .vid-area{flex-shrink:0;background:#000;overflow:hidden;position:relative;}
 #ytPlayerDiv{width:100%;height:100%;}
 .vid-controls{display:flex;align-items:center;justify-content:center;gap:4px;padding:4px 10px;background:var(--bg);border-top:1px solid var(--border);border-bottom:1px solid var(--border);flex-shrink:0;}
+.clipbar{flex-direction:column;gap:6px;padding:8px 12px;background:var(--bg);border-bottom:1px solid var(--border);flex-shrink:0;}
+.clipbar .cb-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.clipbar .cb-lab{font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.5px;color:#ffd700;}
+.clipbar .cb-btn{padding:5px 9px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--t1);font:600 11px Barlow,sans-serif;cursor:pointer;}
+.clipbar .cb-btn.go{border-color:var(--accent);color:var(--accent);font-weight:700;}
+.clipbar .cb-in{flex:1;min-width:160px;padding:6px 9px;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--t1);font:13px Barlow,sans-serif;}
+.clipbar .cb-track{position:relative;height:30px;margin:2px 8px 0;border-radius:8px;cursor:ew-resize;touch-action:none;border:1px solid var(--border);background:repeating-linear-gradient(90deg,var(--card),var(--card) 9px,var(--bg) 9px,var(--bg) 10px);}
+.clipbar .cb-sel{position:absolute;top:0;bottom:0;background:rgba(255,215,0,.15);border-top:2px solid #ffd700;border-bottom:2px solid #ffd700;pointer-events:none;}
+.clipbar .cb-h{position:absolute;top:-4px;bottom:-4px;width:14px;background:#ffd700;border-radius:5px;pointer-events:none;display:flex;align-items:center;justify-content:center;}
+.clipbar .cb-h span{width:2px;height:12px;background:rgba(0,0,0,.55);border-radius:1px;}
+.clipbar .cb-ends{display:flex;justify-content:space-between;font-size:10px;color:var(--t3);padding:0 8px;}
+.clipbar .cb-note{font-size:10.5px;color:var(--t3);}
 .vc-btn{display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:5px;cursor:pointer;color:var(--t2);background:var(--card);border:1px solid var(--border);font-size:13px;transition:all .12s;flex-shrink:0;user-select:none;}
 .vc-btn:hover{color:var(--accent);border-color:var(--accent);}
+.vc-btn.on{color:#ffd700;border-color:#ffd700;}
 .vc-btn.play{width:34px;height:34px;font-size:16px;color:var(--t1);border-color:var(--t3);}
 .vc-btn.play:hover{color:var(--accent);border-color:var(--accent);}
 .vc-sep{width:1px;height:20px;background:var(--border);margin:0 4px;flex-shrink:0;}
@@ -617,6 +630,18 @@ function buildHTML(H,A){
       <div class="vc-btn" onclick="vcSeek(30)" title="Forward 30s">⏩</div>
       <div class="vc-btn" onclick="vcNextEv()" title="Next event">⏭</div>
       <div class="vc-time" id="vcTime">0:00 / 0:00</div>
+      ${dashClipOk()?'<div class="vc-sep"></div><div class="vc-btn" id="vcClip" style="width:auto;padding:0 9px;font-size:11px;font-weight:700;" onclick="dashClipOpen()" title="Make a clip from the video: it starts where the video is now; drag the yellow handles to set its start and end, name it, and add it to a playlist">✂ Clip</div>':''}
+    </div>
+    <div class="clipbar" id="clipBar" style="display:none;">
+      <div class="cb-row"><span class="cb-lab" id="clipLab"></span><span style="flex:1"></span>
+        <button class="cb-btn" onclick="dashClipZoom(30)" title="See 30 s more on each side">⊖ 30s</button><button class="cb-btn" onclick="dashClipZoom(-30)" title="Zoom back in">⊕</button>
+        <button class="cb-btn" onclick="dashClipSet('s')" title="Start the clip where the video is now">⇤ Start here</button><button class="cb-btn" onclick="dashClipSet('e')" title="End the clip where the video is now">End here ⇥</button></div>
+      <div class="cb-track" id="clipTrack"><div class="cb-sel" id="clipSel"></div><div class="cb-h" id="clipHL"><span></span></div><div class="cb-h" id="clipHR"><span></span></div></div>
+      <div class="cb-ends"><span id="clipW0"></span><span id="clipW1"></span></div>
+      <div class="cb-row"><input id="clipName" class="cb-in" maxlength="120" placeholder="Name this clip (e.g. Kickout press — drill 2)">
+        <button class="cb-btn" onclick="dashClipPreview()" title="Play the clip from its start to its end">▶ Preview</button>
+        <button class="cb-btn go" onclick="dashClipAdd()">🎞 Add to playlist</button><button class="cb-btn" onclick="dashClipClose()">✕ Close</button></div>
+      <div class="cb-note">Drawing: once the clip is in a playlist, open it in Playlists and press ✏ Draw — the drawing is kept with the clip there.</div>
     </div>
     <div class="drag-handle" id="DH"></div>
     <div class="tl-section">
@@ -1435,6 +1460,92 @@ function initTL(){
     }
   });
   c.addEventListener('mouseleave',()=>{if(tip)tip.style.display='none';});
+}
+// ── ✂ CLIP on a TRAINING session (Barry, Dec 2026) ─────────────────────────────
+// A training session has no match file, so no events to turn into clips. Under the video: ✂ Clip opens a bar — the clip starts
+// where the video is, the yellow handles set its start and end (as the trimmer in Playlists), it gets a name and goes into a
+// playlist through the usual picker. Times are the camera's being watched (as dashClipOf); driveT keeps the main-camera moment.
+// Any signed-in user (they make their own playlists); training sessions only.
+function dashIsTraining(){ const t=String((GAME&&GAME.gameType)||'').toLowerCase(); return !!GAME&&(t==='training'||(!t&&/\bTRAINING\b/i.test(String(GAME.competition||'')))); }
+function dashClipOk(){ return !!(canPlaylist&&dashIsTraining()); }
+const DASH_CLIP_MIN=1, DASH_CLIP_LEN=10;
+let dClip=null;   // {s, e, w0, w1, act}
+function dashClipNow(){ return (YTP&&YTP.getCurrentTime)?Math.max(0, Math.round((YTP.getCurrentTime()||0)*10)/10):0; }
+function dashClipOpen(){
+  const bar=document.getElementById('clipBar'); if(!bar||!dashClipOk()) return;
+  if(dClip){ dashClipClose(); return; }
+  const s=dashClipNow(); dClip={s, e:s+DASH_CLIP_LEN, w0:Math.max(0,s-30), w1:s+DASH_CLIP_LEN+30, act:null};
+  if(YTP&&YTP.pauseVideo) YTP.pauseVideo();
+  bar.style.display='flex'; const b=document.getElementById('vcClip'); if(b) b.classList.add('on');
+  dashClipInit(); dashClipRender();
+  const n=document.getElementById('clipName'); if(n){ n.value=''; }
+}
+function dashClipClose(){ dClip=null; clearInterval(dashClipPrevT); const bar=document.getElementById('clipBar'); if(bar) bar.style.display='none'; const b=document.getElementById('vcClip'); if(b) b.classList.remove('on'); }
+function dashClipRender(){
+  if(!dClip) return; const W=(dClip.w1-dClip.w0)||1, l=(dClip.s-dClip.w0)/W*100, r=(dClip.e-dClip.w0)/W*100, $=id=>document.getElementById(id);
+  $('clipSel').style.left=l+'%'; $('clipSel').style.width=Math.max(0,r-l)+'%';
+  $('clipHL').style.left='calc('+l+'% - 7px)'; $('clipHR').style.left='calc('+r+'% - 7px)';
+  $('clipW0').textContent=fmtVC(dClip.w0); $('clipW1').textContent=fmtVC(dClip.w1);
+  $('clipLab').textContent='✂ '+fmtVC(dClip.s)+' → '+fmtVC(dClip.e)+' · '+Math.round(dClip.e-dClip.s)+' s';
+}
+function dashClipZoom(d){ if(!dClip) return;
+  if(d>0){ dClip.w0=Math.max(0,dClip.w0-d); dClip.w1+=d; } else { dClip.w0=Math.min(Math.max(0,dClip.s-30), dClip.w0-d); dClip.w1=Math.max(dClip.e+30, dClip.w1+d); }
+  dashClipRender(); }
+function dashClipDragTo(t){ if(!dClip) return; t=Math.round(t*10)/10;
+  if(dClip.act==='s') dClip.s=Math.max(dClip.w0, Math.min(t, dClip.e-DASH_CLIP_MIN)); else dClip.e=Math.min(dClip.w1, Math.max(t, dClip.s+DASH_CLIP_MIN));
+  dashClipRender(); }
+// ⇤ Start here / End here ⇥: that edge goes to where the video is now (the window follows it)
+function dashClipSet(which){ if(!dClip) return; const t=dashClipNow();
+  if(which==='s'){ dClip.s=t; if(dClip.e<t+DASH_CLIP_MIN) dClip.e=t+DASH_CLIP_LEN; } else { if(t<dClip.s+DASH_CLIP_MIN){ alert('The end has to be after the start ('+fmtVC(dClip.s)+').'); return; } dClip.e=t; }
+  dClip.w0=Math.min(dClip.w0, Math.max(0,dClip.s-30)); dClip.w1=Math.max(dClip.w1, dClip.e+30); if(dClip.s-dClip.w0>90) dClip.w0=Math.max(0,dClip.s-30); if(dClip.w1-dClip.e>90) dClip.w1=dClip.e+30;
+  dashClipRender(); }
+let dashClipSeekAt=0, dashClipPrevT=null;
+function dashClipInit(){
+  const tr=document.getElementById('clipTrack'); if(!tr||tr._init) return; tr._init=true;
+  const toT=x=>{ const r=tr.getBoundingClientRect(); return dClip.w0+Math.max(0,Math.min(1,(x-r.left)/(r.width||1)))*(dClip.w1-dClip.w0); };
+  tr.addEventListener('pointerdown',e=>{ if(!dClip) return; const t=toT(e.clientX); dClip.act=(Math.abs(t-dClip.s)<=Math.abs(t-dClip.e))?'s':'e';
+    try{ tr.setPointerCapture(e.pointerId); }catch(_){} dashClipDragTo(t); e.preventDefault(); });
+  tr.addEventListener('pointermove',e=>{ if(!dClip||!dClip.act) return; dashClipDragTo(toT(e.clientX));
+    const now=Date.now(); if(YTP&&YTP.seekTo&&now-dashClipSeekAt>120){ dashClipSeekAt=now; YTP.seekTo(dClip.act==='s'?dClip.s:dClip.e,true); } });   // the frame under the handle
+  const up=()=>{ if(dClip&&dClip.act&&YTP&&YTP.seekTo) YTP.seekTo(dClip.act==='s'?dClip.s:dClip.e,true); if(dClip) dClip.act=null; };
+  tr.addEventListener('pointerup',up); tr.addEventListener('pointercancel',up);
+}
+function dashClipPreview(){ if(!dClip||!YTP||!YTP.seekTo) return; clearInterval(dashClipPrevT);
+  YTP.seekTo(dClip.s,true); if(YTP.playVideo) YTP.playVideo();
+  dashClipPrevT=setInterval(()=>{ if(!dClip||!YTP.getCurrentTime){ clearInterval(dashClipPrevT); return; } if(YTP.getCurrentTime()>=dClip.e){ clearInterval(dashClipPrevT); if(YTP.pauseVideo) YTP.pauseVideo(); } }, 150); }
+// the clip as a playlist item (the same shape dashClipOf makes from an event)
+function dashClipItem(name){
+  const idx=(GAME.angles&&GAME.angles[currentAngleIdx])?currentAngleIdx:0, ang=(GAME.angles&&GAME.angles[idx])||null;
+  const vid=(ang&&ang.youtubeId)||GAME.youtubeId||'', s=Math.round(dClip.s*10)/10, e=Math.round(dClip.e*10)/10;
+  const clip={ videoId:vid, gameId:GAME.id, gameTitle:GAME.title||'', driveT:Math.max(0, videoTimeToDrive(s, idx)), start:s, end:e, label:name, code:'CLIP', player:'' };
+  if(idx>0) clip.angle=(ang&&ang.label)||('Cam '+(idx+1));
+  return clip;
+}
+async function dashClipAdd(){
+  if(!dClip) return;
+  const name=String((document.getElementById('clipName')||{}).value||'').trim();
+  if(!name){ alert('Give the clip a name first.'); const n=document.getElementById('clipName'); if(n) n.focus(); return; }
+  const clip=dashClipItem(name);
+  if(!clip.videoId){ alert('This session has no video link.'); return; }
+  let lists=[];
+  try{ const j=await dashAuthFetchPL({action:'list'}); lists=j.playlists||[]; }catch(e){ alert('Could not load playlists: '+e.message); return; }
+  const c=await cohesionPlaylistPicker(lists, {title:'Add this clip to…', message:'“'+name.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'” · '+fmtVC(clip.start)+' → '+fmtVC(clip.end)+' ('+Math.round(clip.end-clip.start)+' s).'});
+  if(c==='cancel'||c==null) return;
+  try{
+    let plName, plId, at=0, skipped=0;
+    if(c==='new'){
+      const n=await cohesionAskNewPlaylist({section: cohesionSection()}); if(!n) return;
+      plName=n.name; const j=await dashAuthFetchPL(Object.assign({action:'save', name:plName, section: cohesionSection(), data:{items:[clip], kind:n.kind}}, n.share)); plId=j&&j.id; at=1;
+    } else {
+      const target=lists.find(p=>'pl-'+p.id===c); if(!target) return;
+      plName=target.name; plId=target.id; const j=await dashAuthFetchPL({action:'append', id:target.id, items:[clip]}); skipped=(j&&j.skipped)||0; at=(j&&j.total)||0;
+    }
+    const safe=String(plName).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    if(skipped){ await cohesionModal({title:'Already there', message:'A clip starting at the same moment of this session is already in "'+safe+'" — nothing was added. Move the start by a second if you want both.', buttons:[{label:'OK',value:true,primary:true}]}); return; }
+    const go=await cohesionModal({title:'Added ✓', message:'The clip is in "'+safe+'". To draw or write on it, open it in Playlists and press ✏ Draw.', buttons:[{label:'✏ Open it in Playlists',value:'open',primary:true},{label:'Stay here',value:false}]});
+    if(go==='open'&&plId!=null){ window.open('playlists.html?pl='+encodeURIComponent(plId)+(at?'&clip='+at:''), '_blank'); }
+    const nm=document.getElementById('clipName'); if(nm) nm.value='';
+  }catch(e){ alert('Could not add to playlist: '+e.message); }
 }
 function dashNoHalves(){ const t=String((GAME&&GAME.gameType)||'').toLowerCase(); return !!GAME&&!(GAME.half2Start>0)&&(t==='training'||(!t&&/\bTRAINING\b/i.test(String(GAME.competition||'')))); }
 function setTP(p){
