@@ -1245,7 +1245,28 @@ function renderAngleBtns(){
   if(!A){ grp.style.display='none'; grp.innerHTML=''; return; }
   const cur=plAngleIdx!=null?plAngleIdx:Math.max(0,A.findIndex(a=>a.youtubeId===it.videoId));
   grp.style.display='flex';
-  grp.innerHTML=A.map((a,i)=>`<span class="angbtn${i===cur?' on':''}" onclick="plSwitchAngle(${i})" title="View this clip from ${esc(a.label||('Cam '+(i+1)))}">${esc(a.label||('Cam '+(i+1)))}</span>`).join('');
+  grp.innerHTML=A.map((a,i)=>`<span class="angbtn${i===cur?' on':''}" onclick="plSwitchAngle(${i})" title="View this clip from ${esc(a.label||('Cam '+(i+1)))}">${esc(a.label||('Cam '+(i+1)))}</span>`).join('')
+    +(plKeepOk()?`<span class="angbtn" id="plKeepAng" onclick="plKeepAngle()" title="Make ${esc(A[cur].label||('Cam '+(cur+1)))} this clip’s own camera in the playlist — everyone then sees it from this angle (saved with the playlist)">📌 Keep this angle</span>`:'');
+}
+// 📌 KEEP THIS ANGLE (Dec 2026, Barry): the camera being looked at becomes the clip's own — its video, its start and end on
+// that camera (the same moment, the same length) and its 🎥 label. For whoever may edit the playlist; saved with it.
+function plKeepOk(){
+  const it=ITEMS[playIdx], A=plAnglesFor(it); if(!CAN_EDIT||!A||plAngleIdx==null||!A[plAngleIdx]||!A[plAngleIdx].youtubeId) return false;
+  return A[plAngleIdx].youtubeId!==it.videoId;
+}
+function plKeepPlan(it, A, i){
+  const dur=Math.max(1,(it.end||0)-(it.start||0)), vs=Math.round(plDriveToAngle(A,it.driveT,i)*10)/10;
+  return {videoId:A[i].youtubeId, start:Math.max(0,vs), end:Math.max(0,vs)+dur, angle:i>0?(A[i].label||('Cam '+(i+1))):'', before:vs<0};
+}
+function plKeepAngle(){
+  if(!plKeepOk()) return;
+  const it=ITEMS[playIdx], A=plAnglesFor(it), i=plAngleIdx, p=plKeepPlan(it, A, i), nm=A[i].label||('Cam '+(i+1));
+  if(p.before){ alert(nm+' has no footage yet at this moment, so the clip cannot be kept on it.'); return; }
+  const nd=(Array.isArray(it.draws)?it.draws.length:0)+(it.draw?1:0);
+  if(nd&&!confirm('This clip has drawings made on its present camera. They stay with that camera and will not show on '+nm+'. Keep '+nm+' anyway?')) return;
+  it.videoId=p.videoId; it.start=p.start; it.end=p.end; if(p.angle) it.angle=p.angle; else delete it.angle;
+  plAngleIdx=null; markDirty(); renderClips(); renderAngleBtns();
+  document.getElementById('nowPlaying').textContent=(playIdx+1)+'/'+ITEMS.length+' — '+(it.label||it.code||'Clip')+(it.gameTitle?' · '+it.gameTitle:'')+(it.angle?' · 🎥 '+it.angle:'')+' · kept — Save to keep it';
 }
 function plSwitchAngle(i){
   const it=ITEMS[playIdx], A=plAnglesFor(it); if(!A||!A[i]||!A[i].youtubeId) return;

@@ -519,10 +519,12 @@ exports.handler = async (event, context) => {
       if (!R.canEdit(existing, u)) return forbid('Not your playlist — only its owner, an admin or (for official playlists) an analyst can add clips');
       const data = metaObj(existing.data) || {};
       const items = Array.isArray(data.items) ? data.items : [];
-      const seen = new Set(); items.forEach(it => clipKeys(it).forEach(k => seen.add(k)));
+      // the same event twice = the same event from the SAME camera (Dec 2026: a clip of it from another angle is its own clip)
+      const camKeys = c => clipKeys(c).map(k => k + '|v|' + String((c && c.videoId) || ''));
+      const seen = new Set(); items.forEach(it => camKeys(it).forEach(k => seen.add(k)));
       let added = 0, skipped = 0; const names = [];
       for (const c of clean) {
-        const keys = clipKeys(c);
+        const keys = camKeys(c);
         if (keys.some(k => seen.has(k))) { skipped++; continue; }
         keys.forEach(k => seen.add(k)); c.cid = newCid(); items.push(c); added++; names.push(clipName(c));
       }

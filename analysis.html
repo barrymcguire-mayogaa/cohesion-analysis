@@ -510,6 +510,9 @@ body[data-sub=attacking] #tt-attacking,body[data-sub=defending] #tt-defending,bo
 .tt-plm:empty{display:none;} .tt-plm{margin-top:10px;padding-top:9px;border-top:1px solid #2c2c38;}
 .tt-plh{font:700 12px 'Barlow',sans-serif;letter-spacing:.6px;text-transform:uppercase;color:var(--t3);margin-bottom:6px;}
 .tt-pll{display:flex;flex-direction:column;gap:4px;max-height:196px;overflow:auto;}
+.tt-plcam{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px;}
+.tt-plcam button{padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--t1);font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.4px;cursor:pointer;}
+.tt-plcam button.on{background:var(--accent);border-color:var(--accent);color:#fff;}
 .tt-pll button{display:flex;justify-content:space-between;align-items:baseline;gap:12px;min-height:36px;padding:7px 10px;border-radius:8px;border:1px solid #2c2c38;background:#171821;color:var(--t1);font:600 13px 'Barlow',sans-serif;text-align:left;cursor:pointer;}
 .tt-pll button:hover,.tt-pll button:focus-visible{border-color:var(--accent);outline:none;}
 .tt-pll button small{color:var(--t3);font-weight:400;white-space:nowrap;} .tt-pll button.new{color:var(--accent);border-style:dashed;}
@@ -5209,6 +5212,7 @@ function ttTipClick(e){
   else if(act==='watch'){ const it=a.disabled?null:ttPinItem(); if(it) cpOpen(it.kind, it.s, it.el); }
   else if(act==='pl') ttPlOpen();
   else if(act==='pl-pick') ttPlPick(a.dataset.id);
+  else if(act==='pl-cam') ttPlCam(+a.dataset.i);
   else if(act==='pl-new'){ ttPlDraw({phase:'new'}); const n=ssEl('ttPlName'); if(n&&n.focus){ try{ n.focus({preventScroll:true}); }catch(_){ } } }
   else if(act==='pl-create') ttPlCreate();
   else if(/^kfix-/.test(act)&&!a.disabled) tkFixAct(a);
@@ -5232,6 +5236,27 @@ function ttClipOf(s, meta){
   if(e.id!=null&&e.id!=='') clip.eventId=String(e.id);
   return clip;
 }
+// CAMERA (Dec 2026, Barry): a game with two or more cameras → the clip can go to the playlist from any of them. The same
+// moment on that camera (the Dashboard's and Playlists' own sum), its video and its 🎥 label; the main camera = as before.
+function ttAngles(meta){ const A=meta&&Array.isArray(meta.angles)?meta.angles:[]; return A.filter(a=>a&&a.youtubeId).length>=2?A:null; }
+function ttAngleT(A, driveT, i){
+  const m=A[0], t=A[i]; if(!t||!i) return driveT;
+  let period, gck;
+  if(m.et2Start&&driveT>=m.et2Start){ period='et2'; gck=driveT-m.et2Start; }
+  else if(m.et1Start&&driveT>=m.et1Start){ period='et1'; gck=driveT-m.et1Start; }
+  else if(m.half2Start>0&&t.half2Start>0&&driveT>=m.half2Start){ period='2h'; gck=driveT-m.half2Start; }
+  else{ period='1h'; gck=driveT-(m.half1Start||0); }
+  const ts=period==='et2'?(t.et2Start??t.half2Start):period==='et1'?(t.et1Start??t.half2Start):period==='2h'?t.half2Start:t.half1Start;
+  return (ts||0)+gck;
+}
+function ttCamName(A, i){ return (A[i]&&A[i].label)||(i?'Cam '+(i+1):'Main'); }
+function ttClipCam(c, meta, i){
+  const A=ttAngles(meta); if(!c||!A||!i||!A[i]||!A[i].youtubeId) return c;
+  const dur=Math.max(1, c.end-c.start), s=Math.max(0, Math.round(ttAngleT(A, c.driveT, i)*10)/10);
+  return Object.assign({}, c, {videoId:A[i].youtubeId, start:s, end:s+dur, angle:ttCamName(A, i)});
+}
+function ttPlClips(job){ if(!job||!job.clips) return []; return job.cams&&job.cam?job.clips.map(c=>ttClipCam(c, job.camMeta, job.cam)):job.clips; }
+function ttPlCam(i){ const job=TT_JOB; if(!job||!job.cams||!job.cams[i]||!job.cams[i].youtubeId||job.busy) return; job.cam=i; ttPlDraw({phase:'list', lists:job.lists, title:'Add to…', cams:job.cams, cam:i}); }
 function ttClipKey(c){ return c.gameId+'|'+(c.eventId!=null?'id|'+c.eventId:'t|'+ssUC(c.code)+'|'+Math.round(c.driveT)); }
 function ttClipsOf(shots, bundleOf){
   const clips=[], seen=new Set(); let noVideo=0;
@@ -5265,7 +5290,8 @@ function ttPlMenuHTML(st){
     +'<select id="ttPlScope" aria-label="Who can see it"><option value="personal">Only me</option><option value="people">Named people…</option><option value="groups">Groups…</option><option value="club">Whole section</option></select>'
     +'<div class="tt-plnote">Admins can see all playlists.</div>'
     +'<button type="button" class="tt-btn pri" data-act="pl-create">Create and add</button><button type="button" class="tt-btn" data-act="pl">Back</button></div>'+(st.msg?msg(st.msg,'err'):'');
-  return `<div class="tt-plh">${ssEsc(st.title||'Add to…')}</div><div class="tt-pll" role="menu">`
+  const cams=st.cams?`<div class="tt-plh">Camera</div><div class="tt-plcam" role="group" aria-label="Camera">`+st.cams.map((a,i)=>a&&a.youtubeId?`<button type="button" data-act="pl-cam" data-i="${i}" class="${i===(st.cam||0)?'on':''}" aria-pressed="${i===(st.cam||0)}">${ssEsc(ttCamName(st.cams, i))}</button>`:'').join('')+'</div>':'';
+  return cams+`<div class="tt-plh">${ssEsc(st.title||'Add to…')}</div><div class="tt-pll" role="menu">`
     +(st.lists||[]).map(p=>`<button type="button" role="menuitem" data-act="pl-pick" data-id="${ssEsc(p.id)}"><span>${ssEsc(p.name)}</span><small>${p.n} clip${p.n===1?'':'s'}${p.visibility==='people'||p.visibility==='groups'?' · shared':p.scope==='personal'?' · just me':''}</small></button>`).join('')
     +((st.lists||[]).length?'':'<div class="tt-plmsg">No playlists yet.</div>')
     +'<button type="button" role="menuitem" class="new" data-act="pl-new">New playlist…</button></div>';
@@ -5287,7 +5313,8 @@ async function ttPlOpen(){
   try{ lists=await ttPlLists(); }catch(e){ if(TT_JOB===job) ttPlDraw({phase:'error', msg:ttPlErrTxt(e).replace(/^Could not save/,'Could not load playlists')}); return; }
   if(TT_JOB!==job) return;
   job.lists=lists;
-  ttPlDraw({phase:'list', lists, title:job.bulk?'Add '+C.clips.length+' clip'+(C.clips.length===1?'':'s')+' to…':'Add to…'});
+  if(!job.bulk&&C.clips.length===1){ const b=BUNDLES.get(job.shots[0].gid); job.camMeta=b&&b.meta; job.cams=ttAngles(job.camMeta); job.cam=0; }   // one clip of a game with several cameras: which one?
+  ttPlDraw({phase:'list', lists, title:job.bulk?'Add '+C.clips.length+' clip'+(C.clips.length===1?'':'s')+' to…':'Add to…', cams:job.cams||null, cam:0});
 }
 async function ttPlSend(payload, name){
   const job=TT_JOB; if(!job||!job.clips||job.busy) return;
@@ -5297,10 +5324,10 @@ async function ttPlSend(payload, name){
     const res=payload.action==='append'?r:{added:job.clips.length, skipped:0, total:job.clips.length};
     if(lists){ const p=lists.find(x=>String(x.id)===String(r.id)); if(p) p.n=res.total; else lists.push({id:r.id, name, scope:payload.scope, visibility:payload.visibility, n:res.total}); }
     job.busy=false;
-    if(TT_JOB===job) ttPlDraw({phase:'done', msg:ttPlResultTxt(r.name||name, res, job.bulk, job.noVideo)});
+    if(TT_JOB===job) ttPlDraw({phase:'done', msg:ttPlResultTxt(r.name||name, res, job.bulk, job.noVideo)+(job.cams&&job.cam?' · 🎥 '+ttCamName(job.cams, job.cam):'')});
   }catch(e){ job.busy=false; if(TT_JOB===job) ttPlDraw({phase:'error', msg:ttPlErrTxt(e)}); }
 }
-function ttPlPick(id){ const job=TT_JOB, p=job&&(job.lists||[]).find(x=>String(x.id)===String(id)); if(!p||!job.clips) return; return ttPlSend({action:'append', id:p.id, items:job.clips}, p.name); }
+function ttPlPick(id){ const job=TT_JOB, p=job&&(job.lists||[]).find(x=>String(x.id)===String(id)); if(!p||!job.clips) return; return ttPlSend({action:'append', id:p.id, items:ttPlClips(job)}, p.name); }
 async function ttPlCreate(){
   const job=TT_JOB, n=ssEl('ttPlName'), sc=ssEl('ttPlScope'); if(!job||!job.clips) return;
   const name=String((n&&n.value)||'').trim().slice(0,80), v=sc&&sc.value;
@@ -5312,7 +5339,7 @@ async function ttPlCreate(){
     if(!sh||TT_JOB!==job) return;
     share=sh;
   }
-  return ttPlSend(Object.assign({action:'save', name, scope:share.scope, section:cohesionSection(), data:{items:job.clips, kind:(ssEl('ttPlKind')||{}).value||'game'}}, share.visibility?{visibility:share.visibility, people:share.people||[], groups:share.groups||[]}:{}), name);
+  return ttPlSend(Object.assign({action:'save', name, scope:share.scope, section:cohesionSection(), data:{items:ttPlClips(job), kind:(ssEl('ttPlKind')||{}).value||'game'}}, share.visibility?{visibility:share.visibility, people:share.people||[], groups:share.groups||[]}:{}), name);
 }
 // "Add all shown (n)": every shot on the map goes to one playlist in ONE request
 const TT_PL_CONFIRM=40, TT_PL_MAX=500;   // ask first above 40; 500 = the function's cap per request
