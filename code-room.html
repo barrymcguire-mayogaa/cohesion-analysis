@@ -246,6 +246,16 @@ body.crfit .editcol{position:static;height:100%;max-height:none;min-height:0;ove
 .cbtn.evt:hover{background:var(--accent);color:#fff;}
 .cbtn .hk{opacity:.55;font-size:10px;margin-left:5px;}
 .cbtn.mini{padding:6px 9px;font-size:11px;}
+.crpa{border:1px solid var(--border);border-left:3px solid var(--c,var(--accent));border-radius:8px;padding:8px 10px;margin:4px 0 10px;}
+.crpa-now{background:rgba(127,127,127,.08);border-radius:6px;padding:7px 9px;margin-bottom:8px;min-height:34px;}
+.crpa-chip{background:var(--accent);color:#fff;border-radius:10px;padding:2px 8px;font:700 11px 'Barlow Condensed',sans-serif;letter-spacing:.3px;}
+.crpa-h{font:700 10px 'Barlow Condensed',sans-serif;letter-spacing:.8px;text-transform:uppercase;color:var(--t3);margin:8px 0 4px;}
+.crpa-nums .cbtn{min-width:30px;padding:5px 0;text-align:center;}
+.crpa-n.off{opacity:.35;}
+.crpa-pair{display:inline-flex;gap:2px;}
+.crpa-pair .cbtn:last-child{border-style:dashed;}
+.crsv-pl td{padding:3px 6px;font-size:12px;border-bottom:1px solid var(--border);}
+.crsv-pl td.n{text-align:right;font-weight:700;}
 .cbtn.evt.rec{background:#dc2626;border-color:#dc2626;color:#fff;animation:crpulse 1.1s infinite;}
 .crtc #codeTeams .cbtn.on{background:var(--tc-fill);border-color:var(--tc-sec);color:var(--tc-ink);box-shadow:0 0 0 1px var(--tc-sec),inset 0 calc(-1*var(--tc-bar)) 0 var(--tc-sec);}
 .crtc #codeTeams .cbtn:not(.on){background:var(--card);color:var(--t2);}
@@ -796,6 +806,7 @@ body.crfit .crsv{flex:1;min-height:0;}
             <button class="cbtn mini" onclick="saveTemplate()" title="Save the current setup as a template">Save as…</button>
             <button class="cbtn mini" onclick="deleteTemplate()" title="Delete the selected template">✕</button>
           </div>
+          <div id="crPABox"></div>
           <div class="ep-lbl">Period</div>
           <div id="codePeriods" class="codebtns"></div>
           <div class="ep-lbl">Team</div>
@@ -1778,6 +1789,23 @@ function crStatsCompute(){
   }
   crSv.S=S; return S;
 }
+// PLAYERS on the Stats tab: every player row of the period (👤 Player actions, or a Sportscode file's player rows) — his
+// touches, the number of actions and each action's count. → [{side:'h'|'a', team, players:[{name, rows, total, top:[[value,n]…]}]}]
+function crStatsPlayers(evs){
+  const out=[['h',crTeamOf('home')],['a',crTeamOf('away')]].map(([side,team])=>({side, team, players:[]})), m=new Map();
+  (evs||[]).forEach(e=>{ if(!e.playerRow||!e.player) return; const vals=cohLabelValues(e, 'Game Involvement Outcomes'); if(!vals.length) return;
+    const T=String(e.playerTeam||e.team||'').toUpperCase(), sd=out.find(o=>o.team&&o.team===T); if(!sd) return;
+    const k=sd.side+'|'+cohNameKey(e.player); let r=m.get(k); if(!r){ r={name:e.player, rows:0, total:0, v:{}}; m.set(k, r); sd.players.push(r); }
+    r.rows++; vals.forEach(v=>{ r.v[v]=(r.v[v]||0)+1; r.total++; }); });
+  out.forEach(sd=>{ sd.players.forEach(r=>{ r.top=Object.entries(r.v).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])); delete r.v; }); sd.players.sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name)); });
+  return out;
+}
+function crStatsPlayersHtml(){
+  let P; try{ P=crStatsPlayers(crStatsEvents()); }catch(_){ return ''; }
+  if(!P.some(sd=>sd.players.length)) return '';
+  return P.filter(sd=>sd.players.length).map(sd=>`<table class="crsv-t crsv-pl"><tr class="crsv-sec"><td colspan="4">PLAYERS · ${esc(sd.team)}</td></tr><tr><td><b>Player</b></td><td class="n" title="Player rows (touches)">Rows</td><td class="n" title="Actions tagged">Actions</td><td><b>What</b></td></tr>`
+    +sd.players.map(r=>`<tr><td>${esc(r.name)}</td><td class="n">${r.rows}</td><td class="n">${r.total}</td><td>${r.top.map(([v,n])=>esc(v)+' <b>'+n+'</b>').join(' · ')}</td></tr>`).join('')+'</table>').join('');
+}
 function crStatsSoon(){ clearTimeout(crSv.t); crSv.t=setTimeout(crStatsRender, 120); }
 function crStatsRender(){
   const box=document.getElementById('crStats'); if(!box) return;
@@ -1798,6 +1826,7 @@ function crStatsRender(){
     +`<button class="tlrb" onclick="crLiveOpen()" title="Open the Match Dashboard’s Stats in its own window, following Code Room as you tag — for a second screen">⧉ Pop out</button></div>`
     +(crTargets.t&&crTargets.t.items&&crTargets.t.items.length?crSv.G.dashTargetsHtml(crTargets.t,{edit:crTargets.can?'crTargetsOpen()':''}):(crTargets.can?'<div class="crsv-tgadd"><button type="button" class="tlrb" onclick="crTargetsOpen()">🎯 Set match targets</button></div>':''))
     +(any?`<div class="crsv-grid">${secs}</div>`:'<div class="crsv-msg">Nothing tagged in this period yet.</div>')
+    +crStatsPlayersHtml()
     +`<div class="crsv-foot">The Match Dashboard’s own figures, from the events here (unsaved ones included). Click a figure for its clips · ⧉ Pop out for the full dashboard.</div>`;
   try{ crVScrollSync(); }catch(_){}
 }
@@ -4579,7 +4608,7 @@ function crPeriodBtns(){
   el.innerHTML=CR_PERIODS.map(p=>`<button class="cbtn ${codeMode.period===p?'on':''}" onclick="codeSetPeriod('${_cq(p)}')">${esc(p)}</button>`).join('');
 }
 function buildCodePanel(){
-  crStepPrefSync();
+  crStepPrefSync(); crPARender();
   const home=GAME.homeTeam||'Home', away=GAME.awayTeam||'Away';
   crPeriodBtns();
   document.getElementById('codeTeams').innerHTML=
@@ -6719,6 +6748,184 @@ function crStepKey(e){
   if(e.key==='Backspace'){ crStep.typed=crStep.typed.slice(0,-1); crStepRender(); return stop(); }
   if(e.key==='Enter'){ const m=crStep.typed?crStepByNo(side, t, crStep.typed):{hit:null}; if(m.hit) crStepPick(side, m.hit.name); return stop(); }
   return false;
+}
+// ── 👤 PLAYER ACTIONS (Dec 2026, Barry): his Sportscode player window in Code mode. A player NUMBER (1–0 = 1–10,
+// Shift = 11–20, Ctrl+Shift = 21–30, from the team sheet only), then one or more ACTION keys; the next number or Enter
+// saves ONE row for that touch — the same shape a Sportscode player row has when imported (code = his name, playerRow,
+// every action a value of "Game Involvement Outcomes"), so Analysis › Players counts it with the older games. The row
+// is a fixed clip: 3 s before the number was pressed, 6 s after. While the panel is on its keys belong to it (Space,
+// arrows and , . - = still drive the video); / turns it on and off; Tab flips the team. A team row at the same moment
+// (shot, kickout, turnover, foul / free / card) gets the player's name — never twice; a different name there → it asks.
+const CR_PA_GROUP='Game Involvement Outcomes', CR_PA_LEAD=3, CR_PA_LAG=6;
+// [section, [key code, label on the button, value, key shown, {ctrl: value with Ctrl held}]]
+const CR_PA_SECTIONS=[
+  ['On the ball', [['KeyP','Possession','Possession','P'],['KeyM','Solo & Go','Solo & Go','M'],['KeyL','Attacking Run','Attacking Run','L'],['KeyD','Change of Direction','Change of Direction','D'],['KeyE','Attack','Attack','E'],['KeyR','Break-Ball','Break-Ball','R']]],
+  ['Passing', [['KeyH','Handpass','Handpass Made','H','Handpass Lost'],['KeyK','Kickpass','Kickpass Made','K','Kickpass Lost'],['KeyA','Score Assist','Score Assist','A'],['^KeyA','Shot Assist','Shot Assist','Ctrl A']]],
+  ['Shooting', [['Backslash','Shot Open Play','Shot Open Play','\\'],['^Backslash','Shot Deadball','Shot Deadball','Ctrl \\'],['~Digit1','1 Point Attempt','1 Point Attempt','Opt 1'],['~Digit2','2 Point Attempt','2 Point Attempt','Opt 2'],['~Digit3','Goal Attempt','Goal Attempt','Opt 3'],
+               ['KeyS','Shot','Shot Made','S','Shot Missed'],['KeyZ','1 Point','1 Point','Z'],['KeyX','2 Point','2 Point','X'],['Backquote','Goal','Goal','`']]],
+  ['Defence & discipline', [['KeyT','Tackle','Tackle Made','T','Tackle Missed'],['KeyC','Contest','Contest Won','C','Contest Lost'],['KeyO','Turnover','Turnover For','O','Turnover Against'],['KeyF','Free','Free Won','F','Free Conceded'],
+               ['KeyB','Block','Block','B'],['KeyI','Hit','Hit','I'],['Quote','Defensive Shadowing','Defensive Shadowing','’'],['^Period','Foul','Foul','Ctrl >'],['KeyN','Card','Card','N']]],
+  ['Kickouts & goalkeeper', [['BracketLeft','Kickout Won','Kickout Won','['],['BracketRight','Kickout Lost','Kickout Lost',']'],['KeyG','Goalkeeper','Goalkeeper +','G','Goalkeeper -'],['KeyJ','GK Shot','GK Shot Saved','J','GK Shot Conceded'],['KeyQ','GK Fielding','GK Fielding +','Q','GK Fielding -']]]
+];
+const CR_PA_KEYS=(()=>{ const m={}; CR_PA_SECTIONS.forEach(s=>s[1].forEach(a=>{ m[a[0]]=a[2]; if(a[4]) m['^'+a[0]]=a[4]; })); return m; })();
+let crPA={on:false, team:'home', cur:null, ask:null, msg:'', pop:null};
+function crPASheet(side){ try{ return (window.cohTS&&GAME)?cohTS.sheet(GAME, side).filter(r=>r&&r.name):[]; }catch(_){ return []; } }
+function crPAToggle(on){
+  crPA.on=on==null?!crPA.on:!!on;
+  if(crPA.on){ crPA.team=codeMode.team||'home'; crPA.msg=''; } else { crPA.cur=null; crPA.ask=null; }
+  crPARender();
+}
+function crPAFlip(){ crPA.team=crPA.team==='home'?'away':'home'; crPA.msg=''; crPARender(); }
+function crPASay(m){ crPA.msg=m||''; crPARender(); }
+// a player number pressed: saves the touch in hand, then starts his
+function crPAStart(no){
+  if(!crPA.on) return;
+  const side=crPA.team, T=codeTeamName(side)||side.toUpperCase(), sheet=crPASheet(side), t=Math.max(0, vNow());
+  if(crPA.cur) crPASave(true);
+  if(!sheet.length){ crPA.ask=null; return crPASay('No team sheet for '+T+' yet — player numbers come from the team sheet. Add it with 📋 Team sheet, then press the number again.'); }
+  const hit=sheet.find(r=>String(r.no)===String(no));
+  if(!hit){ try{ if(YTP&&YTP.pauseVideo) YTP.pauseVideo(); }catch(_){}
+    crPA.ask={no, side, t}; return crPASay('No '+no+' on the '+T+' team sheet — who is it?'); }
+  crPA.ask=null; crPA.cur={side, name:hit.name, no:String(no), t, acts:[]}; crPA.msg=''; crPARender();
+}
+function crPAPick(name){ const a=crPA.ask; if(!a) return; crPA.ask=null; crPA.cur={side:a.side, name, no:'', t:a.t, acts:[]}; crPA.msg=''; crPARender(); }
+function crPAAct(v){
+  if(!crPA.on||!v) return;
+  if(!crPA.cur) return crPASay('Press a player’s number first, then his actions.');
+  crPA.cur.acts.push(v); crPA.msg=''; crPARender();
+}
+function crPABack(){ if(crPA.cur&&crPA.cur.acts.length){ crPA.cur.acts.pop(); crPARender(); } }
+function crPACancel(){ if(crPA.ask){ crPA.ask=null; return crPASay(''); } if(crPA.cur){ crPA.cur=null; crPASay('Cancelled — nothing saved for that player.'); } }
+// the row of one touch (pure: no page state is changed)
+function crPARow(cur, period){
+  const T=codeTeamName(cur.side), start=Math.max(0, Math.round((cur.t-CR_PA_LEAD)*10)/10), last=cur.acts[cur.acts.length-1];
+  const row={ id:'manual-'+Date.now(), start, end:Math.round((cur.t+CR_PA_LAG)*10)/10, half:period, code:cur.name, team:T, player:cur.name, playerRow:true, playerTeam:T,
+    outcome:last, subtype:'', category:'Player Involvement', driveT:start, labels:{[CR_PA_GROUP]:last}, color:crSideColour(cur.side), _manual:true, _new:true };
+  if(cur.acts.length>1) row.labelsAll={[CR_PA_GROUP]:cur.acts.slice()};
+  return row;
+}
+function crPASave(quiet){
+  const cur=crPA.cur; if(!cur) return null;
+  crPA.cur=null;
+  if(!cur.acts.length){ if(!quiet) crPASay('No action chosen for '+cur.name+' — nothing saved.'); else crPA.msg=''; return null; }
+  const row=crPARow(cur, codeMode.period); row._rowId='tmp-'+(++crTmpCounter);
+  EVENTS.push(row); crNoteTag(row);
+  EVENTS.sort((a,b)=>(a.driveT??0)-(b.driveT??0)||(a.start??0)-(b.start??0));
+  undoStack.push({type:'add', rowId:row._rowId});
+  refreshDatalists(); crBackup(); crUpdatePending(); renderList();
+  try{ if(typeof crStatsSoon==='function'&&crView==='st') crStatsSoon(); }catch(_){}
+  crPA.msg='✓ '+cur.name+' · '+cur.acts.join(', ')+' @ '+fmt(Math.round(cur.t)); crPARender();
+  crPALink(row, cur);
+  return row;
+}
+// which team rows a touch names: [what, is this row one?, the label group that holds the name ('' = the row's player)]
+function crPALinkKinds(acts, T){
+  const has=(...v)=>v.some(x=>acts.includes(x)), mine=e=>String(e.team||'').toUpperCase()===T, c=e=>String(e.code||'').toUpperCase(), out=[];
+  if(has('Shot Open Play','Shot Deadball','Shot Made','Shot Missed','1 Point','2 Point','Goal')) out.push(['shot', e=>mine(e)&&/\bSHOT\b/.test(c(e))&&!/SOURCE|ASSIST/.test(c(e)), '']);
+  if(has('Turnover Against')) out.push(['turnover', e=>mine(e)&&typeof cohIsToRow==='function'&&cohIsToRow(e), '']);
+  if(has('Foul','Free Conceded')) out.push(['foul', e=>mine(e)&&/FOUL/.test(c(e)), '']);
+  if(has('Card')) out.push(['card', e=>mine(e)&&/CARD/.test(c(e)), '']);
+  if(has('Free Won')) out.push(['free', e=>mine(e)&&/\bFREE\b/.test(c(e))&&!/FOUL|SHOT|SOURCE/.test(c(e)), '']);
+  if(has('Kickout Won')) out.push(['kickout', e=>/KICKOUT|\bKO\b/.test(c(e))&&catOf(e.code)==='Kickouts', 'Kickout Won By']);
+  return out;
+}
+// the team rows at the moment of a touch and what each needs: {e, group, old ('' = no name there yet)}
+function crPALinkPlan(row, cur){
+  const T=codeTeamName(cur.side), pos=e=>e.driveT!=null?+e.driveT:(+e.start||0), dur=e=>(e.end!=null&&e.start!=null)?Math.max(0, e.end-e.start):0, k=cohNameKey(cur.name), plan=[];
+  crPALinkKinds(cur.acts, T).forEach(([what, is, group])=>{
+    const near=EVENTS.filter(e=>e!==row&&!e.playerRow&&is(e)&&pos(e)<=row.end&&pos(e)+dur(e)>=row.start).sort((a,b)=>Math.abs(pos(a)-cur.t)-Math.abs(pos(b)-cur.t))[0];
+    if(!near) return;
+    const g=group||crPG(T), old=group?String((near.labels||{})[group]||''):String(near.player||(near.labels||{})[g]||'');
+    if(old&&cohNameKey(old)===k) return;                                   // his name is there already: never twice
+    if(!group&&Object.keys(near.labels||{}).some(x=>cohIsPlayerGroup(x)&&cohLabelValues(near, x).some(v=>cohNameKey(v)===k))) return;
+    plan.push({e:near, what, group, g, old});
+  });
+  return plan;
+}
+function crPALinkSet(p, name){ const e=p.e; e.labels=e.labels||{}; e.labels[p.g]=name; if(e.labelsAll) delete e.labelsAll[p.g]; if(!p.group) e.player=name; if(!e._new) e._dirty=true; }
+async function crPALink(row, cur){
+  const plan=crPALinkPlan(row, cur); if(!plan.length) return;
+  const todo=[];
+  for(const p of plan){
+    if(!p.old){ todo.push(p); continue; }
+    crPA.asking=true; let res; try{ res=await cohesionModal({ title:'The '+p.what+' row already has a name', message:'<b>'+esc(p.e.code||'')+'</b> at '+fmt(Math.round(p.e.driveT??p.e.start??0))+' has <b>'+esc(p.old)+'</b>'+(p.group?' as '+esc(p.group):'')+'. You have just tagged <b>'+esc(cur.name)+'</b> there.',
+      buttons:[{label:'Keep '+p.old, value:'keep', primary:true},{label:'Replace with '+cur.name, value:'replace'}] }); } finally { crPA.asking=false; }
+    if(res==='replace') todo.push(p);
+  }
+  if(!todo.length) return;
+  undoStack.push({type:'bulkedit', snaps:todo.map(p=>({id:p.e._rowId, data:crClone(p.e)})), label:'name on '+todo.length+' team row'+(todo.length===1?'':'s')});
+  todo.forEach(p=>crPALinkSet(p, cur.name));
+  refreshDatalists(); crBackup(); crUpdatePending(); renderList();
+  crPA.msg+='  ·  name put on the '+todo.map(p=>p.what).join(' + ')+' row'; crPARender();
+}
+// the keys. true = the key was the panel's (nothing else sees it)
+function crPAKey(e){
+  if(!codeMode.on) return false;
+  const tag=(e.target&&e.target.tagName)||''; if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA') return false;
+  if(e.metaKey) return false;                                              // Cmd+Z, Cmd+S, Cmd+F … stay the page's
+  if(crPA.asking) return false;                                            // a question in front answers first
+  const c=String(e.code||''), stop=()=>{ e.preventDefault(); e.stopImmediatePropagation(); return true; };
+  if(c==='Slash'&&!e.shiftKey&&!e.ctrlKey&&!e.altKey){ crPAToggle(); return stop(); }
+  if(!crPA.on) return false;
+  if(c==='Space'||/^Arrow/.test(c)||c==='Comma'||c==='Minus'||c==='Equal'||(c==='Period'&&!e.ctrlKey)||(c==='Slash'&&e.shiftKey)||/^F\d+$/.test(c)) return false;   // the video's keys · ? flag
+  if(c==='Tab'){ crPAFlip(); return stop(); }
+  if(c==='Enter'||c==='NumpadEnter'){ crPASave(); return stop(); }
+  if(c==='Escape'){ crPACancel(); return stop(); }
+  if(c==='Backspace'){ crPABack(); return stop(); }
+  if(e.repeat) return stop();
+  const d=/^Digit(\d)$/.exec(c);
+  if(d){
+    if(e.altKey){ const v=CR_PA_KEYS['~'+c]; if(v&&!e.ctrlKey&&!e.shiftKey) crPAAct(v); return stop(); }
+    if(e.ctrlKey&&!e.shiftKey) return stop();
+    crPAStart((+d[1]||10)+(e.ctrlKey?20:e.shiftKey?10:0)); return stop();
+  }
+  const v=CR_PA_KEYS[(e.ctrlKey?'^':'')+c];
+  if(v&&!e.altKey){ crPAAct(v); return stop(); }
+  if(/^Key[A-Z]$/.test(c)||/^(Backslash|Backquote|Quote|BracketLeft|BracketRight|Semicolon|Period)$/.test(c)) return stop();   // not an action: the panel still owns the key
+  return false;
+}
+window.addEventListener('keydown', e=>{ crPAKey(e); }, true);
+function crPAHtml(){
+  const on=crPA.on, side=crPA.team, T=on?(codeTeamName(side)||side):'', cur=crPA.cur, col=on?crSideColour(side):'';
+  const head=`<div class="ep-lbl" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">👤 Player actions <span style="color:var(--t3);font-weight:400;flex:1;">${on?'— number, then actions · next number or Enter saves':'— tag each player’s touches from the keyboard'}</span>`
+    +`<button class="cbtn mini${on?' on':''}" data-pa="toggle" title="Turn the player keys on or off (/)">${on?'On':'Off'} <span class="hk">/</span></button>`
+    +(on?`<button class="cbtn mini" data-pa="pop" title="Open this panel in its own window (for a second screen); the keys work in both">⧉ Pop out</button>`:'')+`</div>`;
+  if(!on) return head;
+  const sheet=crPASheet(side), byNo=new Map(sheet.filter(r=>r.no!=='').map(r=>[String(r.no), r.name]));
+  const teams=['home','away'].map(s=>`<button class="cbtn${s===side?' on':''}" data-pa="team:${s}" style="${s===side?'border-color:'+crSideColour(s)+';':''}">${esc(codeTeamName(s)||s)}</button>`).join('')+`<span style="font-size:11px;color:var(--t3);align-self:center;">Tab flips the team</span>`;
+  const now=crPA.ask?`<div style="font-weight:700;margin-bottom:6px;">${esc(crPA.msg)}</div><div class="codebtns">${sheet.map(r=>`<button class="cbtn mini" data-pa="pick:${esc(r.name)}">${r.no!==''?esc(r.no)+'. ':''}${esc(r.name)}</button>`).join('')}<button class="cbtn mini" data-pa="cancel">Cancel <span class="hk">Esc</span></button></div>`
+    :cur?`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><b style="font-size:15px;">${cur.no?esc(cur.no)+' · ':''}${esc(cur.name)}</b><span style="color:var(--t3);font-size:11px;">@ ${fmt(Math.round(cur.t))}</span>${cur.acts.map(a=>`<span class="crpa-chip">${esc(a)}</span>`).join('')||'<span style="color:var(--t3);font-size:12px;">now his actions…</span>'}</div>`
+      +`<div style="font-size:11px;color:var(--t3);margin-top:4px;">Enter or the next number saves · Backspace takes the last action off · Esc cancels</div>`
+    :`<div style="font-size:12px;color:${crPA.msg&&crPA.msg[0]==='✓'?'var(--green)':'var(--t2)'};min-height:18px;">${esc(crPA.msg||'Press a player’s number.')}</div>`;
+  const nums=Array.from({length:30},(_,i)=>i+1).map(n=>{ const nm=byNo.get(String(n)); return `<button class="cbtn mini crpa-n${cur&&cur.no===String(n)?' on':''}${nm?'':' off'}" data-pa="n:${n}" title="${nm?esc(nm):'No '+n+' on the team sheet'}">${n}</button>`; }).join('');
+  const secs=CR_PA_SECTIONS.map(([title, acts])=>`<div class="crpa-sec"><div class="crpa-h">${esc(title)}</div><div class="codebtns">${acts.map(a=>a[4]
+      ?`<span class="crpa-pair"><button class="cbtn mini" data-pa="a:${esc(a[2])}" title="${esc(a[2])}">${esc(a[2])} <span class="hk">${esc(a[3])}</span></button><button class="cbtn mini" data-pa="a:${esc(a[4])}" title="${esc(a[4])}">${esc(a[4].replace(a[1]+' ',''))} <span class="hk">Ctrl ${esc(a[3])}</span></button></span>`
+      :`<button class="cbtn mini" data-pa="a:${esc(a[2])}">${esc(a[1])} <span class="hk">${esc(a[3])}</span></button>`).join('')}</div></div>`).join('');
+  return head+`<div class="crpa" style="--c:${col}"><div class="codebtns" style="margin-bottom:6px;">${teams}</div><div class="crpa-now">${now}</div>`
+    +`<div class="crpa-h">${esc(T)} players <span style="font-weight:400;">— 1–0 = 1–10 · Shift = 11–20 · Ctrl+Shift = 21–30</span></div><div class="codebtns crpa-nums">${nums}</div>${secs}</div>`;
+}
+function crPAClick(ev){
+  const b=ev.target&&ev.target.closest&&ev.target.closest('[data-pa]'); if(!b) return;
+  const v=b.getAttribute('data-pa'), i=v.indexOf(':'), k=i<0?v:v.slice(0,i), x=i<0?'':v.slice(i+1);
+  if(k==='toggle') crPAToggle(); else if(k==='pop') crPAPop(); else if(k==='team'){ if(crPA.team!==x) crPAFlip(); } else if(k==='n') crPAStart(+x);
+  else if(k==='a') crPAAct(x); else if(k==='pick') crPAPick(x); else if(k==='cancel') crPACancel();
+}
+function crPARender(){
+  const html=crPAHtml(), box=document.getElementById('crPABox');
+  if(box){ box.innerHTML=html; if(!box._pa){ box._pa=true; box.addEventListener('click', crPAClick); } }
+  const w=crPA.pop; if(w&&!w.closed){ try{ const d=w.document.getElementById('crPABox'); if(d) d.innerHTML=html; }catch(_){ } } else crPA.pop=null;
+}
+// the panel in its own window: the same picture, and its keys and clicks are handed to this page
+function crPAPop(){
+  let w=crPA.pop; if(w&&!w.closed){ try{ w.focus(); }catch(_){ } return; }
+  w=window.open('', 'cohPlayerActions', 'width=560,height=760'); if(!w) return crPASay('The browser blocked the new window — allow pop-ups for this site.');
+  crPA.pop=w;
+  const css=[...document.querySelectorAll('style')].map(s=>s.textContent).join('\n');
+  w.document.open(); w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Player actions — COHESION</title><style>'+css+'</style></head><body style="padding:12px;overflow:auto;"><div id="crPABox"></div></body></html>'); w.document.close();
+  try{ w.document.documentElement.className=document.documentElement.className; w.document.body.className=document.body.className; }catch(_){}
+  w.document.addEventListener('click', crPAClick);
+  w.addEventListener('keydown', e=>{ e.__pa=true; crPAKey(e); }, true);
+  crPARender();
 }
 window.addEventListener('keydown', e=>{ crStepKey(e); }, true);
 function renderCodeLink(){
