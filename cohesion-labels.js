@@ -593,7 +593,8 @@ if(typeof module!=='undefined'&&module.exports) Object.assign(module.exports, {c
  * stored shots are never rewritten.
  *   cohAssistIndex(events, meta) -> {byShot:Map(shot -> {row, name, type}), byRow:Map(row -> shot), unlinked:[rows], stats}
  *   cohShotAssist(shot, index)   -> {name, type, source:'label'|'row', row} | null
- *       the shot's own 'Assist' label always wins; else its linked row's player.
+ *       the shot's own 'Assist' label always wins; else its linked row's player. (An Assist label that is not a
+ *       player — "FREE WON", cohAssistHow — is the assist's type: the player is the row's.)
  * LINK RULE (per team, one row per shot, never crossing in time within a kind):
  *   · SCORE ASSIST rows pair with shots that scored, SHOT ASSIST rows with shots that did not;
  *   · a row and a shot pair when their windows overlap, or — a free / 45 won before a
@@ -611,7 +612,10 @@ function cohRowPlayerOf(row, team, meta){
   const T=cohUp(team), P=cohEventPlayers(row, meta), hit=P.find(p=>p.group&&cohUp(p.team)===T)||P.find(p=>cohUp(p.team)===T);
   return hit?hit.name:'';
 }
-function cohAssistType(row){ return cohLabelVal(row, /SCORE/i.test(row.code||'')?'Score Assist Outcomes':'Shot Assist Outcomes')||cohLabelVal(row,'Score Assist Outcomes')||cohLabelVal(row,'Shot Assist Outcomes')||''; }
+function cohAssistType(row){ const a=cohLabelVal(row,'Assist'); return cohLabelVal(row, /SCORE/i.test(row.code||'')?'Score Assist Outcomes':'Shot Assist Outcomes')||cohLabelVal(row,'Score Assist Outcomes')||cohLabelVal(row,'Shot Assist Outcomes')||(cohAssistHow(a)?a:'')||''; }
+// An 'Assist' label that says HOW the chance came, not WHO made it: some match files write "FREE WON" in the Assist
+// group of a free's shot (and of its assist row, whose player is the one who won the free). It is never a player's name.
+function cohAssistHow(v){ return /^FREE WON$/i.test(String(v==null?'':v).trim()); }
 // order-preserving best pairing of two time-sorted lists; cost(a, b) -> seconds apart, or null when not allowed
 function cohAlign(A, B, cost){
   const n=A.length, m=B.length, BIG=1e7, S=[], W=[];
@@ -661,11 +665,14 @@ function cohAssistIndexCached(events, meta){
 function cohShotAssist(shot, idx){
   if(!shot) return null;
   const lab=cohLabelVal(shot,'Assist'), l=idx&&idx.byShot?idx.byShot.get(shot):null;
+  if(lab&&cohAssistHow(lab)){   // "FREE WON" is how, not who: the player is the assist row's (the one who won the free), if there is one
+    if(l&&l.name) return {name:l.name, type:l.type||lab, source:'row', row:l.row};
+    return null; }
   if(lab) return {name:lab, type:(l&&l.type)||cohLabelVal(shot,'Assist Type')||'', source:'label', row:l?l.row:null};
   if(l&&(l.name||l.type)) return {name:l.name||'', type:l.type||'', source:'row', row:l.row};
   return null;
 }
-if(typeof module!=='undefined'&&module.exports) Object.assign(module.exports, {cohIsShotRow, cohIsAssistRow, cohShotScored, cohRowPlayerOf, cohAssistType, cohAlign, cohAssistIndex, cohAssistIndexCached, cohShotAssist, COH_ASSIST_GAP});
+if(typeof module!=='undefined'&&module.exports) Object.assign(module.exports, {cohIsShotRow, cohIsAssistRow, cohShotScored, cohRowPlayerOf, cohAssistType, cohAssistHow, cohAlign, cohAssistIndex, cohAssistIndexCached, cohShotAssist, COH_ASSIST_GAP});
 
 /* ── Kickout players and break rows (the Sportscode template) ─────
  * On a team's own kickout row the FIRST player of that team is the kicker and

@@ -3748,7 +3748,8 @@ function renderPanel(){
   const shotDraft=/SHOT (OPEN PLAY|DEAD ?BALL)/i.test(draft.code||'');
   const subDraft=crIsSubCode(draft.code);
   const definedRows=defined.map(d=>{
-    const val=curMap[d.name.toLowerCase()]||'';
+    let val=curMap[d.name.toLowerCase()]||'';
+    if(d.name==='Assist'&&typeof cohAssistHow==='function'&&cohAssistHow(val)) val='';   // "FREE WON" is not a player: the box shows the assist row's player (the label itself is left as it is)
     if(d.sub&&subDraft) return '';                  // Player Out / Player In: their own sections (crSubPanelHtml)
     if(d.players){                                  // Assist: type-to-search box (crAssistBoxHtml)
       const rowv=(!val&&shotDraft&&d.name==='Assist')?crAssistFromRow(e._rowId):'';
@@ -4898,7 +4899,7 @@ function crGameNames(side){
     if(e.player&&String(pt||'').toUpperCase()===T) out.push(e.player);
     Object.keys(L).forEach(k=>{ if(L[k]&&k.toUpperCase()===T+' PLAYER LABELS') ((typeof cohLabelValues==='function')?cohLabelValues(e,k):[L[k]]).forEach(v=>out.push(v)); });
     if(String(e.team||'').toUpperCase()!==T) return;
-    Object.keys(L).forEach(k=>{ if(L[k]&&(k==='Assist'||k==='Kickout Taken By'||k==='Kickout Target'||/^player (out|in)$/i.test(k))) out.push(L[k]); });
+    Object.keys(L).forEach(k=>{ if(L[k]&&((k==='Assist'&&!(typeof cohAssistHow==='function'&&cohAssistHow(L[k])))||k==='Kickout Taken By'||k==='Kickout Target'||/^player (out|in)$/i.test(k))) out.push(L[k]); });
   });
   crAssistTypedList(side).forEach(n=>out.push(n));
   return crNotTheirs(side, out.map(crNameTidy).filter(Boolean)).sort((a,b)=>a.localeCompare(b));
@@ -4957,7 +4958,7 @@ function crKoWinnerTeam(e){
 // ASSIST row: the box shows that row's player, styled as a suggestion. Leaving it as it is writes nothing (the row
 // already counts); typing another name writes the shot's Assist label, which then wins (cohShotAssist).
 function crAssistFromRow(rowId){
-  const e=EVENTS.find(x=>String(x._rowId)===String(rowId)); if(!e||cohLabelVal(e,'Assist')||typeof cohShotAssist!=='function') return '';
+  const e=EVENTS.find(x=>String(x._rowId)===String(rowId)); if(!e||typeof cohShotAssist!=='function'||(cohLabelVal(e,'Assist')&&!(typeof cohAssistHow==='function'&&cohAssistHow(cohLabelVal(e,'Assist'))))) return '';
   const a=cohShotAssist(e, cohAssistIndexCached(EVENTS, GAME)); return (a&&a.source==='row'&&a.name)?a.name:'';
 }
 function crAssistBoxHtml(where, group, rowId, side, cur, shooter, need, sub, sug, rowv){
@@ -5058,7 +5059,7 @@ function crOtherNamesFromEvent(e, g, T){
     if(/^P\s*\d+$/i.test(v)){ v=(window.cohGiuRosterName&&window.cohGiuRosterName(g,T,v))||''; if(!v) return; }
     out.push(v); };
   crEvPlayers(e, g).forEach(p=>{ if(String(p.team||'').toUpperCase()===T) put(p.name); });   // each player under HIS team
-  if(String(e.team||'').toUpperCase()===T&&L['Assist']) put(L['Assist']);
+  if(String(e.team||'').toUpperCase()===T&&L['Assist']&&!(typeof cohAssistHow==='function'&&cohAssistHow(L['Assist']))) put(L['Assist']);
   return out;
 }
 function crAssistOtherNames(T){
@@ -6966,7 +6967,7 @@ function renderCodeLink(){
     // beforehand can be given its shooter here instead of re-selecting it in Edit (CR_SHOOTER: not a label group)
     html+=`<div class="clblrow"><span class="clbl-g">Shooter</span>`+
       crAssistBoxHtml('code',CR_SHOOTER,sq._rowId,crSideOf(sq.team),sq.player||'','',!sq.player)+`</div>`;
-    const curA=(sq.labels||{})['Assist']||'', rowA=curA?'':crAssistFromRow(sq._rowId);
+    const curA0=(sq.labels||{})['Assist']||'', curA=(typeof cohAssistHow==='function'&&cohAssistHow(curA0))?'':curA0, rowA=curA?'':crAssistFromRow(sq._rowId);
     html+=`<div class="clblrow"><span class="clbl-g">Assist</span>`+
       crAssistBoxHtml('code','Assist',sq._rowId,crSideOf(sq.team),curA||rowA,sq.player,!curA&&!rowA,undefined,!!rowA,rowA)+`</div>`;
     }
