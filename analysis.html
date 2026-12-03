@@ -513,6 +513,12 @@ body[data-sub=attacking] #tt-attacking,body[data-sub=defending] #tt-defending,bo
 .tt-plcam{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:10px;}
 .tt-plcam button{padding:5px 10px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--t1);font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.4px;cursor:pointer;}
 .tt-plcam button.on{background:var(--accent);border-color:var(--accent);color:#fff;}
+.tt-plcam button:disabled,.cp-cams button:disabled{opacity:.4;cursor:not-allowed;}
+.cp-cams{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 14px 10px;}
+.cp-cams[hidden]{display:none;}
+.cp-camh{font:700 11px 'Barlow Condensed',sans-serif;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-right:4px;}
+.cp-cams button{padding:5px 12px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--t1);font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.4px;cursor:pointer;}
+.cp-cams button.on{background:var(--accent);border-color:var(--accent);color:#fff;}
 .tt-pll button{display:flex;justify-content:space-between;align-items:baseline;gap:12px;min-height:36px;padding:7px 10px;border-radius:8px;border:1px solid #2c2c38;background:#171821;color:var(--t1);font:600 13px 'Barlow',sans-serif;text-align:left;cursor:pointer;}
 .tt-pll button:hover,.tt-pll button:focus-visible{border-color:var(--accent);outline:none;}
 .tt-pll button small{color:var(--t3);font-weight:400;white-space:nowrap;} .tt-pll button.new{color:var(--accent);border-style:dashed;}
@@ -5255,8 +5261,9 @@ function ttClipCam(c, meta, i){
   const dur=Math.max(1, c.end-c.start), s=Math.max(0, Math.round(ttAngleT(A, c.driveT, i)*10)/10);
   return Object.assign({}, c, {videoId:A[i].youtubeId, start:s, end:s+dur, angle:ttCamName(A, i)});
 }
+function ttCamOk(A, driveT, i){ return !!(A&&A[i]&&A[i].youtubeId&&(!i||ttAngleT(A, driveT, i)>=0)); }   // that camera has footage at this moment
 function ttPlClips(job){ if(!job||!job.clips) return []; return job.cams&&job.cam?job.clips.map(c=>ttClipCam(c, job.camMeta, job.cam)):job.clips; }
-function ttPlCam(i){ const job=TT_JOB; if(!job||!job.cams||!job.cams[i]||!job.cams[i].youtubeId||job.busy) return; job.cam=i; ttPlDraw({phase:'list', lists:job.lists, title:'Add to…', cams:job.cams, cam:i}); }
+function ttPlCam(i){ const job=TT_JOB; if(!job||!job.cams||job.inViewer||job.busy||!job.lists||!ttCamOk(job.cams, job.clips[0].driveT, i)) return; job.cam=i; ttPlDraw({phase:'list', lists:job.lists, title:'Add to…', cams:job.cams, cam:i, camT:job.clips[0].driveT}); }
 function ttClipKey(c){ return c.gameId+'|'+(c.eventId!=null?'id|'+c.eventId:'t|'+ssUC(c.code)+'|'+Math.round(c.driveT)); }
 function ttClipsOf(shots, bundleOf){
   const clips=[], seen=new Set(); let noVideo=0;
@@ -5290,7 +5297,7 @@ function ttPlMenuHTML(st){
     +'<select id="ttPlScope" aria-label="Who can see it"><option value="personal">Only me</option><option value="people">Named people…</option><option value="groups">Groups…</option><option value="club">Whole section</option></select>'
     +'<div class="tt-plnote">Admins can see all playlists.</div>'
     +'<button type="button" class="tt-btn pri" data-act="pl-create">Create and add</button><button type="button" class="tt-btn" data-act="pl">Back</button></div>'+(st.msg?msg(st.msg,'err'):'');
-  const cams=st.cams?`<div class="tt-plh">Camera</div><div class="tt-plcam" role="group" aria-label="Camera">`+st.cams.map((a,i)=>a&&a.youtubeId?`<button type="button" data-act="pl-cam" data-i="${i}" class="${i===(st.cam||0)?'on':''}" aria-pressed="${i===(st.cam||0)}">${ssEsc(ttCamName(st.cams, i))}</button>`:'').join('')+'</div>':'';
+  const cams=st.cams?`<div class="tt-plh">Camera</div><div class="tt-plcam" role="group" aria-label="Camera">`+st.cams.map((a,i)=>a&&a.youtubeId?`<button type="button" data-act="pl-cam" data-i="${i}" class="${i===(st.cam||0)?'on':''}" aria-pressed="${i===(st.cam||0)}"${st.camT==null||ttCamOk(st.cams, st.camT, i)?'':' disabled aria-disabled="true" title="This camera has no footage at this moment"'}>${ssEsc(ttCamName(st.cams, i))}</button>`:'').join('')+'</div>':'';
   return cams+`<div class="tt-plh">${ssEsc(st.title||'Add to…')}</div><div class="tt-pll" role="menu">`
     +(st.lists||[]).map(p=>`<button type="button" role="menuitem" data-act="pl-pick" data-id="${ssEsc(p.id)}"><span>${ssEsc(p.name)}</span><small>${p.n} clip${p.n===1?'':'s'}${p.visibility==='people'||p.visibility==='groups'?' · shared':p.scope==='personal'?' · just me':''}</small></button>`).join('')
     +((st.lists||[]).length?'':'<div class="tt-plmsg">No playlists yet.</div>')
@@ -5313,8 +5320,9 @@ async function ttPlOpen(){
   try{ lists=await ttPlLists(); }catch(e){ if(TT_JOB===job) ttPlDraw({phase:'error', msg:ttPlErrTxt(e).replace(/^Could not save/,'Could not load playlists')}); return; }
   if(TT_JOB!==job) return;
   job.lists=lists;
-  if(!job.bulk&&C.clips.length===1){ const b=BUNDLES.get(job.shots[0].gid); job.camMeta=b&&b.meta; job.cams=ttAngles(job.camMeta); job.cam=0; }   // one clip of a game with several cameras: which one?
-  ttPlDraw({phase:'list', lists, title:job.bulk?'Add '+C.clips.length+' clip'+(C.clips.length===1?'':'s')+' to…':'Add to…', cams:job.cams||null, cam:0});
+  if(!job.bulk&&C.clips.length===1){ const b=BUNDLES.get(job.shots[0].gid); job.camMeta=b&&b.meta; job.cams=ttAngles(job.camMeta); job.cam=0;   // one clip of a game with several cameras: which one?
+    const cur=CP&&cpCur(); if(job.cams&&cur&&cur.s===job.shots[0]){ job.inViewer=true; job.cam=ttCamOk(job.cams, C.clips[0].driveT, CP.cam||0)?(CP.cam||0):0; } }   // from the viewer: the camera on screen — its own Camera row is the choice, so the menu shows none
+  ttPlDraw({phase:'list', lists, title:job.bulk?'Add '+C.clips.length+' clip'+(C.clips.length===1?'':'s')+' to…':'Add to…', cams:job.inViewer?null:(job.cams||null), cam:job.cam||0, camT:job.cams?C.clips[0].driveT:null});
 }
 async function ttPlSend(payload, name){
   const job=TT_JOB; if(!job||!job.clips||job.busy) return;
@@ -5575,7 +5583,7 @@ function cpCtxTxt(s, R){ const m=R&&R.gameOf&&R.gameOf.get(s.gid), c=String((s.e
 function cpHTML(o){   // o.queue (the Player Dashboard's ▶ Watch queues): a "Save all as playlist" button
   return '<div class="mr-mcard cp-card" id="cpCard" tabindex="-1"><div class="mr-mhd"><div class="cp-ht"><b id="cpTitle"></b><span id="cpSub"></span><small id="cpSum"></small></div>'
     +'<button type="button" class="mr-mx" data-cp="close" aria-label="Close clip player">×</button></div>'
-    +'<div class="cp-vid" id="cpVid"></div>'
+    +'<div class="cp-vid" id="cpVid"></div><div class="cp-cams" id="cpCams" role="group" aria-label="Camera" hidden></div>'
     +'<div class="cp-bar"><div class="cp-nav"><button type="button" class="tt-btn" id="cpPrev" data-cp="prev" aria-label="Previous clip">‹ Previous</button><span class="cp-pos" id="cpPos" aria-live="polite"></span>'
     +'<button type="button" class="tt-btn" id="cpNext" data-cp="next" aria-label="Next clip">Next ›</button></div>'
     +'<button type="button" class="tt-btn" data-cp="replay">Replay clip</button><button type="button" class="tt-btn pri" data-act="pl" aria-haspopup="menu">Add to playlist</button>'
@@ -5596,13 +5604,33 @@ function cpShow(i){
   if(pv) pv.disabled=i<=0; if(nx) nx.disabled=i>=m.list.length-1;      // no wrapping at the ends
   if(da&&da.setAttribute) da.setAttribute('href', ttWatchUrl(cur.s));
   if(m.el&&m.el.setAttribute) m.el.setAttribute('aria-label', 'Clip player: '+I.title+(I.sub?' '+I.sub:''));
+  { const A=cpCams(); if(!A||m.camGid!==cur.s.gid||!ttCamOk(A, cur.clip.driveT, m.cam||0)) m.cam=0; m.camGid=cur.s.gid; }   // same game: the camera stays; else the main one
+  cpCamsDraw();
   cpLoad();
+}
+// CAMERAS IN THE VIEWER (Dec 2026, Barry): a game with two or more cameras → a button per camera under the video. The clip
+// plays from the chosen one (the same moment: ttClipCam) and Add to playlist saves that one. The choice stays while stepping
+// through clips of the same game; another game starts on its main camera (its cameras are its own).
+function cpMeta(){ const cur=cpCur(), b=cur&&BUNDLES.get(cur.s.gid); return b&&b.meta||null; }
+function cpCams(){ return ttAngles(cpMeta()); }
+function cpPlayClip(){ const m=CP, cur=cpCur(); return !cur?null:m.cam?ttClipCam(cur.clip, cpMeta(), m.cam):cur.clip; }
+function cpCamsDraw(){
+  const m=CP, box=ssEl('cpCams'), A=cpCams(), cur=cpCur(); if(!box) return;
+  if(!A||!cur){ box.hidden=true; box.innerHTML=''; return; }
+  box.hidden=false;
+  box.innerHTML='<span class="cp-camh">Camera</span>'+A.map((a,i)=>a&&a.youtubeId?`<button type="button" data-cp="cam" data-i="${i}" class="${i===(m.cam||0)?'on':''}" aria-pressed="${i===(m.cam||0)}"${ttCamOk(A, cur.clip.driveT, i)?'':' disabled aria-disabled="true" title="This camera has no footage at this moment"'}>${ssEsc(ttCamName(A, i))}</button>`:'').join('');
+}
+function cpCam(i){
+  const m=CP, A=cpCams(), cur=cpCur(); if(!m||!A||!cur||!ttCamOk(A, cur.clip.driveT, i)||i===(m.cam||0)) return;
+  if(TT_JOB&&TT_JOB.busy) return;                       // a clip is being saved: it finishes on the camera it started with
+  m.cam=i; m.camGid=cur.s.gid; cpCamsDraw(); cpLoad();
+  if(TT_JOB&&TT_JOB.inViewer&&TT_JOB.shots[0]===cur.s) TT_JOB.cam=i;   // an open playlist menu saves the camera on screen
 }
 function cpStep(d){ const m=CP; if(!m) return; const j=m.i+d; if(j<0||j>=m.list.length) return; cpShow(j); }
 function cpLoad(){
   const m=CP, cur=cpCur(); if(!m||!cur) return;
   m.done=false;
-  if(m.player){ try{ m.player.loadVideoById(cpArgs(cur.clip)); }catch(_){ } return; }
+  if(m.player){ try{ m.player.loadVideoById(cpArgs(cpPlayClip())); }catch(_){ } return; }
   if(m.making) return;                                  // still constructing: onReady loads whichever clip is current
   m.making=true;
   if(typeof cohesionCreatePlayer!=='function'){ cpSay('The video player could not be loaded — use Open in dashboard.'); return; }
@@ -5620,7 +5648,7 @@ function cpLoad(){
 function cpTick(){
   const m=CP, p=m&&m.player, cur=cpCur(); if(!p||!cur||m.done) return;
   let t=0; try{ t=p.getCurrentTime()||0; }catch(_){ }
-  if(t>cpArgs(cur.clip).endSeconds+0.4){ m.done=true; try{ p.pauseVideo(); }catch(_){ } }
+  if(t>cpArgs(cpPlayClip()).endSeconds+0.4){ m.done=true; try{ p.pauseVideo(); }catch(_){ } }
 }
 function cpReplay(){ cpLoad(); }
 function cpToggle(){
@@ -5674,7 +5702,7 @@ function cpClick(ev){
     const a=b.dataset.cp;
     if(a==='close'){ cpClose(); return; }
     if(a==='saveall'){ TT_JOB={shots:m.list.map(x=>x.s), bulk:true}; ttPlOpen(); return; }   // the whole queue to one playlist (the existing playlists flow)
-    if(a==='prev') cpStep(-1); else if(a==='next') cpStep(1); else if(a==='replay') cpReplay();
+    if(a==='prev') cpStep(-1); else if(a==='next') cpStep(1); else if(a==='replay') cpReplay(); else if(a==='cam') cpCam(+b.dataset.i);
     if(ev.detail||b.disabled) cpFocusCard();            // a mouse / touch press: Space is play / pause again
     return; }
   if(t&&t.closest&&t.closest('#cpDash')){ try{ if(m.player) m.player.pauseVideo(); }catch(_){ } return; }
