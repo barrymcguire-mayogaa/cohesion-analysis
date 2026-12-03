@@ -281,9 +281,10 @@
         if(!k){ toSrc.unmatched++; return; }
         k.cost.shots++; { const p=srcPts(e, T); if(p>0){ k.cost.scores++; k.cost.pts+=p; } } }); }
     // (a SCORE SOURCE tag with no score beside it — its shot missed — is a shot: scored false, mis true; srcMis counts them)
-    const srcList=srcRows.map(e=>{ const T=tm(e), xy=spotOf(e), p=srcPts(e, T), sc=p>0;
+    // (a kickout source with no spot of its own is where its kickout landed — cohFullPitch.srcSpot; fromKo marks it)
+    const srcList=srcRows.map(e=>{ const T=tm(e), xy=FP?(FP.srcSpot?FP.srcSpot(e, S, meta, opts):FP.read(e)):null, p=srcPts(e, T), sc=p>0;
       return {id:e.id, team:T, ours:T===OUR, half:e.half, clock:clock(e), at:(HT[e.half]||'')+' '+mm(clock(e)), source:srcVal(e)||'NOT GIVEN', scored:sc, mis:base(e)==='SCORE SOURCE'&&!sc, pts:p, goal:p===3,
-        x:xy?xy.x:null, y:xy?xy.y:null, m:xy?FP.metres(xy.y):null, third:xy?FP.thirdOf(xy.y):''}; });
+        x:xy?xy.x:null, y:xy?xy.y:null, fromKo:!!(xy&&xy.ko), m:xy?FP.metres(xy.y):null, third:xy?FP.thirdOf(xy.y):''}; });
     return { notes:notes, shotList:shotList, koList:koList, koSrc:koSrc, toList:toList, toSrc:toSrc, srcList:srcList, srcMis:srcList.filter(x=>x.mis).length, our:OUR, opp:OPP, home:HOME, away:AWAY, halfLen:halfLen, splitMins:SP.mins, starts:starts, startFrom:startFrom, played:played, has:has, targets:targets,
       rows:rows, full:ft, koSum:koSum, koShare:koShare,
       momentum:rows.filter(r=>r.kind==='split'||r.kind==='added').map(r=>({key:r.key, label:r.kind==='added'?'Added':r.range, half:r.half, us:r.us.attacks, them:r.them.attacks})) };

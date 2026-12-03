@@ -23,6 +23,17 @@
  *   cohFullPitch.read(e)                     {x, y} | null — the event's stored spot
  *   cohFullPitch.write(labels, kind, x, y, away, resolve?)   writes the pair (reusing the keys already there); returns the keys
  *   cohFullPitch.metres(y)                   metres from the team's own goal line
+ *
+ * A KICKOUT SOURCE (Dec 2026, Barry): where a SHOT SOURCE / SCORE SOURCE row says OWN KICKOUT or OPP KICKOUT, the
+ * kickout's LANDING is where possession was won. It is not stored on the source row: it is read from the kickout each
+ * time, so it follows a landing that is located or moved later. A spot clicked by hand on the row (X-Source / Y-Source)
+ * always wins. The row's kickout is the last kickout before it in the half (the row may start up to 5 s before its
+ * kickout; failing that, the kickout that starts within the row's first 15 s) — when it agrees with the tag: OWN = the
+ * shooting team took it, OPP = the other team took it, and its outcome (when it has one) does not say the other team won
+ * it. One that does not agree is never guessed.
+ *   cohFullPitch.koSrc(row, events, meta, opts)     → null | {ko (the kickout), spot {x,y}|null (null = not located yet)}
+ *   cohFullPitch.srcSpot(row, events, meta, opts)   → null | {x, y, ko:bool} — the row's own spot, else its kickout's landing
+ *   opts.conv 'sportscode_rot' = an older timeline whose label pairs are turned 90° (as every map reads them)
  */
 (function(root){
   'use strict';
@@ -52,7 +63,36 @@
       var h=Math.sqrt(40*40-20*20); if(h<=c) s+='<path d="M '+x(20)+' '+f(c-h)+' A 40 40 0 0 '+(e?0:1)+' '+x(20)+' '+f(c+h)+'" fill="none" stroke="'+W+'" stroke-width=".6"/>';
       s+='<line x1="'+gx+'" y1="'+f(c-3.25)+'" x2="'+gx+'" y2="'+f(c+3.25)+'" stroke="#fff" stroke-width="1.6"/>'; });
     return s; }
-  var api={LEN:LEN, WID:WID, L45:L45, F45:F45, art:art, thirdOf:thirdOf, fromScreen:fromScreen, toScreen:toScreen, kindOf:kindOf, read:read, write:write, metres:function(y){ return Math.round(cl(y)*LEN/100); }};
+  // ── a kickout source: the kickout's landing ──
+  var UP=function(v){ return String(v==null?'':v).toUpperCase().trim(); }, tOf=function(e){ return e.start!=null?+e.start:(+e.driveT||0); };
+  var lab=function(e, re){ var L=(e&&e.labels)||{}, k=Object.keys(L).find(function(k){ return re.test(k.trim()); }); return k?UP(L[k]):''; };
+  function isKo(e){ return /(^|\s)(KO|KICKOUT)\s*$/i.test(String((e&&e.code)||'')); }
+  function koKind(row){ var v=lab(row, /^(score source outcomes|shot source outcomes|source)$/i)||UP(row&&row.outcome);
+    return /\bOWN\s+(KICK\s*OUT|KO)S?\b/.test(v)?'own':/\bOPP(OSITION)?\s+(KICK\s*OUT|KO)S?\b/.test(v)?'opp':null; }
+  // did the kicking team win it? true / false / null (no outcome) — as cohesion-sources.js ssKoKickerWon reads it
+  function koWon(e, kicker, other){ var K=lab(e, /^kickout outcomes?$/i)||UP(e.outcome); if(!K) return null;
+    if(other&&(K===other||K.indexOf(other+' ')===0)) return false; if(kicker&&(K===kicker||K.indexOf(kicker+' ')===0)) return true;
+    return K.indexOf('RT ')>=0?false:K.indexOf('KT ')>=0?true:(K.indexOf('WON')>=0&&K.indexOf('LOST')<0); }
+  function landing(e, conv){ var x=null, y=null, L=(e&&e.labels)||{};
+    if(e.x!=null&&e.y!=null){ x=+e.x; y=+e.y; }
+    else { var ks=Object.keys(L); for(var i=0;i<ks.length;i++){ var m=/^x([-_ ].*)$/i.exec(ks[i]); if(!m) continue;
+        var yk=ks.find(function(k2){ return /^y/i.test(k2)&&k2.slice(1).toLowerCase()===m[1].toLowerCase(); }); if(!yk) continue;
+        var a=parseFloat(L[ks[i]]), b=parseFloat(L[yk]); if(isFinite(a)&&isFinite(b)){ if(conv==='sportscode_rot'){ x=100-b; y=100-a; } else { x=a; y=b; } } break; } }
+    if(x==null||!isFinite(x)||!isFinite(y)) return null;
+    return {x:r1(cl(100-x)), y:r1(cl(y*1.37/LEN*100))}; }   // the kickout chart (kicking goal at the top, Y = % of 137 m) → the kicker's frame
+  function koSrc(row, events, meta, opts){
+    if(!row||kindOf(row)!=='src'||!meta) return null; var kind=koKind(row); if(!kind) return null;
+    var H=UP(meta.homeTeam), A=UP(meta.awayTeam), T=UP(row.team); if(!T||(T!==H&&T!==A)) return null;
+    var O=T===H?A:H, kicker=kind==='own'?T:O, t=tOf(row)+5, end=row.end!=null?+row.end:t, last=null, next=null;
+    (events||[]).forEach(function(e){ if(!e||e===row||e.half!==row.half||!isKo(e)) return; var te=UP(e.team); if(te!==H&&te!==A) return; var q=tOf(e);
+      if(q<=t){ if(!last||q>=tOf(last)) last=e; } else if(q<=t+10&&q<end){ if(!next||q<tOf(next)) next=e; } });
+    var fits=function(k){ if(!k||UP(k.team)!==kicker) return false; var w=koWon(k, kicker, kicker===H?A:H); return w==null||w===(kind==='own'); };
+    var k=fits(last)?last:fits(next)?next:null; if(!k) return null;
+    var p=landing(k, opts&&opts.conv); if(p&&kicker!==T) p={x:r1(100-p.x), y:r1(100-p.y)};   // the other team's kickout, seen from the shooting team's end
+    return {ko:k, spot:p}; }
+  function srcSpot(row, events, meta, opts){ var p=read(row); if(p) return {x:p.x, y:p.y, ko:false}; if(kindOf(row)!=='src') return null;
+    var k=koSrc(row, events, meta, opts); return k&&k.spot?{x:k.spot.x, y:k.spot.y, ko:true}:null; }
+  var api={koSrc:koSrc, srcSpot:srcSpot, LEN:LEN, WID:WID, L45:L45, F45:F45, art:art, thirdOf:thirdOf, fromScreen:fromScreen, toScreen:toScreen, kindOf:kindOf, read:read, write:write, metres:function(y){ return Math.round(cl(y)*LEN/100); }};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   root.cohFullPitch=api;
 })(typeof window!=='undefined'?window:globalThis);

@@ -3033,9 +3033,11 @@ function anFP(){ return typeof cohFullPitch!=='undefined'&&cohFullPitch?cohFullP
 // every SHOT SOURCE / SCORE SOURCE row of a game: {team, source, scored, x, y (null when not located), gid}
 function anSrcSpots(meta, events){
   const FP=anFP(), out=[]; if(!FP||!meta) return out; const H=ssUC(meta.homeTeam), A=ssUC(meta.awayTeam);
+  // (a kickout source with no spot of its own is where its kickout landed — cohFullPitch.srcSpot)
+  let conv='tracker'; try{ if(typeof window.cohesionXpDetectConv==='function') conv=window.cohesionXpDetectConv(events); }catch(_){}
   (events||[]).forEach(e=>{ if(!e||!/(SCORE|SHOT) SOURCE\s*$/i.test(e.code||'')) return; const T=ssUC(e.team); if(T!==H&&T!==A) return;
-    const L=e.labels||{}, v=ssUC(L['Score Source Outcomes']||L['Shot Source Outcomes']||L['Source']||''), p=FP.read(e), sc=/SCORE SOURCE\s*$/i.test(e.code||'');
-    out.push({team:T, source:v||'NOT GIVEN', scored:sc, x:p?p.x:null, y:p?p.y:null, gid:meta.id}); });
+    const L=e.labels||{}, v=ssUC(L['Score Source Outcomes']||L['Shot Source Outcomes']||L['Source']||''), p=FP.srcSpot?FP.srcSpot(e, events, meta, {conv}):FP.read(e), sc=/SCORE SOURCE\s*$/i.test(e.code||'');
+    out.push({team:T, source:v||'NOT GIVEN', scored:sc, x:p?p.x:null, y:p?p.y:null, fromKo:!!(p&&p.ko), gid:meta.id}); });
   return out;
 }
 // the picture: items = [{sx, sy (screen %, the team attacking right), col, hollow, tip}], dir = the label over it
@@ -3051,8 +3053,8 @@ function ttSrcMapHTML(list, T, ag, n){
   const FP=anFP(); if(!FP) return '';
   const who=ag?'the opposition':T, loc=list.filter(k=>k.x!=null), miss=list.length-loc.length;
   if(!list.length) return `<div class="tt-card tt-empty" id="ttSrcMap">n/a — no shot-source tags for ${ssEsc(who)} in ${n===1?'this game':'these '+n+' games'}.</div>`;
-  if(!loc.length) return `<div class="tt-card tt-empty" id="ttSrcMap">No source has a spot on the pitch yet in ${n===1?'this game':'these '+n+' games'} (${list.length} source tag${list.length===1?'':'s'}). Spots are added in Code Room: the 📍 pop-up as you tag, or 📍 Locate › Sources.</div>`;
-  const items=loc.map(k=>{ const p=FP.toScreen(k.x, k.y, false); return {sx:p.sx, sy:p.sy, col:(AN_SRC_COL.find(c=>c[0]===k.source)||['','#9ca3af'])[1], hollow:!k.scored, tip:k.source+' · '+(k.scored?'ended in a score':'a shot, no score')+' · won '+FP.metres(k.y)+' m from their own goal'}; });
+  if(!loc.length) return `<div class="tt-card tt-empty" id="ttSrcMap">No source has a spot on the pitch yet in ${n===1?'this game':'these '+n+' games'} (${list.length} source tag${list.length===1?'':'s'}). Spots are added in Code Room: the 📍 pop-up as you tag, or 📍 Locate › Sources. A kickout source takes its kickout’s landing (📍 Locate › Kickouts).</div>`;
+  const items=loc.map(k=>{ const p=FP.toScreen(k.x, k.y, false); return {sx:p.sx, sy:p.sy, col:(AN_SRC_COL.find(c=>c[0]===k.source)||['','#9ca3af'])[1], hollow:!k.scored, tip:k.source+' · '+(k.scored?'ended in a score':'a shot, no score')+' · won '+FP.metres(k.y)+' m from their own goal'+(k.fromKo?' (where the kickout landed)':'')}; });
   const by=z=>loc.filter(k=>FP.thirdOf(k.y)===z), cell=L=>L.length?L.filter(k=>k.scored).length+' / '+L.length:'–';
   return `<div class="tt-card" id="ttSrcMap"><div class="tt-pitchbox">${anFullPitchSVG(items, (ag?'OPPOSITION':T.toUpperCase())+' ATTACKING', 'Where possession was won before each shot, '+who+' attacking left to right', false)}</div>`
     +anKeyHTML(AN_SRC_COL.filter(c=>loc.some(k=>k.source===c[0])).map(c=>[c[1], c[0]]).concat([['#9ca3af','● filled = ended in a score · ○ hollow = a shot, no score']]))
