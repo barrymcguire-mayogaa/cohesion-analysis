@@ -209,14 +209,20 @@ window.COHESION_EVENT_LINKS = [
 window.COHESION_TO_TYPE_GROUP = 'Turnover Type';
 window.COHESION_TO_REASON_GROUP = 'Turnover Reason';
 window.COHESION_TO_REASONS = {
-  FORCED:   ['TACKLE','INTERCEPTION','BLOCK','KICKOUT LOST'],
+  FORCED:   ['TACKLE','INTERCEPTION','BLOCK','KICKOUT LOST','FREE AGAINST'],   // FREE AGAINST is under both (Barry, 3 Dec 2026): a free can be forced
   UNFORCED: ['HANDLING','KICK PASS ASTRAY','HAND PASS ASTRAY','OVERCARRY','SHOT ATTEMPT','FREE AGAINST']
 };
 window.COHESION_TO_SIX = ['FORCED TURNOVER','UNFORCED TURNOVER','KICKOUT LOST','HANDLING','FREE AGAINST','SHOT ATTEMPT'];
-// the type a reason belongs to ('' when it is not a known reason)
+// the type a reason belongs to ('' when it is not a known reason). A reason under BOTH types (FREE AGAINST) reads as
+// UNFORCED when nothing else says — what every free against tagged before 3 Dec 2026 was; a row tagged FORCED says so
+// itself in its 'Turnover Type' label (cohesionToTypeOf reads that first).
 window.cohesionToReasonType = function(reason){
   const r = String(reason || '').toUpperCase().trim();
-  return window.COHESION_TO_REASONS.FORCED.includes(r) ? 'FORCED' : window.COHESION_TO_REASONS.UNFORCED.includes(r) ? 'UNFORCED' : '';
+  return window.COHESION_TO_REASONS.UNFORCED.includes(r) ? 'UNFORCED' : window.COHESION_TO_REASONS.FORCED.includes(r) ? 'FORCED' : '';
+};
+// is this reason one of that type's?
+window.cohesionToReasonOk = function(type, reason){
+  return (window.COHESION_TO_REASONS[String(type || '').toUpperCase().trim()] || []).includes(String(reason || '').toUpperCase().trim());
 };
 // (type, reason) -> the 'Turnover Outcomes' value to store and export ('' when there is neither)
 window.cohesionToOutcome = function(type, reason){

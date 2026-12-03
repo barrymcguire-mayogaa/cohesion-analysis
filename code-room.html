@@ -3721,7 +3721,7 @@ function renderPanel(){
     // type is set). Changing either rewrites 'Turnover Outcomes' to the one of the six it stands for (setDefinedLabel).
     if(window.COHESION_TO_REASONS&&!/\bKO\b|KICKOUT/i.test(draft.code||'')){
       const tg=crGN(COHESION_TO_TYPE_GROUP), rg=crGN(COHESION_TO_REASON_GROUP), tv=String((draft.groups.filter(x=>x.g.toLowerCase()===tg.toLowerCase()).pop()||{}).v||'').toUpperCase();
-      const rs=COHESION_TO_REASONS[tv]?COHESION_TO_REASONS[tv].slice():COHESION_TO_REASONS.FORCED.concat(COHESION_TO_REASONS.UNFORCED);
+      const rs=COHESION_TO_REASONS[tv]?COHESION_TO_REASONS[tv].slice():[...new Set(COHESION_TO_REASONS.FORCED.concat(COHESION_TO_REASONS.UNFORCED))];
       if(!defined.some(d=>d.name.toLowerCase()===rg.toLowerCase())) defined.unshift({name:rg, options:rs});
       if(!defined.some(d=>d.name.toLowerCase()===tg.toLowerCase())) defined.unshift({name:tg, options:['FORCED','UNFORCED']});
     }
@@ -3929,8 +3929,8 @@ function crDraftToSync(name){
   const set=(g,v)=>{ let i=-1; draft.groups.forEach((x,k)=>{ if(x.g.toLowerCase()===g.toLowerCase()) i=k; }); if(!v){ if(i>=0) draft.groups.splice(i,1); } else if(i>=0) draft.groups[i].v=v; else draft.groups.push({g, v}); };
   if(n===og.toLowerCase()){ const o=get(og); set(tg, cohesionToTypeOf({'Turnover Outcomes':o})); set(rg, cohesionToReasonType(o)?o:''); return; }
   let t=get(tg), r=get(rg);
-  if(n===rg.toLowerCase()&&r){ t=cohesionToReasonType(r)||t; set(tg, t); }
-  if(n===tg.toLowerCase()&&r&&cohesionToReasonType(r)&&cohesionToReasonType(r)!==t){ r=''; set(rg, ''); }
+  if(n===rg.toLowerCase()&&r){ if(!cohesionToReasonOk(t, r)) t=cohesionToReasonType(r)||t; set(tg, t); }   // a reason of the type already set (FREE AGAINST under FORCED) keeps that type
+  if(n===tg.toLowerCase()&&r&&cohesionToReasonType(r)&&!cohesionToReasonOk(t, r)){ r=''; set(rg, ''); }
   set(og, cohesionToOutcome(t, r));
 }
 function setDefinedLabel(name,value){
