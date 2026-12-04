@@ -937,9 +937,14 @@ function ppChainTable(T, s, ctx, col){
     +R.map(([k,l])=>`<tr><th>${l}</th>${cols.map((c,i)=>`<td class="${i%2&&B?'cmp':''}">${f(c[0],k)}</td>`).join('')}</tr>`).join('')+'</tbody></table>'
     +`<div class="pp-fn">${ssEsc((A.byKeeper?'His kickouts (Kickout Taken By tags). ':'All '+titleCase(T)+' kickouts — the games do not name the kicker. ')+'Won % = won by '+titleCase(T)+'. Shots generated / scores / value = '+titleCase(T)+'’s shots whose tagged source is Own Kickout after a kickout '+titleCase(T)+' won, before the next kickout (the Kickouts tab’s WHAT FOLLOWED); Points = 1-point scores, Total value = points value. '+(src?'':'n/a: no shot source tags in these games. ')+'Lengths as tagged (Short / Mid-Range / Long).')}</div>`;
 }
-function ppKoMaps(T, ctx){
-  const m=(S, lab)=>{ const A=ppChains(S, T, ''); const k=A.located;
-    return `<div class="pp-kmap">${k.length?tkMapSVG(k, null):'<div class="pp-map na">Kickout map n/a<small>no kickout in these games has a landing location</small></div>'}<small>${ssEsc(lab+(k.length?' · '+k.length+' located':''))}</small></div>`; };
+// The map is the keeper's own kickouts, the same ones as the chain table above it (Barry, 4 Dec 2026): where the games name
+// the kicker, only the kickouts tagged to HIM — none tagged to him = an empty map, said so. Only where no game names any
+// kicker is it the team's, as the table is, and the caption says that.
+function ppKoMaps(T, ctx, slot){
+  const nm=(slot&&slot.name)||'';
+  const m=(S, lab)=>{ const A=ppChains(S, T, nm); const k=A.located, own=A.byKeeper||!nm;
+    const none=A.byKeeper&&!A.n?'no kickout in these games is tagged as taken by '+nm:A.byKeeper?'none of his kickouts in these games has a landing location':'no kickout in these games has a landing location';
+    return `<div class="pp-kmap" data-kmap="${A.byKeeper?'his':'team'}">${k.length?tkMapSVG(k, null):'<div class="pp-map na">Kickout map n/a<small>'+ssEsc(none)+'</small></div>'}<small>${ssEsc(lab+(k.length?' · '+k.length+' located':'')+(k.length&&!own?' · all '+titleCase(T)+' kickouts (no kicker tagged)':''))}</small></div>`; };
   return `<div class="pp-kmaps">${m(ctx.Sf, ppFullLab())}${ctx.Sc?m(ctx.Sc, PP.comp+' '+PP.season):''}</div>`;
 }
 function ppCoverHTML(T, ctx, col, list){
@@ -970,7 +975,7 @@ function ppPagesHTML(T, ctx, col, list){
   const pages=ppPages(PP);
   return pages.map((p,i)=>{ let h='';
     if(p.kind==='cover') h=ppCoverHTML(T, ctx, col, list);
-    else if(p.kind==='gk') h=ppPlayerHTML(T, p.slots[0], ctx, col)+ppChainTable(T, p.slots[0], ctx, col)+ppKoMaps(T, ctx);
+    else if(p.kind==='gk') h=ppPlayerHTML(T, p.slots[0], ctx, col)+ppChainTable(T, p.slots[0], ctx, col)+ppKoMaps(T, ctx, p.slots[0]);
     else if(p.kind==='out') h=p.slots.map(s=>ppPlayerHTML(T, s, ctx, col)).join('');
     else h=ppAssistsHTML(T, p.scope==='comp'?ctx.Sc:ctx.Sf, p.scope);
     return `<div class="pp-page pp-${p.kind}" data-kind="${p.kind}"${p.scope?` data-scope="${p.scope}"`:''}><div class="pp-in">${h}</div><div class="pp-pn"><span class="pp-staff">Staff only – not for circulation</span> · ${i+1} / ${pages.length}</div></div>`; }).join('');
@@ -991,11 +996,12 @@ function ppPickerHTML(T, ctx, list, lim){
   h+=`<details class="pp-pick pp-noprint" open><summary>SQUAD — pick a player for each number (${Object.values(PP.slots).filter(s=>s&&s.name).length} of ${N} filled)</summary><div class="pp-slots">`;
   for(let n=1;n<=N;n++){ const s=PP.slots[n]||{}, free=!!s.free;
     const opts=`<option value="">—</option>`+squad.map(p=>`<option value="${ssEsc(p.key)}"${s.key===p.key&&!free?' selected':''}${used.has(p.key)&&used.get(p.key)!==n?' disabled':''}>${ssEsc(p.name)}</option>`).join('')+`<option value="__free"${free?' selected':''}>Type a name…</option>`;
-    h+=`<div class="pp-slot${n===16?' first-sub':''}"><b>${n}</b><div class="pp-sf"><select data-ppslot="${n}" aria-label="Number ${n}">${opts}</select>`
+    h+=`<div class="pp-slot${n===16?' first-sub':''}${s.name||free?' has':''}"><b>${n}</b><div class="pp-sf"><select data-ppslot="${n}" aria-label="Number ${n}">${opts}</select>`
       +(free?`<input type="text" data-ppfree="${n}" value="${ssEsc(s.name||'')}" placeholder="name (no data)" aria-label="Name for number ${n}">`:'')
       +(n>15?`<select data-ppline="${n}" aria-label="Line of number ${n}" title="The sub’s line: a goalkeeper gets the goalkeeper page">${PP_LINES.map(l=>`<option value="${l[0]}"${(s.line||'')===l[0]?' selected':''}>${l[1]}</option>`).join('')}</select>`:'')
-      +`<input type="text" class="pp-posin" data-pppos="${n}" value="${ssEsc(s.pos||'')}" placeholder="${ssEsc(ppPosLabel(n, s.line))}" aria-label="Position label for number ${n}" title="The position printed for this game day (empty = ${ssEsc(ppPosLabel(n, s.line))})"></div></div>`; }
-  h+=`</div><div class="dnote">The list: everyone named on a ${ssEsc(titleCase(T))} event in ${ssEsc(ppSingle()?'this game':PP.season)} (a player is on one number only). “Type a name…” adds someone with no data. The POSITION box is the label printed for this game day — type over it; left empty it is the slot’s (1 Goalkeeper … 15 Left Corner Forward; a sub: his line + “(Sub)”). A sub picked as a goalkeeper gets the goalkeeper page. The squad, the labels, clubs, the cover’s opponent and date and every note are saved to the staff notes store (admins only); if it cannot be reached they are kept in this browser until it answers.</div></details>`;
+      +`<input type="text" class="pp-posin" data-pppos="${n}" value="${ssEsc(s.pos||'')}" placeholder="${ssEsc(ppPosLabel(n, s.line))}" aria-label="Position label for number ${n}" title="The position printed for this game day (empty = ${ssEsc(ppPosLabel(n, s.line))})"></div>`
+      +(s.name||free?`<button type="button" class="pp-rm" data-pprm="${n}" title="Take ${ssEsc(s.name||'this name')} off number ${n} (his notes are kept)" aria-label="Remove ${ssEsc(s.name||'the name')} from number ${n}">✕</button>`:'')+`</div>`; }
+  h+=`</div><div class="dnote">The list: everyone named on a ${ssEsc(titleCase(T))} event in ${ssEsc(ppSingle()?'this game':PP.season)} (a player is on one number only). “Type a name…” adds someone with no data; ✕ (or choosing “—”) takes a player off a number — his notes are kept. The POSITION box is the label printed for this game day — type over it; left empty it is the slot’s (1 Goalkeeper … 15 Left Corner Forward; a sub: his line + “(Sub)”). A sub picked as a goalkeeper gets the goalkeeper page. The squad, the labels, clubs, the cover’s opponent and date and every note are saved to the staff notes store (admins only); if it cannot be reached they are kept in this browser until it answers.</div><div class="dnote"><b>Management’s own details on a player</b> go straight onto his page below: click a box (Dominant Hand/Foot, Style, Strengths, Watch Point, Form) and type — an empty box says “click to type”. They are saved as you type and print with the page.</div></details>`;
   return h;
 }
 function ppRender(){
@@ -1039,6 +1045,7 @@ function ppClick(e){
   const t=e.target, c=s=>t&&t.closest?t.closest(s):null; let x;
   if((x=c('[data-ppprint]'))){ ppFit(); const p=ssEl('ppPages'); if(p) p.style.zoom='1'; try{ window.print(); }finally{ ppFit(); } return true; }
   if((x=c('[data-ppclear]'))){ PP.slots={}; ppSave(); ppRender(); return true; }
+  if((x=c('[data-pprm]'))){ ppSlotSet(+x.dataset.pprm, ''); return true; }   // ✕ on a number: the same as choosing "—"; his notes stay in the store
   if((x=c('[data-ppreset]'))){ if(x.disabled) return true; const k=x.dataset.ppreset, nm=x.dataset.name||ppNameOf(k)||'this player';
     if(typeof window.confirm==='function'&&!window.confirm('Replace your edited notes for '+nm+' with a fresh draft from the figures?')) return true;
     const n=ppNotes(PD_TEAM, k)||{}, fresh={}; Object.keys(n).forEach(f=>{ if(!PP_NOTE_KEYS.some(([q])=>q===f)) fresh[f]=n[f]; }); fresh.club=n.club||''; fresh.name=n.name||ppNameOf(k);   // the club and the other fields stay
@@ -1179,7 +1186,7 @@ const PD_CSS=`
 .pp-migrate{background:rgba(245,166,35,.08);border:1px solid #6b5520;border-radius:10px;padding:8px 12px;margin:-4px 0 12px;font-size:.84rem;color:var(--t2);} .pp-warn b{color:var(--amber);}
 .pp-pick{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:6px 14px 12px;margin-bottom:16px;} .pp-pick summary{cursor:pointer;font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.08em;color:var(--t2);padding:8px 0;}
 .pp-slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:6px 14px;}
-.pp-slot{display:grid;grid-template-columns:28px minmax(0,1fr);gap:6px;align-items:center;font-size:.85rem;} .pp-sf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-width:0;} .pp-slot b{text-align:right;color:var(--pa);} .pp-slot select,.pp-slot input{min-width:0;width:100%;padding:6px 6px;font-size:.82rem;}
+.pp-slot{display:grid;grid-template-columns:28px minmax(0,1fr) 22px;gap:6px;align-items:center;font-size:.85rem;} .pp-sf{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;min-width:0;} .pp-slot b{text-align:right;color:var(--pa);} .pp-slot select,.pp-slot input{min-width:0;width:100%;padding:6px 6px;font-size:.82rem;}
 .pp-slot input{background:var(--card);border:1px solid var(--border);border-radius:8px;color:var(--t1);}
 .pp-slot.first-sub{grid-column:1/-1;border-top:1px solid var(--border);padding-top:8px;margin-top:4px;} .pp-sl{color:var(--t3);font-size:.78rem;}
 .pp-pages{display:flex;flex-direction:column;align-items:center;gap:18px;transform-origin:top left;}
@@ -1194,6 +1201,8 @@ const PD_CSS=`
 .pp-st,.pp-nt,.pp-kc,.pp-at{width:100%;border-collapse:collapse;font-size:11px;}
 .pp-st th{font:600 13px 'Barlow',sans-serif;text-align:left;padding:1.5mm 2mm;border:1px solid #fff;} .pp-st td{border:1px solid #cfd4cf;padding:1mm 2mm;text-align:center;font-size:12px;} .pp-st td:first-child{text-align:left;} .pp-st tr:nth-child(2) td{background:#eef2ee;} .pp-st td.na{color:#888;font-size:10.5px;}
 .pp-nt{margin-top:3mm;} .pp-nt th{width:32mm;text-align:left;vertical-align:middle;border:1px solid #cfd4cf;padding:1.1mm 2mm;font:700 12px 'Barlow',sans-serif;} .pp-nt td{border:1px solid #cfd4cf;padding:1.5mm 2mm;vertical-align:top;} .pp-nt tr:nth-child(even){background:#eef2ee;}
+.pp-rm{width:22px;height:22px;padding:0;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--t3);cursor:pointer;font-size:.75rem;line-height:1;} .pp-rm:hover{color:#c0392b;border-color:#c0392b;}
+.pp-ed:empty::before{content:'click to type';color:#9aa0a6;font-style:italic;} .pp-ed:empty:focus::before{content:'';}
 .pp-ed{min-height:4.5mm;font-size:10px;line-height:1.32;outline:none;white-space:pre-wrap;} .pp-ed:focus{background:#fff8d6;box-shadow:0 0 0 1px #e0c35a;}
 .pp-pl.gk .pp-ed{font-size:10.5px;}
 .pp-out .pp-pl{min-height:132mm;} .pp-pl{position:relative;flex-shrink:0;}
@@ -1266,6 +1275,6 @@ const PD_CSS=`
   .pd-w,.pd-wrow,.cp-modal,#mockSources{display:none !important;}
   .wrap{max-width:none !important;margin:0 !important;padding:0 !important;}
   .pp-pages{zoom:1 !important;gap:0;display:block;} .pp-page{box-shadow:none;break-after:page;page-break-after:always;} .pp-page:last-child{break-after:auto;page-break-after:auto;}
-  .pp-ed:focus{background:none;box-shadow:none;}
+  .pp-ed:focus{background:none;box-shadow:none;} .pp-ed:empty::before{content:'' !important;}
 }
 `;
