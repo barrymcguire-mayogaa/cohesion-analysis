@@ -61,9 +61,10 @@ select:focus{border-color:var(--accent);}
 .team-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
 .team-row select{min-width:240px;flex:0 1 360px;font-weight:600;}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;}
-.tile{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 10px 10px;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;text-align:center;}
+.tile{position:relative;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:14px 10px 10px;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;text-align:center;}
 .tile.has{border-color:var(--green);}
 .tile.orphan{border-color:var(--amber);}
+.tile-x{position:absolute;top:5px;right:5px;width:22px;height:22px;padding:0;border:1px solid var(--border);border-radius:50%;background:var(--card);color:var(--t3,#8a8f98);font-size:12px;line-height:1;cursor:pointer;} .tile-x:hover{color:#e5484d;border-color:#e5484d;} .tile-x:disabled{opacity:.4;cursor:default;}
 .tile-name{font:700 14px 'Barlow Condensed',sans-serif;letter-spacing:.3px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .tile-meta{font-size:11px;color:var(--t3);line-height:1.4;min-height:15px;}
 .tile-meta.warn{color:var(--amber);}
@@ -248,8 +249,9 @@ function playerRows(){
   const rows = [], seen = {};
   const add = (name, listed)=>{ const k = cohPhotoKey(name); if(!k) return;
     if(seen[k]){ if(listed) seen[k].listed = true; return; }
-    rows.push(seen[k] = { name:String(name), key:k, photo:photos[k]||null, listed:!!listed }); };
-  known.forEach(n=>add(n, true)); extra.forEach(n=>add(n, true));
+    rows.push(seen[k] = { name:String(name), key:k, photo:photos[k]||null, listed:!!listed, inGames:false }); };
+  known.forEach(n=>add(n, true)); rows.forEach(r=>{ r.inGames = true; });   // named on a team sheet or an event: the list is built from the games, so he cannot be deleted here
+  extra.forEach(n=>add(n, true));
   Object.keys(photos).forEach(k=>add(photos[k].name, false));
   return rows.sort((a,b)=>a.name.localeCompare(b.name));
 }
@@ -292,6 +294,7 @@ function renderPlayers(loading){
     $('teamMsg').textContent = rows.length ? (rows.length+' player'+(rows.length===1?'':'s')+' · '+withPhoto+' with a photo') : 'No players found for this team yet';
   box.innerHTML = rows.map((r,i)=>{
     return '<div class="tile'+(r.photo?' has':'')+(r.listed?'':' orphan')+'" data-key="'+esc(r.key)+'">'
+      + (r.inGames ? '' : '<button class="tile-x" '+(busy?'disabled':'')+' onclick="deletePlayer('+i+')" title="Delete '+esc(r.name)+' from this page'+(r.photo?' and delete his photo':'')+'" aria-label="Delete '+esc(r.name)+'">✕</button>')
       + cohPlayerBadgeHTML(team, r.name, { size:84, decorative:false })
       + '<div class="tile-name" title="'+esc(r.name)+'">'+esc(r.name)+'</div>'
       + '<div class="tile-meta'+(r.listed?'':' warn')+'">'+(r.listed ? (r.photo?'Photo added':'Initials') : 'Photo for a name not in this team’s games')+'</div>'
@@ -402,6 +405,23 @@ async function removePhoto(i){
   showErr('listErr','');
   try{ await cohesionAuthFetch('playerPhotos', { action:'delete', team, player:r.name }); }
   catch(e){ fail('listErr', 'Remove', e); }
+  await afterChange();
+}
+// ✕ on a tile (Barry, 4 Dec 2026): a name added by mistake — typed with "Add player", or a photo under a name that is in none
+// of the team's games. Asked first; then his photo (if any) is deleted and the name is off the page. A player named in the
+// team's games has no ✕: the list is built from the games, so he would only come back (a wrong spelling there = Player Names › Merge).
+async function deletePlayer(i){
+  const r = playerRows()[i]; if(busy || !r || r.inGames) return;
+  const go = await cohesionModal({ title:'Delete this player?', message:'Are you sure you want to delete <strong>'+esc(r.name)+'</strong>?'
+      + (r.photo ? ' His photo is deleted and he is taken off this page. This cannot be undone.' : ' He is taken off this page.'),
+    buttons:[{label:'Cancel',value:false},{label:'Delete player',value:true,danger:true}] });
+  if(!go) return;
+  showErr('listErr','');
+  if(r.photo){
+    try{ await cohesionAuthFetch('playerPhotos', { action:'delete', team, player:r.name }); }
+    catch(e){ fail('listErr', 'Delete', e); await afterChange(); return; }   // the photo is still there: so is he
+  }
+  extra = extra.filter(n=>cohPhotoKey(n)!==r.key);
   await afterChange();
 }
 // A photo saved under a name that is not (or no longer) one of the team's players: move it to the right one.
