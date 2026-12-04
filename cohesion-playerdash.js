@@ -952,7 +952,7 @@ function ppCoverHTML(T, ctx, col, list){
   return `<div class="pp-cover" style="--cp:${ssEsc(col.bar)};--cs:${ssEsc(col.tag||col.bar)}"><div class="pp-cband" style="background:${ssEsc(col.bar)};color:${fg}">`
     +(crest?`<img class="pp-ccrest" src="${ssEsc(crest)}" alt="${ssEsc(T)} crest">`:`<div class="pp-ccrest pp-c0" style="border-color:${ssEsc(col.tag||'#fff')}">${ssEsc(pdOppShort(T))}</div>`)
     +`<h1>${ssEsc(titleCase(T))}</h1><h2>Senior Panel · ${n} players</h2></div>${pdStripeHTML(col.tertiary?col:{bands:[col.tag||col.bar]}, 'pp-cbands')}`
-    +`<dl class="pp-cdl"><dt>Competition</dt><dd>${ssEsc(PP.comp+' '+PP.season)}</dd><dt>Opponent</dt><dd><span class="pp-ed" contenteditable="true" data-cover="opponent" aria-label="Opponent">${ssEsc(PP.cover.opponent||'')}</span></dd><dt>Date</dt><dd><span class="pp-ed" contenteditable="true" data-cover="date" aria-label="Date">${ssEsc(PP.cover.date||'')}</span></dd></dl>`
+    +`<dl class="pp-cdl"><dt>Competition</dt><dd><span class="pp-ed" contenteditable="true" data-cover="competition" aria-label="Competition" title="The competition printed on the cover — type over it. The games counted are still the ONE COMPETITION picked above.">${ssEsc(PP.cover.competition!=null?PP.cover.competition:PP.comp+' '+PP.season)}</span></dd><dt>Opponent</dt><dd><span class="pp-ed" contenteditable="true" data-cover="opponent" aria-label="Opponent">${ssEsc(PP.cover.opponent||'')}</span></dd><dt>Date</dt><dd><span class="pp-ed" contenteditable="true" data-cover="date" aria-label="Date">${ssEsc(PP.cover.date||'')}</span></dd></dl>`
     +`<div class="pp-cfoot">${ssEsc(ppSingle()?ppOneGameTxt(T, ctx):'Figures from '+ctx.Sf.games.length+' '+titleCase(T)+' games in '+PP.season+' ('+ctx.Sf.games.map(g=>pdCompShort(g.competition)).filter((x,i,a)=>a.indexOf(x)===i).join(', ')+'), '+(ctx.Sc?ctx.Sc.games.length+' of them '+PP.comp:'')+'.'+(ctx.So?' Opponent record: the '+ctx.soN+' uploaded game'+(ctx.soN===1?'':'s')+' v '+titleCase(PP.opp)+'.':'')+' “n/a” = the files do not carry it.')}</div></div>`;
 }
 // the cover's foot for ONE game: which game the figures are from
@@ -1058,8 +1058,8 @@ function ppClick(e){
 }
 function ppChange(e){
   const t=e.target; if(!t||!PP||!pdIsStaff()) return;
-  if(t.id==='ppSeason'){ PP.season=t.value; ppSave(); ppRender(); return; }
-  if(t.id==='ppComp'){ PP.comp=t.value; PP.size=ppLimit(pdTeamList(PD_TEAM), PP.comp).limit; ppSave(); ppRender(); return; }
+  if(t.id==='ppSeason'){ PP.season=t.value; if(PP.cover) delete PP.cover.competition; ppSave(); ppRender(); return; }
+  if(t.id==='ppComp'){ PP.comp=t.value; if(PP.cover) delete PP.cover.competition; PP.size=ppLimit(pdTeamList(PD_TEAM), PP.comp).limit; ppSave(); ppRender(); return; }
   if(t.id==='ppSize'){ PP.size=+t.value; ppSave(); ppRender(); return; }
   if(t.id==='ppOpp'){ PP.opp=t.value; if(PP.opp&&!String(PP.cover.opponent||'').trim()) PP.cover.opponent=titleCase(PP.opp); ppSave(); ppRender(); return; }   // the record v the next opponent: a row in every season table
   if(t.dataset&&t.dataset.ppslot){ ppSlotSet(+t.dataset.ppslot, t.value); return; }
