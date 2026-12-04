@@ -638,7 +638,7 @@ function buildHTML(H,A){
         <button class="cb-btn" onclick="dashClipSet('s')" title="Start the clip where the video is now">⇤ Start here</button><button class="cb-btn" onclick="dashClipSet('e')" title="End the clip where the video is now">End here ⇥</button></div>
       <div class="cb-track" id="clipTrack"><div class="cb-sel" id="clipSel"></div><div class="cb-h" id="clipHL"><span></span></div><div class="cb-h" id="clipHR"><span></span></div></div>
       <div class="cb-ends"><span id="clipW0"></span><span id="clipW1"></span></div>
-      <div class="cb-row"><input id="clipName" class="cb-in" maxlength="120" placeholder="Name this clip (e.g. Kickout press — drill 2)">
+      <div class="cb-row"><input id="clipName" class="cb-in" maxlength="120" placeholder="Name this clip (e.g. ${dashIsTraining()?'Kickout press — drill 2':'Kickout press — 2nd half'})">
         <button class="cb-btn" onclick="dashClipPreview()" title="Play the clip from its start to its end">▶ Preview</button>
         <button class="cb-btn go" onclick="dashClipAdd()">🎞 Add to playlist</button><button class="cb-btn" onclick="dashClipClose()">✕ Close</button></div>
       <div class="cb-note">Drawing: once the clip is in a playlist, open it in Playlists and press ✏ Draw — the drawing is kept with the clip there.</div>
@@ -1461,13 +1461,13 @@ function initTL(){
   });
   c.addEventListener('mouseleave',()=>{if(tip)tip.style.display='none';});
 }
-// ── ✂ CLIP on a TRAINING session (Barry, Dec 2026) ─────────────────────────────
+// ── ✂ CLIP on a game or TRAINING session (Barry, Dec 2026) ─────────────────────────────
 // A training session has no match file, so no events to turn into clips. Under the video: ✂ Clip opens a bar — the clip starts
 // where the video is, the yellow handles set its start and end (as the trimmer in Playlists), it gets a name and goes into a
 // playlist through the usual picker. Times are the camera's being watched (as dashClipOf); driveT keeps the main-camera moment.
-// Any signed-in user (they make their own playlists); training sessions only.
+// Any signed-in user (they make their own playlists). First for training sessions only; on games too since 4 Dec 2026.
 function dashIsTraining(){ const t=String((GAME&&GAME.gameType)||'').toLowerCase(); return !!GAME&&(t==='training'||(!t&&/\bTRAINING\b/i.test(String(GAME.competition||'')))); }
-function dashClipOk(){ return !!(canPlaylist&&dashIsTraining()); }
+function dashClipOk(){ return !!canPlaylist; }   // games too, every signed-in user (Barry, 4 Dec 2026); was training sessions only
 const DASH_CLIP_MIN=1, DASH_CLIP_LEN=10;
 let dClip=null;   // {s, e, w0, w1, act}
 function dashClipNow(){ return (YTP&&YTP.getCurrentTime)?Math.max(0, Math.round((YTP.getCurrentTime()||0)*10)/10):0; }
@@ -1526,7 +1526,7 @@ async function dashClipAdd(){
   const name=String((document.getElementById('clipName')||{}).value||'').trim();
   if(!name){ alert('Give the clip a name first.'); const n=document.getElementById('clipName'); if(n) n.focus(); return; }
   const clip=dashClipItem(name);
-  if(!clip.videoId){ alert('This session has no video link.'); return; }
+  if(!clip.videoId){ alert('This '+(dashIsTraining()?'session':'game')+' has no video link.'); return; }
   let lists=[];
   try{ const j=await dashAuthFetchPL({action:'list'}); lists=j.playlists||[]; }catch(e){ alert('Could not load playlists: '+e.message); return; }
   const c=await cohesionPlaylistPicker(lists, {title:'Add this clip to…', message:'“'+name.replace(/&/g,'&amp;').replace(/</g,'&lt;')+'” · '+fmtVC(clip.start)+' → '+fmtVC(clip.end)+' ('+Math.round(clip.end-clip.start)+' s).'});
@@ -1541,7 +1541,7 @@ async function dashClipAdd(){
       plName=target.name; plId=target.id; const j=await dashAuthFetchPL({action:'append', id:target.id, items:[clip]}); skipped=(j&&j.skipped)||0; at=(j&&j.total)||0;
     }
     const safe=String(plName).replace(/&/g,'&amp;').replace(/</g,'&lt;');
-    if(skipped){ await cohesionModal({title:'Already there', message:'A clip starting at the same moment of this session is already in "'+safe+'" — nothing was added. Move the start by a second if you want both.', buttons:[{label:'OK',value:true,primary:true}]}); return; }
+    if(skipped){ await cohesionModal({title:'Already there', message:'A clip starting at the same moment of this '+(dashIsTraining()?'session':'game')+' is already in "'+safe+'" — nothing was added. Move the start by a second if you want both.', buttons:[{label:'OK',value:true,primary:true}]}); return; }
     const go=await cohesionModal({title:'Added ✓', message:'The clip is in "'+safe+'". To draw or write on it, open it in Playlists and press ✏ Draw.', buttons:[{label:'✏ Open it in Playlists',value:'open',primary:true},{label:'Stay here',value:false}]});
     if(go==='open'&&plId!=null){ window.open('playlists.html?pl='+encodeURIComponent(plId)+(at?'&clip='+at:''), '_blank'); }
     const nm=document.getElementById('clipName'); if(nm) nm.value='';
