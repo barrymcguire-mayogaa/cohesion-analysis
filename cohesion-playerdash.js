@@ -937,14 +937,13 @@ function ppChainTable(T, s, ctx, col){
     +R.map(([k,l])=>`<tr><th>${l}</th>${cols.map((c,i)=>`<td class="${i%2&&B?'cmp':''}">${f(c[0],k)}</td>`).join('')}</tr>`).join('')+'</tbody></table>'
     +`<div class="pp-fn">${ssEsc((A.byKeeper?'His kickouts (Kickout Taken By tags). ':'All '+titleCase(T)+' kickouts — the games do not name the kicker. ')+'Won % = won by '+titleCase(T)+'. Shots generated / scores / value = '+titleCase(T)+'’s shots whose tagged source is Own Kickout after a kickout '+titleCase(T)+' won, before the next kickout (the Kickouts tab’s WHAT FOLLOWED); Points = 1-point scores, Total value = points value. '+(src?'':'n/a: no shot source tags in these games. ')+'Lengths as tagged (Short / Mid-Range / Long).')}</div>`;
 }
-// The map is the keeper's own kickouts, the same ones as the chain table above it (Barry, 4 Dec 2026): where the games name
-// the kicker, only the kickouts tagged to HIM — none tagged to him = an empty map, said so. Only where no game names any
-// kicker is it the team's, as the table is, and the caption says that.
+// The map is the NAMED keeper's own kickouts only (Barry, 4 Dec 2026): the kickouts tagged as taken by him. None tagged to him
+// — or no game names any kicker — = an empty map, said so. It never shows the team's kickouts under his name.
 function ppKoMaps(T, ctx, slot){
-  const nm=(slot&&slot.name)||'';
-  const m=(S, lab)=>{ const A=ppChains(S, T, nm); const k=A.located, own=A.byKeeper||!nm;
-    const none=A.byKeeper&&!A.n?'no kickout in these games is tagged as taken by '+nm:A.byKeeper?'none of his kickouts in these games has a landing location':'no kickout in these games has a landing location';
-    return `<div class="pp-kmap" data-kmap="${A.byKeeper?'his':'team'}">${k.length?tkMapSVG(k, null):'<div class="pp-map na">Kickout map n/a<small>'+ssEsc(none)+'</small></div>'}<small>${ssEsc(lab+(k.length?' · '+k.length+' located':'')+(k.length&&!own?' · all '+titleCase(T)+' kickouts (no kicker tagged)':''))}</small></div>`; };
+  const nm=(slot&&slot.name)||'', kk=pyKey(nm);
+  const m=(S, lab)=>{ const own=S.R.kos.filter(k=>k.team===T), named=own.some(k=>k.takenBy), his=kk?own.filter(k=>pyKey(k.takenBy)===kk):[], k=his.filter(x=>x.x!=null);
+    const none=!named?'these games do not name who took the kickouts':!his.length?'no kickout in these games is tagged as taken by '+nm:'none of his kickouts in these games has a landing location';
+    return `<div class="pp-kmap" data-kmap="his">${k.length?tkMapSVG(k, null):'<div class="pp-map na">Kickout map n/a<small>'+ssEsc(none)+'</small></div>'}<small>${ssEsc(lab+(k.length?' · '+k.length+' located':''))}</small></div>`; };
   return `<div class="pp-kmaps">${m(ctx.Sf, ppFullLab())}${ctx.Sc?m(ctx.Sc, PP.comp+' '+PP.season):''}</div>`;
 }
 function ppCoverHTML(T, ctx, col, list){
