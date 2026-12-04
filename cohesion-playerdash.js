@@ -1285,7 +1285,10 @@ const PD_CSS=`
   html body[data-tab=player-dash] #ovCtl.only-team{display:none !important;}
   .pd-w,.pd-wrow,.cp-modal,#mockSources{display:none !important;}
   .wrap{max-width:none !important;margin:0 !important;padding:0 !important;}
-  .pp-pages{zoom:1 !important;gap:0;display:block;} .pp-page{box-shadow:none;break-after:page;page-break-after:always;} .pp-page:last-child{break-after:auto;page-break-after:auto;}
+  /* Safari printed a blank sheet after every page (Barry's Offaly PDF, 4 Dec 2026: 22 sheets for 11 pages): a box exactly the
+     sheet's height (297mm = 1122.52px) rounds a fraction over the sheet there, and the overflow becomes its own sheet. One
+     millimetre under the sheet leaves room; the page still breaks after each one. Same for the landscape dashboard page. */
+  .pp-pages{zoom:1 !important;gap:0;display:block;} .pp-page{height:296mm;box-shadow:none;break-after:page;page-break-after:always;break-inside:avoid;page-break-inside:avoid;} .pdp-page{height:209mm;} .pp-page:last-child{break-after:auto;page-break-after:auto;}
   .pp-ed:focus{background:none;box-shadow:none;} .pp-ed:empty::before{content:'' !important;}
 }
 `;
