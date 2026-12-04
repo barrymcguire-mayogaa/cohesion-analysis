@@ -714,6 +714,15 @@ function ppLimit(list, comp){
   const TS=(typeof window!=='undefined'&&window.cohTS)||null;
   return TS?TS.gameKind(g):{kind:'county', limit:26, label:'an inter-county game'};
 }
+// MORE THAN ONE COMPETITION (Barry, 4 Dec 2026): PP.comps = the ticked competitions (e.g. Leinster SFC + Tailteann Cup = "championship");
+// PP.comp stays the first of them (what the store's competition column and older saves hold). Their games are counted TOGETHER
+// wherever the report says "<comp> only". Label = the short names joined ("LSFC + TC"); the limit = the lowest of theirs.
+function ppCompList(){ const a=Array.isArray(PP&&PP.comps)&&PP.comps.length?PP.comps:(PP&&PP.comp?[PP.comp]:[]); return a.filter((c,i)=>c&&a.indexOf(c)===i); }
+function ppCompShort(){ return ppCompList().map(pdCompShort).join(' + '); }                          // "LSFC" / "LSFC + TC"
+function ppCompName(){ const a=ppCompList(); return a.length>1?ppCompShort():(a[0]||''); }          // "Leinster SFC" / "LSFC + TC"
+function ppCompGames(list){ const a=ppCompList(); return (list||[]).filter(g=>pdSeasonOf(g)===PP.season&&a.includes(String(g.competition||'').trim())); }
+function ppCompLimit(list){ const L=ppCompList().map(c=>ppLimit(list, c)); return L.sort((x,y)=>x.limit-y.limit)[0]||ppLimit(list, ''); }
+function ppCompFix(list){ const comps=pdComps(list, PP.season); let a=ppCompList().filter(c=>comps.includes(c)); if(!a.length) a=comps.includes(PP.comp)?[PP.comp]:(comps[0]?[comps[0]]:[]); a.sort((x,y)=>comps.indexOf(x)-comps.indexOf(y)); PP.comps=a; PP.comp=a[0]||''; }
 // the panel state of a team (this browser): {season, comp, size, slots:{no:{key, name, free, line}}, cover:{opponent, date}}
 let PP=null, PP_TEAM=null;
 function ppLoad(T, list){
@@ -743,7 +752,7 @@ async function ppRemoteLoad(T, list){
     if(PPN.team!==T) return;
     PPN.notes=new Map((n.notes||[]).map(r=>[r.player_key, Object.assign({}, r.notes||{}, {club:r.club||'', name:r.player_name||''})]));
     const sq=(q.squads||[]).find(x=>x.name==='current');
-    if(sq){ const d=sq.data||{}; PP=Object.assign(ppLoad(T, list), {season:sq.season||'', comp:sq.competition||'', size:d.size, opp:d.opp||'', slots:d.slots||{}, cover:d.cover||{opponent:'', date:''}}); if(!PP.size) PP.size=ppLimit(list, PP.comp).limit; }
+    if(sq){ const d=sq.data||{}; PP=Object.assign(ppLoad(T, list), {season:sq.season||'', comp:sq.competition||'', comps:Array.isArray(d.comps)&&d.comps.length?d.comps:null, size:d.size, opp:d.opp||'', slots:d.slots||{}, cover:d.cover||{opponent:'', date:''}}); if(!PP.size) PP.size=ppLimit(list, PP.comp).limit; }
     PPN.state='ok';
     // edits that could not be sent earlier (kept in this browser): sent now
     const pend=ppStore(ppPendKey(T))||{notes:[], squad:false}; PPN.pend={notes:(pend.notes||[]).slice(), squad:!!pend.squad};
@@ -765,7 +774,7 @@ async function ppFlush(){
       const notes={}; ['hand','style','strengths','watch','form','pos'].forEach(f=>{ if(n[f]!=null) notes[f]=String(n[f]); });
       await ppApi({action:'saveNote', team:T, player:{key:k, name:n.name||ppNameOf(k)}, club:String(n.club||''), notes});
       PPN.pend.notes.shift(); ppStore(ppNoteKey(T, k), null); ppPendSave(); }
-    if(PPN.pend.squad&&PP){ await ppApi({action:'saveSquad', team:T, name:'current', season:PP.season||'', competition:PP.comp||'', data:{size:PP.size, opp:PP.opp||'', slots:PP.slots||{}, cover:PP.cover||{}}});
+    if(PPN.pend.squad&&PP){ await ppApi({action:'saveSquad', team:T, name:'current', season:PP.season||'', competition:PP.comp||'', data:{size:PP.size, opp:PP.opp||'', slots:PP.slots||{}, cover:PP.cover||{}, comps:ppCompList()}});
       PPN.pend.squad=false; ppStore(ppPanelKey(T), null); ppPendSave(); }
     PPN.state='ok'; PPN.reason=''; PPN.last=new Date().toLocaleTimeString('en-IE', {hour:'2-digit', minute:'2-digit'});
   }catch(e){ PPN.state='error'; PPN.reason=String((e&&e.message)||e); }
@@ -903,7 +912,7 @@ function ppSeasonTable(T, key, Sf, Sc, P, col, So){   // So (optional): the OPPO
     if(!r) return `<tr><td>${ssEsc(lab)}</td><td colspan="6" class="na">${key?'not named on any '+ssEsc(titleCase(T))+' event':'no data for this name'}</td></tr>`;
     return `<tr><td>${ssEsc(lab)}</td><td>${r.gp}</td><td>${r.min==null?'<span title="no team sheet">n/a</span>':Math.round(r.min)+'\''}</td><td>${r.one}</td><td>${r.two}</td><td>${r.goals}</td><td><b>${na(r.pts)}</b></td></tr>`; };
   return `<table class="pp-st"><thead><tr style="background:${ssEsc(col.bar)};color:${typeof cohInkOn==='function'?cohInkOn(col.bar):'#fff'}"><th>${ppSingle()?'Game':'Season'}</th><th>Games</th><th>Mins</th><th>1-Pts</th><th>2-Pts</th><th>Goals</th><th>Total</th></tr></thead><tbody>`
-    +row(ppSingle()?'This game':'Full '+P.season, Sf)+(Sc?row(pdCompShort(P.comp)+' only', Sc):'')+(So?row('v '+titleCase(P.opp)+' (all)', So):'')+'</tbody></table>';
+    +row(ppSingle()?'This game':'Full '+P.season, Sf)+(Sc?row(ppCompShort()+' only', Sc):'')+(So?row('v '+titleCase(P.opp)+' (all)', So):'')+'</tbody></table>';
 }
 function ppNotesTable(T, s, keeper, note){
   const labs=PP_NOTE_KEYS.map(([k,l])=>[k, k==='style'&&keeper?'Kickout Style':k==='form'?(ppSingle()?'Form (this game)':PP.season+' Form'):l]);
@@ -918,17 +927,17 @@ function ppShotMap(S, key){
 function ppSameAsDraft(saved, draft){ return PP_NOTE_KEYS.every(([k])=>saved[k]==null||String(saved[k])===String(draft[k]||'')); }
 function ppPlayerHTML(T, s, ctx, col){
   const key=pyKey(s.name), real=ctx.Sf.rows.has(key)?key:null, keeper=ppIsKeeper(s);
-  const saved=ppNotes(T, key)||{}, draft=ppDraft({S:ctx.Sf, C:ctx.Sc, T, key:real, keeper, comp:PP.comp, season:PP.season, name:s.name}), note={};
+  const saved=ppNotes(T, key)||{}, draft=ppDraft({S:ctx.Sf, C:ctx.Sc, T, key:real, keeper, comp:ppCompName(), season:PP.season, name:s.name}), note={};
   PP_NOTE_KEYS.forEach(([k])=>{ note[k]=saved[k]!=null?saved[k]:draft[k]; });
   const sk=Object.assign({}, s, {key}), same=ppSameAsDraft(saved, draft);
   return `<section class="pp-pl${keeper?' gk':''}" data-key="${ssEsc(key)}">${ppBarHTML(s, T, col, saved.club||'')}`
     +`<div class="pp-row"><div class="pp-side">${cohPlayerBadgeHTML(T, s.name, {cls:'pp-badge', color:col.bar})}${keeper?'':ppShotMap(ctx.Sf, real)}`
     +`<label class="pp-noprint pp-club">Club <input type="text" data-club="${ssEsc(key)}" value="${ssEsc(saved.club||'')}" placeholder="type the club"></label>`
     +`<div class="pp-noprint pp-resetw"><button type="button" class="mini" data-ppreset="${ssEsc(key)}" data-name="${ssEsc(s.name)}"${same?' disabled aria-disabled="true" title="Notes already match the figures"':' title="Replace this player’s edited notes with a fresh draft from the figures"'}>Reset to draft</button><span class="pp-redone" role="status" aria-live="polite"></span></div></div>`
-    +`<div class="pp-main">${ppSeasonTable(T, real, ctx.Sf, ctx.Sc, PP, col, ctx.So)}${ppNotesTable(T, sk, keeper, note)}${keeper||typeof pyBandsHTML!=='function'?'':pyBandsHTML(ctx.Sf.R.shots.filter(x=>real&&x.pk===real), null, {print:true, gameOf:ctx.Sf.R.gameOf, label:ppFullLab(), cmp2:ctx.Sc?{label:pdCompShort(PP.comp)+' only', shots:ctx.Sc.R.shots.filter(x=>real&&x.pk===real)}:null})}</div></div></section>`;
+    +`<div class="pp-main">${ppSeasonTable(T, real, ctx.Sf, ctx.Sc, PP, col, ctx.So)}${ppNotesTable(T, sk, keeper, note)}${keeper||typeof pyBandsHTML!=='function'?'':pyBandsHTML(ctx.Sf.R.shots.filter(x=>real&&x.pk===real), null, {print:true, gameOf:ctx.Sf.R.gameOf, label:ppFullLab(), cmp2:ctx.Sc?{label:ppCompShort()+' only', shots:ctx.Sc.R.shots.filter(x=>real&&x.pk===real)}:null})}</div></div></section>`;
 }
 function ppChainTable(T, s, ctx, col){
-  const A=ppChains(ctx.Sf, T, s.name), B=ctx.Sc?ppChains(ctx.Sc, T, s.name):null, cs=pdCompShort(PP.comp);
+  const A=ppChains(ctx.Sf, T, s.name), B=ctx.Sc?ppChains(ctx.Sc, T, s.name):null, cs=ppCompShort();
   const cols=[]; TK_LENS.forEach(([l,n])=>{ cols.push([A[l], ppSingle()?n:n+' (Full)']); if(B) cols.push([B[l], n+' ('+cs+')']); });
   const src=A.src, f=(o,k)=>o[k]==null?'n/a':(k==='pct'||k==='conv')?(o[k]==null?'n/a':Math.round(o[k])+'%'):o[k];
   const R=[['taken','Kickouts taken'],['pct','Kickout win %'],['shots','Shots generated'],['scores','Scores'],['one','Points'],['two','2-Pts'],['goals','Goals'],['value','Total value'],['conv','Conversion %']];
@@ -944,7 +953,7 @@ function ppKoMaps(T, ctx, slot){
   const m=(S, lab)=>{ const own=S.R.kos.filter(k=>k.team===T), named=own.some(k=>k.takenBy), his=kk?own.filter(k=>pyKey(k.takenBy)===kk):[], k=his.filter(x=>x.x!=null);
     const none=!named?'these games do not name who took the kickouts':!his.length?'no kickout in these games is tagged as taken by '+nm:'none of his kickouts in these games has a landing location';
     return `<div class="pp-kmap" data-kmap="his">${k.length?tkMapSVG(k, null):'<div class="pp-map na">Kickout map n/a<small>'+ssEsc(none)+'</small></div>'}<small>${ssEsc(lab+(k.length?' · '+k.length+' located':''))}</small></div>`; };
-  return `<div class="pp-kmaps">${m(ctx.Sf, ppFullLab())}${ctx.Sc?m(ctx.Sc, PP.comp+' '+PP.season):''}</div>`;
+  return `<div class="pp-kmaps">${m(ctx.Sf, ppFullLab())}${ctx.Sc?m(ctx.Sc, ppCompName()+' '+PP.season):''}</div>`;
 }
 function ppCoverHTML(T, ctx, col, list){
   const crest=typeof cohCrestSrc==='function'?cohCrestSrc(T):null, fg=typeof cohInkOn==='function'?cohInkOn(col.bar):'#fff';
@@ -952,15 +961,15 @@ function ppCoverHTML(T, ctx, col, list){
   return `<div class="pp-cover" style="--cp:${ssEsc(col.bar)};--cs:${ssEsc(col.tag||col.bar)}"><div class="pp-cband" style="background:${ssEsc(col.bar)};color:${fg}">`
     +(crest?`<img class="pp-ccrest" src="${ssEsc(crest)}" alt="${ssEsc(T)} crest">`:`<div class="pp-ccrest pp-c0" style="border-color:${ssEsc(col.tag||'#fff')}">${ssEsc(pdOppShort(T))}</div>`)
     +`<h1>${ssEsc(titleCase(T))}</h1><h2>Senior Panel · ${n} players</h2></div>${pdStripeHTML(col.tertiary?col:{bands:[col.tag||col.bar]}, 'pp-cbands')}`
-    +`<dl class="pp-cdl"><dt>Competition</dt><dd><span class="pp-ed" contenteditable="true" data-cover="competition" aria-label="Competition" title="The competition printed on the cover — type over it. The games counted are still the ONE COMPETITION picked above.">${ssEsc(PP.cover.competition!=null?PP.cover.competition:PP.comp+' '+PP.season)}</span></dd><dt>Opponent</dt><dd><span class="pp-ed" contenteditable="true" data-cover="opponent" aria-label="Opponent">${ssEsc(PP.cover.opponent||'')}</span></dd><dt>Date</dt><dd><span class="pp-ed" contenteditable="true" data-cover="date" aria-label="Date">${ssEsc(PP.cover.date||'')}</span></dd></dl>`
+    +`<dl class="pp-cdl"><dt>Competition</dt><dd><span class="pp-ed" contenteditable="true" data-cover="competition" aria-label="Competition" title="The competition printed on the cover — type over it. The games counted are still the ONE COMPETITION picked above.">${ssEsc(PP.cover.competition!=null?PP.cover.competition:ppCompName()+' '+PP.season)}</span></dd><dt>Opponent</dt><dd><span class="pp-ed" contenteditable="true" data-cover="opponent" aria-label="Opponent">${ssEsc(PP.cover.opponent||'')}</span></dd><dt>Date</dt><dd><span class="pp-ed" contenteditable="true" data-cover="date" aria-label="Date">${ssEsc(PP.cover.date||'')}</span></dd></dl>`
     +`<div class="pp-cfoot">${ssEsc(ppSingle()?ppOneGameTxt(T, ctx):'Figures from '+ctx.Sf.games.length+' '+titleCase(T)+' games in '+PP.season+' ('+ctx.Sf.games.map(g=>pdCompShort(g.competition)).filter((x,i,a)=>a.indexOf(x)===i).join(', ')+'), '+(ctx.Sc?ctx.Sc.games.length+' of them '+PP.comp:'')+'.'+(ctx.So?' Opponent record: the '+ctx.soN+' uploaded game'+(ctx.soN===1?'':'s')+' v '+titleCase(PP.opp)+'.':'')+' “n/a” = the files do not carry it.')}</div></div>`;
 }
 // the cover's foot for ONE game: which game the figures are from
 function ppOneGameTxt(T, ctx){ const g=ctx.Sf.games[0]||{};
   return 'Figures from this game only: '+(g.title||titleCase(T))+' · '+[g.competition, g.round, g.date].filter(Boolean).join(' · ')+'. “n/a” = the file does not carry it.'; }
 function ppAssistsHTML(T, S, scope){
-  const lab=scope==='comp'?PP.comp+' '+PP.season:ppFullLab();
-  if(!S) return `<h3 class="pp-h">Assist by Footballer — ${ssEsc(lab)}:</h3><p class="pp-p">n/a — no ${ssEsc(PP.comp)} games in ${ssEsc(PP.season)}.</p>`;
+  const lab=scope==='comp'?ppCompName()+' '+PP.season:ppFullLab();
+  if(!S) return `<h3 class="pp-h">Assist by Footballer — ${ssEsc(lab)}:</h3><p class="pp-p">n/a — no ${ssEsc(ppCompName())} games in ${ssEsc(PP.season)}.</p>`;
   const A=ppAssists(S), top=A.rows.slice(0,10), x=v=>v==null?'n/a':v.toFixed(1), q=v=>v==null?'n/a':v.toFixed(2);
   return `<h3 class="pp-h">Assist by Footballer — ${ssEsc(lab)}:</h3><p class="pp-p">${ssEsc('Who is providing the '+titleCase(T)+' shooters and free takers with the most shots ('+lab+', '+S.games.length+' game'+(S.games.length===1?'':'s')+'; '+A.tagged+' of '+A.total+' shots name an assist).')}</p>`
     +`<table class="pp-at"><thead><tr><th>Assist</th><th>Shots</th><th>Goals</th><th>Two Pts</th><th>Pts</th><th>Total Pts</th><th>ExPts</th><th>Avg Shot Quality</th></tr></thead><tbody>`
@@ -985,13 +994,13 @@ function ppPickerHTML(T, ctx, list, lim){
   const seasons=pdSeasons(list), comps=pdComps(list, PP.season), over=Object.keys(PP.slots).filter(n=>+n>lim.limit&&PP.slots[n]&&PP.slots[n].name);
   const g1=ppSingle()?(ctx.Sf.games[0]||{}):null;
   let h=`<div class="pp-ctl pp-noprint">`+(g1?`<div class="pd-f pp-onegame"><span>GAME</span><b>${ssEsc((g1.title||'')+(g1.round?' · '+g1.round:''))}</b></div>`:`<label class="pd-f"><span>SEASON</span><select id="ppSeason">${seasons.map(s=>`<option${s===PP.season?' selected':''}>${s}</option>`).join('')}</select></label>`
-    +`<label class="pd-f"><span>ONE COMPETITION</span><select id="ppComp">${comps.map(c=>`<option${c===PP.comp?' selected':''}>${ssEsc(c)}</option>`).join('')}</select></label>`
+    +`<div class="pd-f pp-compf"><span>COMPETITION${comps.length>1?'S — tick one or more':''}</span><div class="pp-comps" id="ppComps" role="group" aria-label="Competitions counted together">${comps.map(c=>`<label class="pp-compc${ppCompList().includes(c)?' on':''}"><input type="checkbox" data-ppcomp="${ssEsc(c)}"${ppCompList().includes(c)?' checked':''}> ${ssEsc(c)}</label>`).join('')}</div></div>`
     +`<label class="pd-f"><span>OPPONENT RECORD</span><select id="ppOpp"><option value="">— none —</option>${pdOpps(list, T).map(o=>`<option value="${ssEsc(o)}"${o===PP.opp?' selected':''}>v ${ssEsc(titleCase(o))} (${list.filter(g=>pdIsOpp(g,o)).length})</option>`).join('')}</select></label>`)
     +`<label class="pd-f"><span>PANEL SIZE</span><select id="ppSize">${[26,30,40].map(n=>`<option value="${n}"${n===N?' selected':''}>${n}</option>`).join('')}</select></label>`
     +`<button type="button" class="act primary" data-ppprint="1">Print / Save as PDF</button><button type="button" class="act" data-ppclear="1">Clear the squad</button>`
     +`<span class="pp-save ${ppSaveIndicatorTxt()[0]}" id="ppSaveState" role="status" aria-live="polite">${ssEsc(ppSaveIndicatorTxt()[1])}</span>${PPN.state==='error'?'<button type="button" class="act" data-ppretry="1">Retry</button>':''}</div>`
     +(PPN.state==='ok'&&(PPN.offer.length||PPN.offerSquad)?`<div class="pp-migrate pp-noprint">${ssEsc((PPN.offer.length?PPN.offer.length+' player note'+(PPN.offer.length===1?' is':'s are'):'')+(PPN.offer.length&&PPN.offerSquad?' and ':'')+(PPN.offerSquad?'a squad is':'')+' kept in this browser from before the notes store.')} <button type="button" class="act" data-ppmigrate="1">Upload to the notes store</button></div>`:'')
-    +`<div class="pp-warn pp-noprint">${ssEsc(PP.comp+' is '+lim.label+': numbers up to '+lim.limit+'.')}${N>lim.limit?' <b>⚠ The panel size ('+N+') is above that limit.</b>':''}${over.length?' <b>⚠ Number'+(over.length===1?' ':'s ')+over.join(', ')+' '+(over.length===1?'is':'are')+' above '+lim.limit+'.</b>':''}</div>`;
+    +`<div class="pp-warn pp-noprint">${ssEsc(ppCompName()+' is '+lim.label+': numbers up to '+lim.limit+'.'+(ppCompList().length>1?' (More than one competition ticked: their games are counted together, the lowest number limit applies.)':''))}${N>lim.limit?' <b>⚠ The panel size ('+N+') is above that limit.</b>':''}${over.length?' <b>⚠ Number'+(over.length===1?' ':'s ')+over.join(', ')+' '+(over.length===1?'is':'are')+' above '+lim.limit+'.</b>':''}</div>`;
   h+=`<details class="pp-pick pp-noprint" open><summary>SQUAD — pick a player for each number (${Object.values(PP.slots).filter(s=>s&&s.name).length} of ${N} filled)</summary><div class="pp-slots">`;
   for(let n=1;n<=N;n++){ const s=PP.slots[n]||{}, free=!!s.free;
     const opts=`<option value="">—</option>`+squad.map(p=>`<option value="${ssEsc(p.key)}"${s.key===p.key&&!free?' selected':''}${used.has(p.key)&&used.get(p.key)!==n?' disabled':''}>${ssEsc(p.name)}</option>`).join('')+`<option value="__free"${free?' selected':''}>Type a name…</option>`;
@@ -1008,13 +1017,13 @@ function ppRender(){
   const T=PD_TEAM, list=pdTeamList(T);
   if(PP_TEAM!==T){ PP_TEAM=T; PP=ppLoad(T, list); PPN.team=T; PPN.notes=new Map(); PPN.pend={notes:[], squad:false}; PPN.offer=[]; PPN.offerSquad=false; ppRemoteLoad(T, list); }   // the store: loaded when the print-out opens
   const seasons=pdSeasons(list); if(!seasons.includes(PP.season)) PP.season=seasons[0]||'';
-  const comps=pdComps(list, PP.season); if(!comps.includes(PP.comp)) PP.comp=comps[0]||'';
+  ppCompFix(list);
   const one=ppSingle();
   if(one) PP.opp='';   // one game: no opponent record (the game IS the record)
-  const games=one?list.slice(0, 1):pdRangeGames(list, {kind:'season', season:PP.season}), cg=one?[]:pdRangeGames(list, {kind:'comp', season:PP.season, comp:PP.comp});
+  const games=one?list.slice(0, 1):pdRangeGames(list, {kind:'season', season:PP.season}), cg=one?[]:ppCompGames(list);
   if(PP.opp&&!pdOpps(list, T).includes(PP.opp)) PP.opp='';
   const og=PP.opp?pdRangeGames(list, {kind:'opp', opp:PP.opp}):[];
-  const ctx={Sf:pdSummaries(T, games, pdBundleOf), Sc:cg.length?pdSummaries(T, cg, pdBundleOf):null, So:og.length?pdSummaries(T, og, pdBundleOf):null, soN:og.length}, col=pdColours(T), lim=ppLimit(list, PP.comp);
+  const ctx={Sf:pdSummaries(T, games, pdBundleOf), Sc:cg.length?pdSummaries(T, cg, pdBundleOf):null, So:og.length?pdSummaries(T, og, pdBundleOf):null, soN:og.length}, col=pdColours(T), lim=ppCompLimit(list);
   pdApplyCol(col);
   wrap.innerHTML=ppPickerHTML(T, ctx, list, lim)+`<div class="pp-pages" id="ppPages">${ppPagesHTML(T, ctx, col, list)}</div>`;
   ppFit(); ppLongCheck();
@@ -1058,8 +1067,10 @@ function ppClick(e){
 }
 function ppChange(e){
   const t=e.target; if(!t||!PP||!pdIsStaff()) return;
-  if(t.id==='ppSeason'){ PP.season=t.value; if(PP.cover) delete PP.cover.competition; ppSave(); ppRender(); return; }
-  if(t.id==='ppComp'){ PP.comp=t.value; if(PP.cover) delete PP.cover.competition; PP.size=ppLimit(pdTeamList(PD_TEAM), PP.comp).limit; ppSave(); ppRender(); return; }
+  if(t.id==='ppSeason'){ PP.season=t.value; PP.comps=null; if(PP.cover) delete PP.cover.competition; ppSave(); ppRender(); return; }
+  if(t.dataset&&t.dataset.ppcomp!=null){ const c=t.dataset.ppcomp; let a=ppCompList().filter(x=>x!==c); if(t.checked) a.push(c);
+    if(!a.length){ t.checked=true; return; }   // at least one stays ticked
+    PP.comps=a; ppCompFix(pdTeamList(PD_TEAM)); if(PP.cover) delete PP.cover.competition; PP.size=ppCompLimit(pdTeamList(PD_TEAM)).limit; ppSave(); ppRender(); return; }
   if(t.id==='ppSize'){ PP.size=+t.value; ppSave(); ppRender(); return; }
   if(t.id==='ppOpp'){ PP.opp=t.value; if(PP.opp&&!String(PP.cover.opponent||'').trim()) PP.cover.opponent=titleCase(PP.opp); ppSave(); ppRender(); return; }   // the record v the next opponent: a row in every season table
   if(t.dataset&&t.dataset.ppslot){ ppSlotSet(+t.dataset.ppslot, t.value); return; }
@@ -1074,9 +1085,9 @@ function ppNoteSet(key, field, val){
   const T=PD_TEAM, cur=ppNotes(T, key)||{};
   if(field!=='club'&&!PP_NOTE_KEYS.every(([k])=>cur[k]!=null)){
     // first edit of this player: keep the other fields as drafted now, so they do not change under him later
-    const games=pdRangeGames(pdTeamList(T), {kind:'season', season:PP.season}), cg=pdRangeGames(pdTeamList(T), {kind:'comp', season:PP.season, comp:PP.comp});
+    const games=pdRangeGames(pdTeamList(T), {kind:'season', season:PP.season}), cg=ppCompGames(pdTeamList(T));
     const S=pdSummaries(T, games, pdBundleOf), slot=Object.values(PP.slots).find(s=>s&&pyKey(s.name)===key)||{no:0};
-    const d=ppDraft({S, C:cg.length?pdSummaries(T, cg, pdBundleOf):null, T, key:S.rows.has(key)?key:null, keeper:ppIsKeeper(slot), comp:PP.comp, season:PP.season, name:slot.name||ppNameOf(key)});
+    const d=ppDraft({S, C:cg.length?pdSummaries(T, cg, pdBundleOf):null, T, key:S.rows.has(key)?key:null, keeper:ppIsKeeper(slot), comp:ppCompName(), season:PP.season, name:slot.name||ppNameOf(key)});
     PP_NOTE_KEYS.forEach(([k])=>{ if(cur[k]==null) cur[k]=d[k]; });
   }
   cur[field]=String(val==null?'':val);
@@ -1200,6 +1211,7 @@ const PD_CSS=`
 .pp-st,.pp-nt,.pp-kc,.pp-at{width:100%;border-collapse:collapse;font-size:11px;}
 .pp-st th{font:600 13px 'Barlow',sans-serif;text-align:left;padding:1.5mm 2mm;border:1px solid #fff;} .pp-st td{border:1px solid #cfd4cf;padding:1mm 2mm;text-align:center;font-size:12px;} .pp-st td:first-child{text-align:left;} .pp-st tr:nth-child(2) td{background:#eef2ee;} .pp-st td.na{color:#888;font-size:10.5px;}
 .pp-nt{margin-top:3mm;} .pp-nt th{width:32mm;text-align:left;vertical-align:middle;border:1px solid #cfd4cf;padding:1.1mm 2mm;font:700 12px 'Barlow',sans-serif;} .pp-nt td{border:1px solid #cfd4cf;padding:1.5mm 2mm;vertical-align:top;} .pp-nt tr:nth-child(even){background:#eef2ee;}
+.pp-comps{display:flex;flex-wrap:wrap;gap:4px 6px;max-width:520px;} .pp-compc{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--t2,var(--t1));font-size:.8rem;cursor:pointer;} .pp-compc.on{border-color:var(--pa);color:var(--t1);} .pp-compc input{margin:0;}
 .pp-rm{width:22px;height:22px;padding:0;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--t3);cursor:pointer;font-size:.75rem;line-height:1;} .pp-rm:hover{color:#c0392b;border-color:#c0392b;}
 .pp-ed:empty::before{content:'click to type';color:#9aa0a6;font-style:italic;} .pp-ed:empty:focus::before{content:'';}
 .pp-ed{min-height:4.5mm;font-size:10px;line-height:1.32;outline:none;white-space:pre-wrap;} .pp-ed:focus{background:#fff8d6;box-shadow:0 0 0 1px #e0c35a;}
