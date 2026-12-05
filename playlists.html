@@ -682,6 +682,7 @@ function openPlaylist(id, startClip){
   CUR=PLAYLISTS.find(p=>String(p.id)===String(id)); if(!CUR) return;
   ITEMS=((CUR.data&&CUR.data.items)||[]).map(x=>({...x}));
   COVER=(CUR.data&&CUR.data.cover)||null;
+  if(window.cohesionUsage) cohesionUsage.set({ tab: CUR.name||'' });   // usage log: the playlist that is open
   CAN_EDIT=!!CUR.canEdit&&!OFFLINE;
   dirty=false; playIdx=-1; playAll=false;
   plMarkSeen(CUR);
@@ -712,6 +713,7 @@ function closePlayer(){
   if(drawMode) cancelDraw(); hideMoment();
   if(YTP&&YTP.pauseVideo) try{ YTP.pauseVideo(); }catch(_){}
   CUR=null; ITEMS=[]; COVER=null; dirty=false; playIdx=-1; playAll=false;
+  if(window.cohesionUsage) cohesionUsage.set({ tab: '' });
   try{ history.replaceState(null,'',location.pathname); }catch(_){}
   document.getElementById('player').style.display='none';
   document.getElementById('browse').style.display='';
@@ -931,6 +933,7 @@ function playClip(i){
   playIdx=i;
   ensurePlayer(()=>{
     const it=ITEMS[i];
+    if(window.cohesionUsage) cohesionUsage.clip({ gameId: it.gameId||'', tab: (CUR&&CUR.name)||'', label: (it.label||it.code||'Clip')+(it.gameTitle?' · '+it.gameTitle:'') });   // usage log
     YTP.loadVideoById({videoId:it.videoId, startSeconds:Math.max(0,Math.floor(it.start||0)), endSeconds:Math.max(1,Math.ceil(it.end||((it.start||0)+8)))});
     curVideoId=it.videoId; LAST_LOAD=Date.now();
     document.getElementById('nowPlaying').textContent=(i+1)+'/'+ITEMS.length+' — '+(it.label||it.code||'Clip')+(it.gameTitle?' · '+it.gameTitle:'')+(it.angle?' · 🎥 '+it.angle:'');
@@ -2861,6 +2864,7 @@ setTimeout(()=>{ if(!PLAYLISTS.length) loadPlaylists(); },1500);
 </script>
 <script src="cohesion-notify.js"></script>
 <script src="cohesion-theme.js"></script>
+<script src="cohesion-usage.js"></script>
 <script src="crests/counties.js"></script>
 <script src="cohesion-teamband.js"></script>
 </body>

@@ -513,6 +513,7 @@ async function loadGame(){
     const bundle = await cohesionRead({ action:'gameBundle', id: gameId });
     await xpReady;
     GAME = bundle.meta || {};
+    if(window.cohesionUsage) cohesionUsage.set({ game: gameId, label: GAME.title||((GAME.homeTeam||'?')+' v '+(GAME.awayTeam||'?')) });   // usage log: the game on screen
     ALL  = (bundle.events || []).map(r => ({ ...r.data, _rowId: r.id }));
     DASH_GFX.setContext({ game: GAME, events: ALL });
     applyVisualSyncCorrections(ALL);
@@ -1008,6 +1009,7 @@ function ea(s){return(s||'').replace(/'/g,"&#39;").replace(/"/g,"&quot;");}
 function pickI(id){
   const ev=ALL.find(e=>e.id===id);if(!ev)return;
   activeId=ev.id;activeCode=ev.code;curT=ev.driveT;
+  if(window.cohesionUsage) cohesionUsage.clip({ gameId: gameId, label: [ev.code, ev.gameTime].filter(Boolean).join(' ')+' · '+(GAME.title||((GAME.homeTeam||'?')+' v '+(GAME.awayTeam||'?'))) });
   seekV(ev.driveT);
   const _ang=GAME.angles?GAME.angles[currentAngleIdx]:GAME;
   const _ytVT=driveToAngle(ev.driveT,currentAngleIdx);
@@ -1669,6 +1671,7 @@ loadGame();
 <script src="cohesion-livedash.js"></script>
 <script src="cohesion-notify.js"></script>
 <script src="cohesion-theme.js"></script>
+<script src="cohesion-usage.js"></script>
 <script src="crests/counties.js"></script>
 <script src="cohesion-teamband.js"></script>
 </body>

@@ -5633,6 +5633,7 @@ function cpShow(i){
   m.i=i; TT_JOB=null;                                   // the playlist menu is about the clip on screen
   const cur=m.list[i], I=cpInfo(m.kind, cur.s, cpResOf(m.kind)), set=(id,t)=>{ const x=ssEl(id); if(x) x.textContent=t; };
   set('cpTitle', I.title); set('cpSub', I.sub); set('cpSum', I.sum); set('cpPos', cpPosTxt(i, m.list.length)+(m.ctx?cpCtxTxt(cur.s, cpResOf(m.kind)):'')); cpSay(m.note||'');
+  if(window.cohesionUsage) cohesionUsage.clip({ gameId: cur.s.gid, label: [I.title, I.sub].filter(Boolean).join(' · ') });   // usage log
   const pm=ssEl('ttPlMenu'); if(pm) pm.innerHTML='';
   const pv=ssEl('cpPrev'), nx=ssEl('cpNext'), da=ssEl('cpDash');
   if(pv) pv.disabled=i<=0; if(nx) nx.disabled=i>=m.list.length-1;      // no wrapping at the ends
@@ -8320,6 +8321,7 @@ if(typeof window.addEventListener==='function') window.addEventListener('beforep
 if(typeof window.addEventListener==='function') window.addEventListener('afterprint',()=>{ if(anPrintTheme){ document.documentElement.setAttribute('data-theme',anPrintTheme); anPrintTheme=null; } });
 </script>
 <script src="cohesion-theme.js"></script>
+<script src="cohesion-usage.js"></script>
 <script src="cohesion-notify.js"></script>
 <script src="cohesion-teamband.js"></script>
 </body>
