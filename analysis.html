@@ -3041,13 +3041,45 @@ function anSrcSpots(meta, events){
   return out;
 }
 // the picture: items = [{sx, sy (screen %, the team attacking right), col, hollow, tip}], dir = the label over it
-function anFullPitchSVG(items, dir, aria, thirds){
+function anFullPitchSVG(items, dir, aria, thirds, view){
   const FP=anFP(); if(!FP) return '';
-  return `<svg class="an-fp" viewBox="0 0 ${FP.LEN} ${FP.WID}" role="img" aria-label="${ssEsc(aria)}" style="width:100%;max-width:880px;display:block;margin:0 auto;background:#256e17;border-radius:10px">${FP.art({thirds:!!thirds})}`
-    +`<text x="${FP.LEN/2}" y="6" text-anchor="middle" font-size="4" font-weight="800" fill="#fff" fill-opacity=".8" font-family="Barlow Condensed,sans-serif">${ssEsc(dir)} ▶</text><g class="an-fpm">`
-    +items.map(k=>`<circle cx="${(k.sx*FP.LEN/100).toFixed(2)}" cy="${(k.sy*FP.WID/100).toFixed(2)}" r="1.8" fill="${k.hollow?'rgba(0,0,0,.25)':k.col}" stroke="${k.hollow?k.col:'#000'}" stroke-width="${k.hollow?.9:.45}"><title>${ssEsc(k.tip||'')}</title></circle>`).join('')+'</g></svg>';
+  let marks;
+  if(view==='den'){   // DENSITY (Barry, 5 Dec 2026): the same spots as a heat map, as the shot map's Density view — every spot counts once, whatever its colour
+    const D=anFpDensity(items, FP); marks='<defs><filter id="anFpBlur" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="1.6"/></filter></defs><g class="an-fpd" filter="url(#anFpBlur)">';
+    if(D.max>0) for(let r=0;r<D.ny;r++) for(let c=0;c<D.nx;c++){ const t=D.g[r*D.nx+c]/D.max; if(t<0.06) continue;
+      marks+=`<rect x="${(c*D.cell).toFixed(1)}" y="${(r*D.cell).toFixed(1)}" width="${D.cell}" height="${D.cell}" fill="${ttDensityColour(t)}" fill-opacity="${Math.min(.9,.18+.8*Math.pow(t,.7)).toFixed(2)}"/>`; }
+    marks+='</g>';
+  } else marks='<g class="an-fpm">'+items.map(k=>`<circle cx="${(k.sx*FP.LEN/100).toFixed(2)}" cy="${(k.sy*FP.WID/100).toFixed(2)}" r="1.8" fill="${k.hollow?'rgba(0,0,0,.25)':k.col}" stroke="${k.hollow?k.col:'#000'}" stroke-width="${k.hollow?.9:.45}"><title>${ssEsc(k.tip||'')}</title></circle>`).join('')+'</g>';
+  return `<svg class="an-fp" data-view="${view==='den'?'den':'loc'}" viewBox="0 0 ${FP.LEN} ${FP.WID}" role="img" aria-label="${ssEsc(aria+(view==='den'?' — density':''))}" style="width:100%;max-width:880px;display:block;margin:0 auto;background:#256e17;border-radius:10px">${FP.art({thirds:!!thirds})}`
+    +`<text x="${FP.LEN/2}" y="6" text-anchor="middle" font-size="4" font-weight="800" fill="#fff" fill-opacity=".8" font-family="Barlow Condensed,sans-serif">${ssEsc(dir)} ▶</text>${marks}</svg>`;
 }
-function anKeyHTML(pairs){ return '<div class="tt-key an-fpkey" style="flex-wrap:wrap;gap:4px 14px;justify-content:center;margin-top:8px">'+pairs.map(p=>`<span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${p[0]};border:1px solid #000;vertical-align:-1px;margin-right:5px"></i>${ssEsc(p[1])}</span>`).join('')+'</div>'; }
+// spot density on the full pitch (metres: LEN x WID): a Gaussian kernel summed on a grid — the shot map's ttDensity, at pitch scale
+function anFpDensity(items, FP, cell, sigma){
+  cell=cell||2.5; sigma=sigma||6;
+  const nx=Math.ceil(FP.LEN/cell), ny=Math.ceil(FP.WID/cell), g=new Float64Array(nx*ny), R=Math.ceil(3*sigma/cell);
+  (items||[]).forEach(k=>{ const px=k.sx*FP.LEN/100, py=k.sy*FP.WID/100, ci=Math.floor(px/cell), cj=Math.floor(py/cell);
+    for(let r=Math.max(0,cj-R);r<=Math.min(ny-1,cj+R);r++) for(let c=Math.max(0,ci-R);c<=Math.min(nx-1,ci+R);c++){
+      const dx=(c+.5)*cell-px, dy=(r+.5)*cell-py; g[r*nx+c]+=Math.exp(-(dx*dx+dy*dy)/(2*sigma*sigma)); } });
+  let max=0; for(let i=0;i<g.length;i++) if(g[i]>max) max=g[i];
+  return {nx, ny, cell, g, max};
+}
+// Locations | Density on a full-pitch card: the choice is kept per card (it survives a redraw of the tab); the switch redraws only the picture
+const AN_FPV={}, AN_FPD={};
+function anFpBox(id, items, dir, aria, thirds, what){
+  AN_FPD[id]={items, dir, aria, thirds}; const v=AN_FPV[id]==='den'?'den':'loc';
+  const b=(k,l)=>`<button type="button" class="${v===k?'on':''}" aria-pressed="${v===k}" data-fpv="${k}" onclick="anFpSet('${id}','${k}')">${l}</button>`;
+  return `<div class="tt-filters an-fpsw" style="justify-content:center;margin-bottom:8px"><div class="tt-fg"><span>VIEW</span><div class="seg" role="group" aria-label="${ssEsc(what)} map view">${b('loc','Locations')}${b('den','Density')}</div></div></div>`
+    +`<div class="tt-pitchbox" data-fpbox="${id}">${anFullPitchSVG(items, dir, aria, thirds, v)}</div>`
+    +`<div class="dnote an-fpdn" style="text-align:center;${v==='den'?'':'display:none'}">${ssEsc('Density: the brighter and redder the area, the more '+what+' there — all '+items.length+' spots counted once each, whatever their colour.')}</div>`;
+}
+function anFpSet(id, v){
+  const d=AN_FPD[id], card=document.getElementById(id); if(!d||!card) return; AN_FPV[id]=v==='den'?'den':'loc';
+  const box=card.querySelector('[data-fpbox]'); if(box) box.innerHTML=anFullPitchSVG(d.items, d.dir, d.aria, d.thirds, AN_FPV[id]);
+  card.querySelectorAll('[data-fpv]').forEach(b=>{ const on=b.dataset.fpv===AN_FPV[id]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on?'true':'false'); });
+  const n=card.querySelector('.an-fpdn'), k=card.querySelector('.an-fpkey'); if(n) n.style.display=AN_FPV[id]==='den'?'':'none'; if(k) k.style.display=AN_FPV[id]==='den'?'none':'';
+}
+if(typeof window!=='undefined') window.anFpSet=anFpSet;
+function anKeyHTML(pairs, id){ return '<div class="tt-key an-fpkey" style="flex-wrap:wrap;gap:4px 14px;justify-content:center;margin-top:8px'+(id&&AN_FPV[id]==='den'?';display:none':'')+'">'+pairs.map(p=>`<span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${p[0]};border:1px solid #000;vertical-align:-1px;margin-right:5px"></i>${ssEsc(p[1])}</span>`).join('')+'</div>'; }
 // Team Trends › scoring: WHERE POSSESSION WAS WON, for / against, across the selected games
 function ttSrcMapHTML(list, T, ag, n){
   const FP=anFP(); if(!FP) return '';
@@ -3056,8 +3088,8 @@ function ttSrcMapHTML(list, T, ag, n){
   if(!loc.length) return `<div class="tt-card tt-empty" id="ttSrcMap">No source has a spot on the pitch yet in ${n===1?'this game':'these '+n+' games'} (${list.length} source tag${list.length===1?'':'s'}). Spots are added in Code Room: the 📍 pop-up as you tag, or 📍 Locate › Sources. A kickout source takes its kickout’s landing (📍 Locate › Kickouts).</div>`;
   const items=loc.map(k=>{ const p=FP.toScreen(k.x, k.y, false); return {sx:p.sx, sy:p.sy, col:(AN_SRC_COL.find(c=>c[0]===k.source)||['','#9ca3af'])[1], hollow:!k.scored, tip:k.source+' · '+(k.scored?'ended in a score':'a shot, no score')+' · won '+FP.metres(k.y)+' m from their own goal'+(k.fromKo?' (where the kickout landed)':'')}; });
   const by=z=>loc.filter(k=>FP.thirdOf(k.y)===z), cell=L=>L.length?L.filter(k=>k.scored).length+' / '+L.length:'–';
-  return `<div class="tt-card" id="ttSrcMap"><div class="tt-pitchbox">${anFullPitchSVG(items, (ag?'OPPOSITION':T.toUpperCase())+' ATTACKING', 'Where possession was won before each shot, '+who+' attacking left to right', false)}</div>`
-    +anKeyHTML(AN_SRC_COL.filter(c=>loc.some(k=>k.source===c[0])).map(c=>[c[1], c[0]]).concat([['#9ca3af','● filled = ended in a score · ○ hollow = a shot, no score']]))
+  return `<div class="tt-card" id="ttSrcMap">${anFpBox('ttSrcMap', items, (ag?'OPPOSITION':T.toUpperCase())+' ATTACKING', 'Where possession was won before each shot, '+who+' attacking left to right', false, 'possessions were won')}`
+    +anKeyHTML(AN_SRC_COL.filter(c=>loc.some(k=>k.source===c[0])).map(c=>[c[1], c[0]]).concat([['#9ca3af','● filled = ended in a score · ○ hollow = a shot, no score']]), 'ttSrcMap')
     +`<div class="dnote" id="ttSrcNote">${ssEsc(loc.length+' of the '+list.length+' tagged sources have a spot'+(miss?' ('+miss+' do not)':'')+'. Scores / shots from possessions won in the attacking third '+cell(by('ATTACKING THIRD'))+' · middle third '+cell(by('MIDDLE THIRD'))+' · defensive third '+cell(by('DEFENSIVE THIRD'))+' (thirds change at the 45 m lines).')}</div></div>`;
 }
 // Team Trends › turnovers: the SPOTS of the turnovers behind the Won | Lost switch
@@ -3070,8 +3102,8 @@ function tvSpotsHTML(R, V){
   const items=loc.map(o=>{ const k=o.k, mine=ssUC(k.loser)===ssUC(T), p=FP.toScreen(o.p.x, o.p.y, !mine);   // T attacking right: T's own spots as stored, the opposition's turned round
     return {sx:p.sx, sy:p.sy, col:AN_COST.find(c=>c[0]===cost(k))[1], hollow:false, tip:(V.res==='won'?'Won':'Lost')+' · '+(k.type&&k.type!=='X'?(SS_TO_TYPES.find(t=>t[0]===k.type)||['',''])[1]:'type not tagged')+' · '+tvFollowTxt(k)}; });
   const used=AN_COST.filter(c=>loc.some(o=>cost(o.k)===c[0]));
-  return `<div class="tt-card" id="tvSpots"><h4 class="td-ct">THE SPOTS <small>${loc.length} of the ${all.length} turnovers ${V.res} have one · ${ssEsc(T)} attacking left to right</small></h4><div class="tt-pitchbox">${anFullPitchSVG(items, T.toUpperCase()+' ATTACKING', 'Turnovers '+V.res+' by '+T+' on the full pitch', true)}</div>`
-    +anKeyHTML(used.map(c=>[c[1], c[2]]))
+  return `<div class="tt-card" id="tvSpots"><h4 class="td-ct">THE SPOTS <small>${loc.length} of the ${all.length} turnovers ${V.res} have one · ${ssEsc(T)} attacking left to right</small></h4>${anFpBox('tvSpots', items, T.toUpperCase()+' ATTACKING', 'Turnovers '+V.res+' by '+T+' on the full pitch', true, 'turnovers were '+V.res)}`
+    +anKeyHTML(used.map(c=>[c[1], c[2]]), 'tvSpots')
     +`<div class="dnote">${ssEsc('Each dot is where the ball was '+V.res+', coloured by what '+(V.res==='won'?T:'the opposition')+' got from it (from the shot / score source tags). The thirds change at the 45 m lines. Hover a dot for its details.')}</div></div>`;
 }
 function ttCompute(T, games, basis, bundleOf, pick){
