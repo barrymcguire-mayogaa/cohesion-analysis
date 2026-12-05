@@ -5887,8 +5887,9 @@ function mmStarts(meta, events){
     if(ev[k]==null||t<ev[k]) ev[k]=t;
     if(isTI(e)&&(ti[k]==null||t<ti[k])) ti[k]=t; });
   let h1=ti.h1, h2=ti.h2;
-  if(h1!=null&&h2==null){   // halves not marked: the 2nd half = the next throw-in well after the 1st
-    (events||[]).forEach(e=>{ if(!e||!isTI(e)) return; const k=mmPeriodOf(e.half); if(k==='e1'||k==='e2') return; const t=tOf(e); if(t>h1+1200&&(h2==null||t<h2)) h2=t; });
+  if(h1!=null&&h2==null){   // halves not marked: the 2nd half = the next throw-in well after the 1st (a full half later: = sbHalves)
+    const gap=((typeof COH_HALF_MIN!=='undefined'&&typeof cohGameLevel==='function'&&COH_HALF_MIN[cohGameLevel(G)])||20)*60;
+    (events||[]).forEach(e=>{ if(!e||!isTI(e)) return; const k=mmPeriodOf(e.half); if(k==='e1'||k==='e2') return; const t=tOf(e); if(t>=h1+gap&&(h2==null||t<h2)) h2=t; });
     if(h2==null) h2=ev.h2;
   }
   if(h1==null){

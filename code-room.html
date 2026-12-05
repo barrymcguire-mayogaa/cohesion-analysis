@@ -1214,10 +1214,14 @@ function sbHalves(){
     const t=(e.driveT??e.start)??0;
     const k=sbPeriodOf(e.half); if(k==='e1'||k==='e2') return;   // extra time has its own clock (sbET)
     if(k==='h2'){ t2=(t2==null||t<t2)?t:t2; } else { t1=(t1==null||t<t1)?t:t1; } });
+  // "Well after" = a full half later (county 35, club 30 minutes — cohesion-periods.js, the same rule that moves the period on
+  // at a throw-in: crTiNextPeriod). It was 20 minutes, so a throw-up ball tagged THROW-IN 20+ minutes into the 1st half made
+  // the clock read "2H" from there until the real 2nd-half throw-in (Barry, 5 Dec 2026).
   if(t1!=null&&t2==null){ // halves not marked: 2nd = the next throw-in well after the 1st
+    const gap=((typeof COH_HALF_MIN!=='undefined'&&typeof cohGameLevel==='function'&&COH_HALF_MIN[cohGameLevel(GAME)])||20)*60;
     let c=null; EVENTS.forEach(e=>{ if(!/THROW.?IN$/i.test(String(e.code||''))) return;
       const k=sbPeriodOf(e.half); if(k==='e1'||k==='e2') return;   // an ET throw-in is never the 2nd-half start
-      const t=(e.driveT??e.start)??0; if(t>t1+1200&&(c==null||t<c)) c=t; });
+      const t=(e.driveT??e.start)??0; if(t>=t1+gap&&(c==null||t<c)) c=t; });
     t2=c;
   }
   if(t1!=null) return { h1:t1, h2:t2 };
