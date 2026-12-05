@@ -267,20 +267,21 @@ function draw(){
       +'<td class="em">'+(m.last_sign_in_at?esc(fmtWhen(m.last_sign_in_at)):m.status==='accepted'?'not recorded':'')+'</td>'
       +'<td class="acts">'+(removed?'':'<button class="sec-btn" data-act="edit">Edit</button> '
         +(m.status==='invited'||m.status==='no-account'?'<button class="sec-btn" data-act="resend">'+(m.status==='invited'?'Resend invite':'Invite again')+'</button> ':'')
+        +(m.status==='accepted'?'<button class="sec-btn" data-act="reset" title="Emails them a link to choose a new password">Reset password</button> ':'')
         +'<button class="sec-btn danger" data-act="remove"'+(self?' disabled title="You can\'t remove yourself"':'')+'>Remove access</button>')+'</td></tr>';
   }).join('') || '<tr><td colspan="10" style="color:var(--t3);padding:18px;">No one matches.</td></tr>';
 }
 $('tbody').addEventListener('click', e=>{
   const b=e.target.closest&&e.target.closest('[data-act]'); if(!b||b.disabled) return;
   const m=MEMBERS.find(x=>x.user_id===b.closest('tr').dataset.uid); if(!m) return;
-  if(b.dataset.act==='edit') openEdit(m); else if(b.dataset.act==='resend') resend(m, b); else if(b.dataset.act==='remove') removeAccess(m, b);
+  if(b.dataset.act==='edit') openEdit(m); else if(b.dataset.act==='resend') resend(m, b); else if(b.dataset.act==='reset') resetPw(m, b); else if(b.dataset.act==='remove') removeAccess(m, b);
 });
 ['search','fSection','fRole','fRemoved'].forEach(id=>$(id).addEventListener(id==='search'?'input':'change', draw));
 
 async function loadAudit(){
   try{
     const j=await api({action:'audit', limit:200});
-    const L={invite:'invited', update:'changed', resend:'re-sent the invitation to', remove:'removed the access of', link:'linked', unlink:'unlinked'};
+    const L={invite:'invited', update:'changed', resend:'re-sent the invitation to', reset:'sent a password-reset email to', remove:'removed the access of', link:'linked', unlink:'unlinked'};
     $('auditBox').innerHTML=(j.entries||[]).map(a=>{ const d=a.detail||{}; let x='';
       if(a.action==='update'){ const p=[]; if(d.roles) p.push('roles '+(d.roles.from||[]).join(', ')+' → '+(d.roles.to||[]).join(', ')); if(d.changed&&d.changed.length) p.push(d.changed.join(', ')); x=p.length?' ('+p.join('; ')+')':''; }
       else if(a.action==='invite') x=d.roles&&d.roles.length?' as '+d.roles.join(', '):'';
@@ -351,6 +352,13 @@ async function resend(m, b){
   b.disabled=true;
   try{ const j=await api({action:'resend', user_id:m.user_id}); const i=MEMBERS.indexOf(m); MEMBERS[i]=Object.assign({}, m, j.member, {phone:j.member.phone||m.phone}); draw(); loadAudit(); flash('A new invitation was sent to '+m.email+'.'); }
   catch(e){ showErr(e.message); b.disabled=false; }
+}
+async function resetPw(m, b){
+  if(!confirm('Email '+m.email+' a link to choose a new password?\n\nTheir current password keeps working until they use the link.')) return;
+  b.disabled=true;
+  try{ await api({action:'reset', user_id:m.user_id}); loadAudit(); flash('A password-reset email was sent to '+m.email+'.'); }
+  catch(e){ showErr(e.message); }
+  b.disabled=false;
 }
 async function removeAccess(m, b){
   if(!confirm('Remove '+m.name+' ('+m.email+') from COHESION?\n\nTheir Netlify Identity account is deleted: they can no longer sign in. Their details stay here, marked removed, for the record. This cannot be undone — to bring them back, add them again.')) return;

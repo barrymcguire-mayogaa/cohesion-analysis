@@ -14,6 +14,7 @@
  *                                                                the team_members row -> { member }
  *   { action:'update', user_id, roles?, details? }            -> { member }
  *   { action:'resend', user_id }                              -> a new invitation email (invited, not yet accepted)
+ *   { action:'reset', user_id }                               -> a password-reset email (accepted users only)
  *   { action:'remove', user_id }                              -> deletes the Identity user, marks the row 'removed'
  *   { action:'knownPlayers', team, section }                  -> { players:[{key, name, n}] } (team sheets + tagged names)
  *   { action:'link', user_id, team, section, player:{name} }  -> links the person to his name in the stats -> { link, how }
@@ -43,7 +44,7 @@ const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SER
 const json = (statusCode, o) => ({ statusCode, body: JSON.stringify(o) });
 const bad = msg => json(400, { error: msg });
 const SETUP = 'team tables not set up — run supabase/team_members.sql';
-const ADMIN_ACTIONS = ['list', 'invite', 'update', 'resend', 'remove', 'knownPlayers', 'link', 'unlink', 'audit'];
+const ADMIN_ACTIONS = ['list', 'invite', 'update', 'resend', 'reset', 'remove', 'knownPlayers', 'link', 'unlink', 'audit'];
 const MEMBER_ACTIONS = ['people', 'me'];
 const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
 const PUBLIC_COLS = 'user_id, name, position, squad_number, club, team, section, link_team, link_section, link_player_key, link_player_name, status';
@@ -291,6 +292,16 @@ exports.handler = async (event, context) => {
       }
       if (detail.roles || detail.changed.length) await audit(who, 'update', target, detail);
       return json(200, { ok: true, member: memberView(u, saved) });
+    }
+
+    if (action === 'reset') {
+      if (row && row.status === 'removed') return json(409, { error: 'This person\'s access was removed — add them again to invite them' });
+      if (!u) return json(409, { error: target.email + ' has no account yet — use Invite again' });
+      if (!u.confirmed_at) return json(409, { error: target.email + ' has not accepted the invitation yet, so there is no password to reset — use Resend invite' });
+      const rc = await IA.recover(idn, target.email);
+      if (!rc.ok) { await audit(who, 'reset', target, { failed: rc.error }); return idFail(rc); }
+      await audit(who, 'reset', target, {});
+      return json(200, { ok: true });
     }
 
     if (action === 'resend') {

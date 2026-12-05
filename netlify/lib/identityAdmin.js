@@ -72,4 +72,7 @@ function rolesOfUser(u) {
 // invited (has not set a password yet) | accepted
 function statusOfUser(u) { return u && u.confirmed_at ? 'accepted' : 'invited'; }
 
-module.exports = { identityOf, listUsers, getUser, updateUser, deleteUser, invite, rolesOfUser, statusOfUser, NOT_AVAILABLE };
+// GoTrue's own password-recovery email (api/recover.go): the same email as 'Forgot password' on the sign-in page. It
+// changes nothing on the account — the old password works until the link in the email is used.
+const recover = (idn, email) => call(idn, 'POST', '/recover', { email });
+module.exports = { identityOf, listUsers, getUser, updateUser, deleteUser, invite, recover, rolesOfUser, statusOfUser, NOT_AVAILABLE };
