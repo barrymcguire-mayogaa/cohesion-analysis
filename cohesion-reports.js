@@ -827,7 +827,10 @@ const RP_CSS=`
   body.rp-printing #rpPrint{display:block !important;}
   body:not(.rp-printing) #rpPrint{display:none !important;}
   body.rp-printing{background:#fff !important;margin:0 !important;}
-  body.rp-printing #rpPrint .rp-page{zoom:1;box-shadow:none;}
+  /* Safari printed a blank sheet after every page (Barry's Offaly Team Report PDF, 5 Dec 2026: 30 sheets for 15 pages): a box
+     exactly the sheet's height (297mm) rounds a fraction over the sheet there and the overflow becomes its own sheet. One
+     millimetre shorter fits; same fix as the Panel Print-out. */
+  body.rp-printing #rpPrint .rp-page{zoom:1;box-shadow:none;height:296mm;break-inside:avoid;page-break-inside:avoid;}
 }
 @media (max-width:600px){ .rp-fg select{min-width:0;width:100%;} #pane-reports .rp-ctl .fg{flex:1 1 100%;} }
 `;
