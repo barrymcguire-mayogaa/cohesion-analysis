@@ -1898,7 +1898,7 @@ function crStatsRowEvents(label, side, toZone){
   const G=crSv.G, sup=e=>G.giSup(e), up=s=>String(s||'').toUpperCase(), L=e=>e.labels||{};
   const other=side==='h'?'a':'h', evs=EVENTS.filter(crStatsInPer), of=(s,re)=>evs.filter(e=>crStatsSideOf(e)===s&&re.test(e.code||''));
   const shotOut=e=>up(L(e)['Shot Outcomes']||L(e)['ShotOutcome']||L(e)['Outcome']||e.outcome);
-  const scored=e=>{ const k=shotOut(e); return (k.includes('POINT')||k.includes('GOAL'))&&!k.includes('DISALLOWED')&&!k.includes('ATTEMPT'); };
+  const scored=e=>{ const k=shotOut(e); return (k.includes('POINT')||k.includes('GOAL'))&&!/DIS+AL+OW/.test(k)&&!k.includes('ATTEMPT'); };
   const koOut=e=>up(L(e)['Kickout Outcomes']||L(e)['KickoutOutcome']||L(e)['PO_Result']||e.outcome);
   const ko=s=>of(s,/KICKOUT|\bKO\b/i).filter(e=>koOut(e)&&!sup(e));
   const koWon=(out,s)=>{ const K=up(out).trim(), own=crTeamOf(s==='h'?'home':'away'), opp=crTeamOf(s==='h'?'away':'home');

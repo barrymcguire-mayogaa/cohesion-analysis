@@ -435,7 +435,7 @@ function dashXpLevel(){ const s=String(GAME.section||GAME.level||'').toLowerCase
 function dashShotPts(e){
   const L=e.labels||{};
   const k=String(L['Shot Outcomes']||L['ShotOutcome']||L['Outcome']||e.outcome||'').toUpperCase();
-  if(!((k.includes('POINT')||k.includes('GOAL'))&&!k.includes('DISALLOWED')&&!k.includes('ATTEMPT'))) return 0;
+  if(!((k.includes('POINT')||k.includes('GOAL'))&&!/DIS+AL+OW/.test(k)&&!k.includes('ATTEMPT'))) return 0;
   return k.includes('GOAL')?3:(k.includes('2 POINT')||k.includes('TWO'))?2:1;
 }
 function dashXpAll(){
@@ -653,7 +653,7 @@ function dashComputeStats(){
   const of=(s,re)=>ALL.filter(e=>statSide(e)===s&&re.test(e.code||''));
   const SHOT=/SHOT (OPEN|DEAD)/i;
   const shotOut=e=>up((e.labels||{})['Shot Outcomes']||(e.labels||{})['ShotOutcome']||(e.labels||{})['Outcome']||e.outcome||'');
-  const isScoreOut=k=>(k.includes('POINT')||k.includes('GOAL'))&&!k.includes('DISALLOWED')&&!k.includes('ATTEMPT');
+  const isScoreOut=k=>(k.includes('POINT')||k.includes('GOAL'))&&!/DIS+AL+OW/.test(k)&&!k.includes('ATTEMPT');
   const shots=s=>of(s,SHOT);
   const scored=s=>shots(s).filter(e=>isScoreOut(shotOut(e)));
   const scoreOf=s=>{ let g=0,p=0;
@@ -957,7 +957,7 @@ function dashMomentumData(){
     const m=cum(e); if(m==null) return;
     if(/SHOT (OPEN|DEAD)/i.test(e.code||'')){
       const k=shotOut(e);
-      if((k.includes('POINT')||k.includes('GOAL'))&&!k.includes('DISALLOWED')&&!k.includes('ATTEMPT')){
+      if((k.includes('POINT')||k.includes('GOAL'))&&!/DIS+AL+OW/.test(k)&&!k.includes('ATTEMPT')){
         const v=k.includes('GOAL')?5:(k.includes('2 POINT')||k.includes('TWO'))?4:3;
         items.push({s,m,v,kind:v===5?'goal':v===4?'2pt':'1pt'});
       } else items.push({s,m,v:2});
@@ -1133,7 +1133,7 @@ function dashMapData(){
     if(/SHOT (OPEN|DEAD)/i.test(e.code||'')){
       const k=up((e.labels||{})['Shot Outcomes']||(e.labels||{})['Outcome']||e.outcome||'');
       const att=up((e.labels||{})['Shot Attempts']||'');
-      const scored=(k.includes('POINT')||k.includes('GOAL'))&&!k.includes('DISALLOWED')&&!k.includes('ATTEMPT');
+      const scored=(k.includes('POINT')||k.includes('GOAL'))&&!/DIS+AL+OW/.test(k)&&!k.includes('ATTEMPT');
       const shape=(att.includes('GOAL')||k==='GOAL')?'tri':(att.includes('2')||k.includes('2 POINT')||k.includes('TWO'))?'dia':'cir';
       const co=dashCoordOf(e);
       const db=/SHOT DEAD/i.test(e.code||'');
@@ -1307,7 +1307,7 @@ function dashBuildShotMixCanvas(hHex,aHex){
   const mix=s=>{ const m={scored:0,wide:0,short:0,blocked:0,other:0};
     ALL.forEach(e=>{ if(statSide(e)!==s||!/SHOT (OPEN|DEAD)/i.test(e.code||'')) return;
       const k=up((e.labels||{})['Shot Outcomes']||e.outcome||'');
-      if((k.includes('POINT')||k.includes('GOAL'))&&!k.includes('DISALLOWED')&&!k.includes('ATTEMPT')) m.scored++;
+      if((k.includes('POINT')||k.includes('GOAL'))&&!/DIS+AL+OW/.test(k)&&!k.includes('ATTEMPT')) m.scored++;
       else if(k.includes('WIDE')||k.includes('45')) m.wide++;
       else if(k.includes('SHORT')) m.short++;
       else if(k.includes('BLOCK')||k.includes('SAVE')||k.includes('WOODWORK')||k.includes('POST')) m.blocked++;
@@ -1458,7 +1458,7 @@ function dashPlayerDetails(side){
     if(/SHOT (OPEN|DEAD)/i.test(e.code||'')){
       p.shots++;
       const k=outOf(e);
-      if(k.includes('DISALLOWED')||k.includes('ATTEMPT')){}
+      if(/DIS+AL+OW/.test(k)||k.includes('ATTEMPT')){}
       else if(k.includes('GOAL')) p.g++;
       else if(k.includes('2 POINT')||k.includes('TWO')) p.pts+=2;
       else if(k.includes('POINT')) p.pts++;
@@ -1546,7 +1546,7 @@ async function dashExportPDF(){
         p.shots++;
         const xv=dashXpOf(e); if(xv!=null){ p.xp+=xv; p.xn++; }
         const k=outOf(e);
-        if(k.includes('DISALLOWED')||k.includes('ATTEMPT')){}
+        if(/DIS+AL+OW/.test(k)||k.includes('ATTEMPT')){}
         else if(k.includes('GOAL')){p.g++;p.scored++;}
         else if(k.includes('2 POINT')||k.includes('TWO')){p.p2++;p.scored++;}
         else if(k.includes('POINT')){p.p1++;p.scored++;}
@@ -1976,7 +1976,7 @@ function dashInfographicData(S){
   const D={h:{},a:{}};
   // shots — PSR = scored / shots; scored = a point, 2-pointer or goal
   const shotOut=e=>up(lab(e,'Shot Outcomes')||lab(e,'ShotOutcome')||lab(e,'Outcome')||e.outcome);
-  const isScored=k=>(k.includes('POINT')||k.includes('GOAL'))&&!k.includes('DISALLOWED')&&!k.includes('ATTEMPT');
+  const isScored=k=>(k.includes('POINT')||k.includes('GOAL'))&&!/DIS+AL+OW/.test(k)&&!k.includes('ATTEMPT');
   const shots=ev.filter(x=>/SHOT (OPEN|DEAD)/.test(x.c)).map(x=>{
     const out=shotOut(x.e), att=up(lab(x.e,'Shot Attempts')), sc=isScored(out);
     const v=!sc?0:out.includes('GOAL')?3:(out.includes('2 POINT')||out.includes('TWO'))?2:1;
