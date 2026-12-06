@@ -2150,6 +2150,7 @@ function anSetTab(tab, sub){
   TAB=AN_MINE?'player-dash':AN_TABS.includes(tab)?tab:'overview';   // MY CLUB GAMES: this tab only
   if(TT_SUBS.includes(sub)) TT_SUB=sub;
   document.body.dataset.tab=TAB; document.body.dataset.sub=TT_SUB;
+  try{ if(typeof GAMES!=='undefined'&&GAMES&&GAMES.length) renderGamesList(); }catch(_){ }   // the list follows the tab: the chosen team's games, or every game on Compare
   document.querySelectorAll('#tabs a').forEach(a=>{ const on=a.dataset.tab===TAB; a.classList.toggle('on',on); if(on) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
   document.querySelectorAll('#ttTabs a').forEach(a=>{ const on=a.dataset.sub===TT_SUB; a.classList.toggle('on',on); if(on) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
   anSyncBasis();
@@ -2240,8 +2241,13 @@ function typeSelectHTML(g){
     +`<option value="" ${cur?'':'selected'}>Auto: ${ssEsc(ssTypeLabel(ssAutoType(g)))}</option>`
     +SS_TYPES.map(t=>`<option value="${t.k}" ${cur===t.k?'selected':''}>${ssEsc(t.label)}</option>`).join('')+'</select>';
 }
-function applyFilters(){
-  const fg=filteredGames();
+// "Games included" lists only the chosen TEAM's games on the tabs that have a TEAM box (Barry, 6 Dec 2026); Compare keeps every game.
+// Only the LIST is cut: the figures still come from selectedGames(), which each tab already cuts to its team.
+function gListGames(){ const fg=filteredGames(), s=ssEl('fTeamO'), T=s&&s.value;
+  return (T&&(TAB==='overview'||TAB==='match-reports'||TAB==='team-trends'||TAB==='momentum'||TAB==='players'))?fg.filter(g=>ssTeamIn(g,T)):fg; }
+function applyFilters(){ refreshTeams(); renderGamesList(); }
+function renderGamesList(){
+  const fg=gListGames();
   const nSel=fg.filter(g=>!EXCLUDED.has(g.id)).length;
   ssEl('gCount').textContent=nSel===fg.length?String(fg.length):nSel+' of '+fg.length;
   ssEl('gList').innerHTML=fg.map(g=>{
@@ -2250,10 +2256,10 @@ function applyFilters(){
       +`<span class="tbadge" style="--tc:${ssTypeDef(k).col}">${ssEsc(ssTypeLabel(k).toUpperCase())}</span>`
       +(src==='auto'?'':`<span class="tsrc">${src}</span>`)+typeSelectHTML(g)+'</div>';
   }).join('')||'<div class="gitem">No games match.</div>';
-  ssEl('gNote').textContent=ssSetsActive()?'Sets draw only from ticked games.':'';
-  refreshTeams();
+  const hid=filteredGames().filter(g=>EXCLUDED.has(g.id)&&!fg.includes(g)).length;   // unticked games of another team are not in this list — say so, or they could never be found again
+  ssEl('gNote').textContent=ssSetsActive()?'Sets draw only from ticked games.':hid?hid+' unticked game'+(hid===1?'':'s')+' of other teams '+(hid===1?'is':'are')+' not listed here — Reset filters ticks every game again.':'';
 }
-function gamesAll(on){ filteredGames().forEach(g=>{ if(on) EXCLUDED.delete(g.id); else EXCLUDED.add(g.id); }); applyFilters(); }
+function gamesAll(on){ gListGames().forEach(g=>{ if(on) EXCLUDED.delete(g.id); else EXCLUDED.add(g.id); }); applyFilters(); }
 function toggleGame(el){ const id=el.dataset.id; if(el.checked) EXCLUDED.delete(id); else EXCLUDED.add(id); applyFilters(); }
 async function setGameType(el){
   const id=el.dataset.id, key=ssNormType(el.value)||'';
@@ -2944,7 +2950,7 @@ async function ovRun(){
   body.innerHTML=ovHTML(OV_LAST);
 }
 function ovInit(){
-  const s=ssEl('fTeamO'); if(s) s.addEventListener('change', ()=>{ ovStore('cohesion_analysis_team', s.value); ovSchedule(); mrSchedule(); ttSchedule(); mmSchedule(); pySchedule(); if(typeof pdSchedule==='function') pdSchedule(); });
+  const s=ssEl('fTeamO'); if(s) s.addEventListener('change', ()=>{ ovStore('cohesion_analysis_team', s.value); renderGamesList(); ovSchedule(); mrSchedule(); ttSchedule(); mmSchedule(); pySchedule(); if(typeof pdSchedule==='function') pdSchedule(); });
   document.querySelectorAll('#ovBasis button').forEach(b=>b.addEventListener('click', ()=>anSetBasis(b.dataset.basis)));
 }
 // ═══════════════════════════════════════════════════════════════
