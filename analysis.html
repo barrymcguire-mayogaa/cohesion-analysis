@@ -1896,7 +1896,7 @@ function ssFoulRows(events, T, O, skip){
 }
 function ssDefendTally(meta, events, T, O, g, skip, shotMode){
   ['fouls','foulsDEF','foulsMID','foulsATT','foulsLoc','foulsInPoss','foulsDissent','fouls50','foulsBreach','foulsDupDropped',
-   'cards','cardY','cardB','cardR','cardX','tackles','tklContact','tklCoD','tklFoul','tklFree','tklOther'].forEach(k=>g[k]=0);
+   'cards','cardY','cardB','cardR','cardX','tackles','tklNeg','tklMiss','tklContact','tklCoD','tklFoul','tklFree','tklOther'].forEach(k=>g[k]=0);
   let anyFoul=false, anyCard=false, anyTackle=false, rawFouls=0;
   const fr=ssFoulRows(events, T, O, skip);
   fr.forEach(r=>{ anyFoul=true; if(r.side!=='T') return;
@@ -1909,13 +1909,17 @@ function ssDefendTally(meta, events, T, O, g, skip, shotMode){
     if(ssIsFoul(e)){ if(mineT) rawFouls++; return; }
     if(ssIsCard(e)){ anyCard=true; if(!mineT) return; g.cards++;
       const K=ssUC(ssLblCI(e,['Card Outcomes','Card Outcome','Card'])); g[/YELLOW/.test(K)?'cardY':/BLACK/.test(K)?'cardB':/RED/.test(K)?'cardR':'cardX']++; return; }
-    if(ssIsTackle(e)){ anyTackle=true; if(!mineT) return; g.tackles++;
-      const K=ssUC(ssLblCI(e,['Tackle Outcomes','Tackle Outcome'])||(/TACKLE/.test(ssUC(e.category))?e.outcome:''));
-      g[/FREE CONCEDED/.test(K)?'tklFree':/FOUL CONCEDED/.test(K)?'tklFoul':/CHANGE OF DIRECTION/.test(K)?'tklCoD':/CONTACT/.test(K)?'tklContact':'tklOther']++; return; }
+    if(ssIsTackle(e)){ anyTackle=true; if(!mineT) return;
+      // Dec 2026 (Barry): a tackle can hold several outcomes; with a negative one (Missed Tackle, Foul Conceded = the
+      // older Tackle Free Conceded) it is a NEGATIVE tackle and is not in the team's tackles (cohTackleNeg)
+      const V=cohTackleVals(e), neg=cohTackleNeg(e);
+      if(neg) g.tklNeg++; else g.tackles++;
+      if(V.includes('CONTACT')) g.tklContact++; if(V.includes('CHANGE OF DIRECTION')) g.tklCoD++; if(V.includes('FOUL CONCEDED')) g.tklFoul++; if(V.includes('MISSED TACKLE')) g.tklMiss++;
+      if(!V.length) g.tklOther++; return; }
   });
   g.foulsDupDropped=rawFouls-g.fouls;
   g.foulGames=anyFoul?1:0; g.cardGames=anyCard?1:0; g.tackleGames=anyTackle?1:0;
-  g.tklOutGames=(g.tklContact+g.tklCoD+g.tklFoul+g.tklFree)>0?1:0;   // the team's tackles carry an outcome in this game
+  g.tklOutGames=(g.tklContact+g.tklCoD+g.tklFoul+g.tklMiss)>0?1:0;   // the team's tackles carry an outcome in this game
   // shot pressure on T's OWN shots, by level, with the attempt-type split
   // (1-point attempt scored = a point, 2-point = a 2-pointer, goal = a goal; AU / SU = no attempt label, any score)
   SS_PRESS.forEach(p=>SS_PRESS_FIELDS.forEach(f=>g['pr'+p[0]+f]=0));
@@ -3555,10 +3559,10 @@ function tdKpis(a, n, basis){
   const tk=a.tackleGames>0?a.tackles/a.tackleGames:null, to=a.toGames>0?a.toWon/a.toGames:null, fl=a.foulGames>0?a.fouls/a.foulGames:null;
   const toT=a.toGames>0?a.toWon:null, flT=a.foulGames>0?a.fouls:null;
   // the tackle-outcome split, only when games carry 'Tackle Outcomes'
-  const tkTagged=(a.tklContact||0)+(a.tklCoD||0)+(a.tklFoul||0)+(a.tklFree||0);
-  const split=(tk!=null&&(a.tklOutGames||0)>0)?{tagged:tkTagged, total:a.tackles||0, games:a.tklOutGames, n,
-    rows:[['contact','Contact',a.tklContact||0],['cod','Change of direction',a.tklCoD||0],['foul','Foul conceded',a.tklFoul||0]].concat(a.tklFree?[['free','Tackle free conceded',a.tklFree]]:[]).map(r=>({k:r[0], label:r[1], n:r[2], pct:ovPct(r[2], tkTagged)})),
-    note:'Outcome of '+tkTagged+' of '+(a.tackles||0)+' tackle'+(a.tackles===1?'':'s')+' · '+ovFromNote(a.tklOutGames, n)}:null;
+  const tkAll=(a.tackles||0)+(a.tklNeg||0), tkTagged=tkAll-(a.tklOther||0), tkNeg=a.tklNeg||0;   // tackle rows · those with an outcome · the negative ones (not in the tackles)
+  const split=(tk!=null&&(a.tklOutGames||0)>0)?{tagged:tkTagged, total:tkAll, games:a.tklOutGames, n, neg:tkNeg,
+    rows:[['contact','Contact',a.tklContact||0],['cod','Change of direction',a.tklCoD||0],['foul','Foul conceded (negative)',a.tklFoul||0],['miss','Missed tackle (negative)',a.tklMiss||0]].filter(r=>r[2]||r[0]==='contact'||r[0]==='cod').map(r=>({k:r[0], label:r[1], n:r[2], pct:ovPct(r[2], tkTagged)})),
+    note:'Outcome of '+tkTagged+' of '+tkAll+' tackle row'+(tkAll===1?'':'s')+(tkNeg?' · '+tkNeg+' negative (missed or foul conceded), not counted in the tackles':'')+' · '+ovFromNote(a.tklOutGames, n)}:null;
   return [
     Object.assign(kpi('tackles','AVG TACKLES / GAME', tk, pg(tk), (a.tackles||0)+' tackle'+(a.tackles===1?'':'s'), 'tackleGames'), {split}),
     kpi('toAvg','AVG TOs WON / GAME', to, pg(to), 'in-play turnovers', 'toGames'),
@@ -7565,6 +7569,38 @@ function pyTableHTML(R, S, sel, shown, col){
     +`<div class="dnote">${ssEsc('1pt, 2pt and Goal are scores of that value; OP and DB are scores from open play and from a dead ball; Total is the number of scores. Assists are scores by a team-mate that name the player in the Assist tag, or in the score’s SCORE ASSIST row (Sportscode). xPts/Game is the player’s expected points divided by the games in which he took at least one shot that xP can rate (a shot with a location and an attempt type). Scoring % is scores ÷ shots. Names that differ only in letter case, spacing or apostrophes are one player.'+(R.noPlayer?' '+R.noPlayer+' shot'+(R.noPlayer===1?' has':'s have')+' no player tagged and '+(R.noPlayer===1?'is':'are')+' in no row.':'')+' No source records possessions per player, so there is no Possessions column. Click a column to sort, a row to select the player.')}</div></div>`;
 }
 // GAME INVOLVEMENT: the table (one row per player with involvement rows) and the selected player's breakdown.
+// ATTACKS AND TACKLES PER PLAYER (Dec 2026, Barry) — from the team's own ATTACKS and TACKLE rows (cohesion-labels.js
+// cohPlayerTeamRows: the rule Code Room › Stats uses), added up over the selection's games. Attacks: as Player 1 (the
+// row's player), by type and side, and Received (as 'Attack Player 2'). Tackles: a tackle with a negative outcome
+// (Missed Tackle, Foul Conceded) is a NEGATIVE tackle and is not in Tackles. Not in My club games.
+let PY_TR=null;
+function pyTeamRows(T, games, bundleOf){
+  const A=new Map(), K=new Map(); let nA=0, nK=0;
+  const add=(m, r, mk, sum)=>{ const k=pyKey(r.name); let x=m.get(k); if(!x){ x=Object.assign({key:k, names:{}, gs:0}, mk()); m.set(k, x); } x.names[r.name]=(x.names[r.name]||0)+1; x.gs++; sum(x, r); };
+  const addMap=(to, from)=>Object.keys(from||{}).forEach(k=>{ to[k]=(to[k]||0)+from[k]; });
+  ovTeamGames(games, T).forEach(g=>{ const b=bundleOf(g.id); if(!b||!Array.isArray(b.events)) return;
+    const R=cohPlayerTeamRows(b.events), at=R.attacks.filter(r=>r.team===T), tk=R.tackles.filter(r=>r.team===T);
+    if(at.length) nA++; if(tk.length) nK++;
+    at.forEach(r=>add(A, r, ()=>({attacks:0, received:0, type:{}, side:{}}), (x,r)=>{ x.attacks+=r.attacks; x.received+=r.received; addMap(x.type, r.type); addMap(x.side, r.side); }));
+    tk.forEach(r=>add(K, r, ()=>({tackles:0, neg:0, out:{}}), (x,r)=>{ x.tackles+=r.tackles; x.neg+=r.neg; addMap(x.out, r.out); })); });
+  const fin=m=>[...m.values()].map(x=>{ x.name=pyBestName(x.names); delete x.names; return x; });
+  return {team:T, nA, nK, attacks:fin(A).sort((a,b)=>(b.attacks+b.received)-(a.attacks+a.received)||a.name.localeCompare(b.name)), tackles:fin(K).sort((a,b)=>(b.tackles+b.neg)-(a.tackles+a.neg)||a.name.localeCompare(b.name))};
+}
+function pyTeamRowsHTML(R){
+  if(!R||(!R.attacks.length&&!R.tackles.length)) return '';
+  const n=v=>`<td class="${v?'':'na'}">${v||0}</td>`, cap=t=>t.charAt(0)+t.slice(1).toLowerCase();
+  const tab=(id, heads, rows)=>`<div class="tt-card py-tabcard"><div class="py-scroll"><table class="py-tab py-itab" id="${id}"><thead><tr><th class="py-n" scope="col">Player Name</th><th scope="col">Games</th>`+heads.map(h=>`<th scope="col"${h[1]?` title="${ssEsc(h[1])}"`:''}>${ssEsc(h[0])}</th>`).join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div></div>';
+  let h='';
+  if(R.attacks.length) h+=`<h2 class="ov-h">PLAYER ATTACKS</h2><div class="py-ihead"><span class="py-ifrom">${ssEsc('From '+pyGames(R.nA)+' with a player on an ATTACKS row')}</span></div>`
+    +tab('pyAtkTab', [['Attacks','As Player 1: he carried the ball or gave the pass']].concat(COH_ATTACK_TYPES.map(t=>[t,''])).concat(COH_ATTACK_SIDES.map(t=>[t,'Attack Side'])).concat([['Received','As Player 2: he received the hand pass or kick pass']]),
+      R.attacks.map(r=>`<tr><td class="py-n">${ssEsc(r.name)}</td>${n(r.gs)}<td class="py-tot${r.attacks?'':' na'}">${r.attacks}</td>`+COH_ATTACK_TYPES.map(t=>n(r.type[t])).join('')+COH_ATTACK_SIDES.map(t=>n(r.side[t])).join('')+n(r.received)+'</tr>').join(''))
+    +`<div class="dnote">An attack is counted for Player 1 — the player on the ATTACKS row, who carried the ball or gave the pass. Received counts the attacks where he is Attack Player 2. An attack with no type or side adds to Attacks only.</div>`;
+  if(R.tackles.length) h+=`<h2 class="ov-h">PLAYER TACKLES</h2><div class="py-ihead"><span class="py-ifrom">${ssEsc('From '+pyGames(R.nK)+' with a player on a TACKLE row')}</span></div>`
+    +tab('pyTklTab', [['Tackles','Tackles with no negative outcome; a tackle with no outcome counts'],['Negative','Tackles with a negative outcome (Missed Tackle or Foul Conceded) — not counted in Tackles']].concat(COH_TACKLE_OUTS.map(t=>[cap(t),''])),
+      R.tackles.map(r=>`<tr><td class="py-n">${ssEsc(r.name)}</td>${n(r.gs)}<td class="py-tot${r.tackles?'':' na'}">${r.tackles}</td><td class="${r.neg?'':'na'}"${r.neg?' style="color:#e5484d;font-weight:700"':''}>${r.neg}</td>`+COH_TACKLE_OUTS.map(t=>n(r.out[t])).join('')+'</tr>').join(''))
+    +`<div class="dnote">A tackle can hold more than one outcome. With any negative outcome (Missed Tackle or Foul Conceded) it is a negative tackle and is not counted in Tackles; the outcome columns count every outcome tagged, so they can add up to more than the two totals. An older TACKLE FREE CONCEDED is read as Foul Conceded.</div>`;
+  return h;
+}
 function pyInvHas(I){ return !!(I&&I.n&&I.players&&I.players.length); }
 //   o = {sort:{key,dir}, shown, per (per game played), col (badge colour)}
 function pyInvNum(v, per){ return per?(Math.round(v*10)/10).toFixed(1):String(v); }
@@ -7813,6 +7849,7 @@ function pyHTML(R, V, o){
     +`<div id="pyTableSec">${pyTableHTML(R, o.sort, V.key, o.shown, o.col||'#4fc3f7')}</div>`
     +`<div id="pySelSec">${pySelBarHTML(R, V, o.F, o.inv, o.pf)}</div>`
     +(pyInvHas(o.inv)?`<h2 class="ov-h">GAME INVOLVEMENT</h2><div id="pyInvSec">${pyInvHTML(o.inv, V.key, {sort:o.isort, shown:o.ishown, per:o.iper, col:o.col})}</div>`:'')
+    +pyTeamRowsHTML(PY_TR)
     +`<div id="pyMapSec">${pyMapsHTML(R, V, o.F)}</div>`
     +`<div id="pyBandSec">${pyBandSecHTML(R, V, o.F)}</div>`
     +(o.pf&&o.pf.n?`<h2 class="ov-h">PLAYER PROFILE</h2><div id="pyProfSec">${pfHTML(o.pf, R, V, o.pfo||{}, o.bundleOf)}</div>`:'')
@@ -8217,6 +8254,7 @@ async function pyRun(){
   PY_LAST=pyCompute(T, pool, id=>BUNDLES.get(id));
   // the selected player survives a filter change while he is still in the table; a new team starts clean
   PY_INV=pyInvolvement(T, pool, id=>BUNDLES.get(id));
+  PY_TR=AN_MINE?null:pyTeamRows(T, pool, id=>BUNDLES.get(id));
   try{ PF_LAST=pfCompute(T, pool, id=>BUNDLES.get(id), PY_LAST); }catch(e){ PF_LAST=null; console.error('player profile', e); }   // the profile never takes the tab down
   if(prev!==T){ PF_O.shown=PF_PAGE; }
   if(prev!==T) PY_KSEL=null; else if(PY_KSEL&&!pyKoHas(PY_KSEL)) PY_KSEL=null;   // the kickout selection: the same rule, on its own
