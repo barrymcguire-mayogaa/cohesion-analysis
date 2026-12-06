@@ -103,7 +103,7 @@
       out.twoMissed=out.twoAtt-out.twos;
       const cnt=b=>mine.filter(e=>base(e)===b).length;
       out.attacks=has.attacks?cnt('ATTACKS'):null;
-      out.contactTackles=has.tackles?mine.filter(e=>base(e)==='TACKLE'&&!/MISSED|FREE CONCEDED/.test(UP(e.outcome||lab(e,'Tackle Outcomes')))).length:null;   // every tackle except a missed one or one that gave away a free (Barry)
+      out.contactTackles=has.tackles?mine.filter(e=>base(e)==='TACKLE'&&!/MISSED|FREE CONCEDED|FOUL CONCEDED/.test(UP([e.outcome, lab(e,'Tackle Outcomes')].concat((e.labelsAll&&e.labelsAll['Tackle Outcomes'])||[]).join(' | ')))).length:null;   // every tackle except a NEGATIVE one — any of its outcomes is missed / foul conceded (= the older free conceded). Barry, 6 Dec 2026
       out.hits=has.hits?cnt('HIT'):null;
       const kos=mine.filter(e=>base(e)==='KO'); out.ko={short:[0,0], medium:[0,0], long:[0,0], other:[0,0], total:[0,0]};
       kos.forEach(e=>{ const l=koLen(e), w=koWon(e)?1:0; out.ko[l][0]+=w; out.ko[l][1]++; out.ko.total[0]+=w; out.ko.total[1]++; });

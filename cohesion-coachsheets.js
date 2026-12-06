@@ -65,7 +65,7 @@
       mine.forEach(function(e){ if(isSub(e)) return; var b=baseOf(e, T);
         if(b==='CARD'||b==='CARDS'){ var kind=UP((e.labels&&(e.labels['Card Outcomes']||e.labels['Card Outcome']))||e.outcome), k=/RED/.test(kind)?'red':/BLACK/.test(kind)?'black':/YELLOW/.test(kind)?'yellow':'card';
           var p=e.player?named(e.player):null; if(p) p.cards.push({kind:k, at:at(e)}); else out.unnamed.cards++; return; }
-        var made=(e.playerRow&&gio(e).indexOf('TACKLE MADE')>=0)||(b==='TACKLE'&&!!e.player&&!/MISSED|FREE CONCEDED/.test(UP(e.outcome||(e.labels&&e.labels['Tackle Outcomes']))));
+        var made=(e.playerRow&&gio(e).indexOf('TACKLE MADE')>=0)||(b==='TACKLE'&&!!e.player&&!/MISSED|FREE CONCEDED|FOUL CONCEDED/.test(UP([e.outcome, e.labels&&e.labels['Tackle Outcomes']].concat((e.labelsAll&&e.labelsAll['Tackle Outcomes'])||[]).join(' | '))));
         if(made&&e.player){ var q=named(e.player); if(q){ q.tackles++; out.tackles.named++; } }
         else if(e.player&&!e.playerRow) named(e.player);
         else if(e.player&&e.playerRow){ var r=get(e.player, !out.hasSheet); if(r) r.used=true; else { r=get(e.player, true); r.offSheet=true; r.used=true; } } });
