@@ -57,6 +57,12 @@ window.COHESION_LABEL_GROUPS = [
   // (Player Out) / on the bench (Player In) at that moment first (cohSubState).
   { name: 'Player Out', options: [], players: true, playersTeam: 'own', sub: 'out', appliesTo: /(^|\s)(SUBS?|SUBSTITUTIONS?)\s*$/ },
   { name: 'Player In',  options: [], players: true, playersTeam: 'own', sub: 'in',  appliesTo: /(^|\s)(SUBS?|SUBSTITUTIONS?)\s*$/ },
+  // AN ATTACK (Dec 2026, Barry): how it was carried forward and on which side. One type only. Its players: Player 1 —
+  // the carrier or the passer — is the row's OWN player (his team's Player Labels, like a shooter on a shot);
+  // 'Attack Player 2' is the player who received a hand pass or kick pass (optional). ATTACKS / ATTACK rows only.
+  { name: 'Attack Type', options: ['Carry', 'Hand Pass', 'Kick Pass', 'Free Won', 'TO Won'], appliesTo: /(^|\s)ATTACKS?\s*$/ },
+  { name: 'Attack Side', options: ['Left Side', 'Centre', 'Right Side'], appliesTo: /(^|\s)ATTACKS?\s*$/ },
+  { name: 'Attack Player 2', options: [], players: true, playersTeam: 'own', appliesTo: /(^|\s)ATTACKS?\s*$/ },
   { name: 'Foul Areas', options: ['DEFENSIVE THIRD', 'MIDDLE THIRD', 'ATTACKING THIRD'], appliesTo: /\bFOULS?\b/ },
   { name: 'Foul Outcomes', options: ['DISSENT', '50M FREE', 'BREACH'], appliesTo: /\bFOULS?\b/ },
   { name: 'Card Outcomes', options: ['YELLOW CARD', 'BLACK CARD', 'RED CARD'], appliesTo: /\bCARDS?\b/ },
@@ -192,8 +198,12 @@ window.COHESION_EVENT_LINKS = [
     options: ['KO WON CLEAN','KO BREAK WON','KO BREAK LOST','KO LOST CLEAN','KO FREE WON','KO FREE LOST','KO SIDELINE WON','KO SIDELINE LOST'] },
   { appliesTo: /\bTOS?\b|TURNOVER/,group: 'Turnover Outcomes',prompt: 'Turnover outcome',
     options: ['FORCED TURNOVER','UNFORCED TURNOVER','KICKOUT LOST','HANDLING','FREE AGAINST','SHOT ATTEMPT'] },
-  { appliesTo: /TACKLE/,           group: 'Tackle Outcomes',  prompt: 'Tackle outcome',
-    options: ['CONTACT','MISSED TACKLE','TACKLE FREE CONCEDED','CHANGE OF DIRECTION','FOUL CONCEDED'] },
+  // multi:true (Dec 2026, Barry) — a tackle can hold MORE THAN ONE outcome (a contact tackle that also gave away a
+  // free). The first two are positive, the last two negative: a tackle with any negative outcome is a NEGATIVE tackle
+  // and is not counted in the player's tackles (cohesion-labels.js cohTackleNeg). FOUL CONCEDED also stands for the
+  // older TACKLE FREE CONCEDED. A page that asks for one outcome only (an iPad in a live session) still works.
+  { appliesTo: /TACKLE/,           group: 'Tackle Outcomes',  prompt: 'Tackle outcome', multi: true,
+    options: ['CONTACT','CHANGE OF DIRECTION','FOUL CONCEDED','MISSED TACKLE'] },
 ];
 
 /* TURNOVERS IN TWO STEPS (Dec 2026, Barry) — the TYPE, then the REASON.

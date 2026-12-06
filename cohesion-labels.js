@@ -1011,6 +1011,49 @@ if(typeof module!=='undefined'&&module.exports) Object.assign(module.exports, {c
  */
 const COH_TO_ROW_RE=/\bTOS?\b|TURNOVER/i, COH_TO_WON_ROW_RE=/(TURNOVERS?|\bTOS?)\s+WON\b/i;
 function cohIsToRow(e){ const c=String((e&&e.code)||''); return COH_TO_ROW_RE.test(c)&&!/SOURCE|ASSIST|\bKO\b|KICKOUT/i.test(c); }
+// ── TACKLES (Dec 2026, Barry) ── a tackle row can hold several 'Tackle Outcomes'. CONTACT and CHANGE OF DIRECTION are
+// positive; MISSED TACKLE and FOUL CONCEDED (= the older TACKLE FREE CONCEDED) are negative. A tackle with ANY negative
+// outcome is a negative tackle: it counts in the negative total and NOT in the tackles. No outcome = a tackle.
+const COH_TACKLE_NEG_RE=/MISSED|FOUL CONCEDED|FREE CONCEDED/;
+function cohTackleVals(e){
+  if(!e) return [];
+  let v=cohLabelValues(e,'Tackle Outcomes'); if(!v.length) v=cohLabelValues(e,'Tackle Outcome');
+  if(!v.length&&e.outcome&&/TACKLE/i.test(String(e.code||'')+' '+String(e.category||''))) v=[e.outcome];
+  return v.map(x=>{ const u=String(x||'').toUpperCase().trim(); return /FREE CONCEDED/.test(u)?'FOUL CONCEDED':u; }).filter((x,i,a)=>x&&a.indexOf(x)===i);
+}
+function cohTackleNeg(e){ return cohTackleVals(e).some(v=>COH_TACKLE_NEG_RE.test(v)); }
+// PLAYERS' TACKLES and ATTACKS from the team rows (Dec 2026, Barry) — one rule for Code Room › Stats and Analysis › Players.
+//   tackles: "<TEAM> TACKLE(S)" rows with a player → per player: tackles (no negative outcome), neg (any negative), and
+//            each outcome's count (a tackle with two outcomes counts once in tackles / neg and once under each outcome).
+//   attacks: "<TEAM> ATTACK(S)" rows → Player 1 (the row's player): attacks, by 'Attack Type' and 'Attack Side';
+//            'Attack Player 2': received.
+// → {tackles:[{team,name,tackles,neg,out:{CONTACT:n,…}}], attacks:[{team,name,attacks,received,type:{…},side:{…}}]}
+const COH_TACKLE_OUTS=['CONTACT','CHANGE OF DIRECTION','FOUL CONCEDED','MISSED TACKLE'];
+const COH_ATTACK_TYPES=['Carry','Hand Pass','Kick Pass','Free Won','TO Won'], COH_ATTACK_SIDES=['Left Side','Centre','Right Side'];
+function cohIsTackleTeamRow(e){ const c=String((e&&e.code)||''); return !!(e&&e.team)&&!e.playerRow&&/(^|\s)TACKLES?\s*$/i.test(c); }
+function cohIsAttackTeamRow(e){ const c=String((e&&e.code)||''); return !!(e&&e.team)&&!e.playerRow&&/(^|\s)ATTACKS?\s*$/i.test(c); }
+function cohPlayerTeamRows(events){
+  const key=n=>(typeof cohNameKey==='function'?cohNameKey(n):String(n||'').trim().toLowerCase());
+  const canon=(list,v)=>{ const u=String(v||'').trim().toLowerCase(); return list.find(x=>x.toLowerCase()===u)||String(v||'').trim(); };
+  const tk=new Map(), at=new Map();
+  const get=(m,team,name,mk)=>{ const k=String(team||'').toUpperCase()+'|'+key(name); let r=m.get(k); if(!r){ r=Object.assign({team:String(team||'').toUpperCase(), name}, mk()); m.set(k, r); } return r; };
+  (events||[]).forEach(e=>{
+    if(cohIsTackleTeamRow(e)&&e.player&&String(e.playerTeam||e.team).toUpperCase()===String(e.team).toUpperCase()){
+      const r=get(tk, e.team, e.player, ()=>({tackles:0, neg:0, out:{}})), v=cohTackleVals(e);
+      if(cohTackleNeg(e)) r.neg++; else r.tackles++;
+      v.forEach(x=>{ r.out[x]=(r.out[x]||0)+1; });
+    } else if(cohIsAttackTeamRow(e)){
+      const mk=()=>({attacks:0, received:0, type:{}, side:{}});
+      if(e.player&&String(e.playerTeam||e.team).toUpperCase()===String(e.team).toUpperCase()){ const r=get(at, e.team, e.player, mk); r.attacks++;
+        const ty=cohLabelVal(e,'Attack Type'), sd=cohLabelVal(e,'Attack Side');
+        if(ty){ const c=canon(COH_ATTACK_TYPES, ty); r.type[c]=(r.type[c]||0)+1; }
+        if(sd){ const c=canon(COH_ATTACK_SIDES, sd); r.side[c]=(r.side[c]||0)+1; } }
+      const p2=cohLabelVal(e,'Attack Player 2'); if(p2) get(at, e.team, p2, mk).received++;
+    }
+  });
+  const byName=(a,b)=>a.name.localeCompare(b.name);
+  return {tackles:[...tk.values()].sort((a,b)=>(b.tackles+b.neg)-(a.tackles+a.neg)||byName(a,b)), attacks:[...at.values()].sort((a,b)=>(b.attacks+b.received)-(a.attacks+a.received)||byName(a,b))};
+}
 function cohIsFoulRow(e){ const c=String((e&&e.code)||''); return /\bFOULS?\b/i.test(c)&&!/SOURCE|ASSIST/i.test(c)&&!COH_TO_ROW_RE.test(c); }
 function cohToTeams(e, meta){
   const T=cohUp(e&&e.team), O=cohUp(cohOppTeam(T, meta));

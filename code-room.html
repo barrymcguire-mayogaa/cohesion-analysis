@@ -226,6 +226,14 @@ body.crfit .editcol{position:static;height:100%;max-height:none;min-height:0;ove
 .lblrow input{flex:1;margin:0;}
 .lblrow.need select{border-color:var(--orange);box-shadow:0 0 0 1px var(--orange);}
 .lblrow.need .g{color:var(--orange);}
+.lblrow details.msel{flex:1;position:relative;min-width:0;}
+.lblrow details.msel summary{list-style:none;cursor:pointer;border:1px solid var(--border);border-radius:8px;padding:9px 28px 9px 12px;background:var(--card);color:var(--t1);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;}
+.lblrow details.msel summary::-webkit-details-marker{display:none;}
+.lblrow details.msel summary::after{content:'▾';position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--t3);font-size:11px;}
+.lblrow details.msel .msel-list{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);background:var(--card);border:1px solid var(--border);border-radius:8px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.45);}
+.lblrow details.msel .msel-list label{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:6px;font-size:13px;color:var(--t1);cursor:pointer;}
+.lblrow details.msel .msel-list label:hover{background:var(--hover);}
+.lblrow details.msel .msel-list input{flex:none;width:16px;height:16px;margin:0;}
 .lblrow .x{cursor:pointer;color:var(--red);font-weight:700;padding:0 6px;user-select:none;}
 .addg{background:none;border:1px dashed var(--border);color:var(--t3);border-radius:6px;padding:7px;font:600 11px 'Barlow Condensed',sans-serif;cursor:pointer;width:100%;margin-top:2px;}
 .addg:hover{border-color:var(--accent);color:var(--accent);}
@@ -1805,10 +1813,25 @@ function crStatsPlayers(evs){
   out.forEach(sd=>{ sd.players.forEach(r=>{ r.top=Object.entries(r.v).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])); delete r.v; }); sd.players.sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name)); });
   return out;
 }
+// PLAYERS' ATTACKS and TACKLES from the team rows (cohPlayerTeamRows): attacks by type, tackles and negative tackles
+function crStatsTeamRowsHtml(){
+  const R=cohPlayerTeamRows(crStatsEvents()), teams=[crTeamOf('home'),crTeamOf('away')].filter(Boolean), n=v=>v?String(v):'–';
+  let h='';
+  teams.forEach(T=>{ const rows=R.attacks.filter(r=>r.team===T); if(!rows.length) return;
+    h+=`<table class="crsv-t crsv-pl" data-pl="attacks" data-team="${esc(T)}"><tr class="crsv-sec"><td colspan="${3+COH_ATTACK_TYPES.length}">PLAYER ATTACKS · ${esc(T)}</td></tr><tr><td><b>Player</b></td><td class="n" title="Attacks as Player 1 — he carried the ball or gave the pass">Attacks</td>`
+      +COH_ATTACK_TYPES.map(t=>`<td class="n">${esc(t)}</td>`).join('')+`<td class="n" title="Attacks as Player 2 — he received the pass">Received</td></tr>`
+      +rows.map(r=>`<tr><td>${esc(r.name)}</td><td class="n"><b>${n(r.attacks)}</b></td>`+COH_ATTACK_TYPES.map(t=>`<td class="n">${n(r.type[t])}</td>`).join('')+`<td class="n">${n(r.received)}</td></tr>`).join('')+'</table>'; });
+  teams.forEach(T=>{ const rows=R.tackles.filter(r=>r.team===T); if(!rows.length) return;
+    h+=`<table class="crsv-t crsv-pl" data-pl="tackles" data-team="${esc(T)}"><tr class="crsv-sec"><td colspan="${3+COH_TACKLE_OUTS.length}">PLAYER TACKLES · ${esc(T)}</td></tr><tr><td><b>Player</b></td><td class="n" title="Tackles with no negative outcome (a tackle with no outcome counts)">Tackles</td><td class="n" title="Tackles with a negative outcome: Missed Tackle or Foul Conceded. Not counted in Tackles.">Negative</td>`
+      +COH_TACKLE_OUTS.map(t=>`<td class="n">${esc(t.charAt(0)+t.slice(1).toLowerCase())}</td>`).join('')+`</tr>`
+      +rows.map(r=>`<tr><td>${esc(r.name)}</td><td class="n"><b>${n(r.tackles)}</b></td><td class="n"${r.neg?' style="color:var(--red)"':''}><b>${n(r.neg)}</b></td>`+COH_TACKLE_OUTS.map(t=>`<td class="n">${n(r.out[t])}</td>`).join('')+`</tr>`).join('')+'</table>'; });
+  return h;
+}
 function crStatsPlayersHtml(){
   let P; try{ P=crStatsPlayers(crStatsEvents()); }catch(_){ return ''; }
-  if(!P.some(sd=>sd.players.length)) return '';
-  return P.filter(sd=>sd.players.length).map(sd=>`<table class="crsv-t crsv-pl"><tr class="crsv-sec"><td colspan="4">PLAYERS · ${esc(sd.team)}</td></tr><tr><td><b>Player</b></td><td class="n" title="Player rows (touches)">Rows</td><td class="n" title="Actions tagged">Actions</td><td><b>What</b></td></tr>`
+  let extra=''; try{ extra=crStatsTeamRowsHtml(); }catch(_){}
+  if(!P.some(sd=>sd.players.length)) return extra;
+  return extra+P.filter(sd=>sd.players.length).map(sd=>`<table class="crsv-t crsv-pl"><tr class="crsv-sec"><td colspan="4">PLAYERS · ${esc(sd.team)}</td></tr><tr><td><b>Player</b></td><td class="n" title="Player rows (touches)">Rows</td><td class="n" title="Actions tagged">Actions</td><td><b>What</b></td></tr>`
     +sd.players.map(r=>`<tr><td>${esc(r.name)}</td><td class="n">${r.rows}</td><td class="n">${r.total}</td><td>${r.top.map(([v,n])=>esc(v)+' <b>'+n+'</b>').join(' · ')}</td></tr>`).join('')+'</table>').join('');
 }
 function crStatsSoon(){ clearTimeout(crSv.t); crSv.t=setTimeout(crStatsRender, 120); }
@@ -3746,7 +3769,13 @@ function renderPanel(){
     const lk=cohesionLinkFor(draft.code);
     if(lk&&/source outcomes?$/i.test(lk.group||'')&&!defined.some(d=>d.name.toLowerCase()===lk.group.toLowerCase())) defined.unshift({name:lk.group, options:(lk.options||[]).slice()});
   }
+  // A TACKLE row offers its outcomes as a list with ticks — more than one can be on (Dec 2026, Barry)
+  if(/\bTACKLES?\b/i.test(draft.code||'')&&!/SOURCE|ASSIST/i.test(draft.code||'')&&window.cohesionLinkFor){
+    const lk=cohesionLinkFor(draft.code);
+    if(lk&&lk.multi&&!defined.some(d=>d.name.toLowerCase()===lk.group.toLowerCase())) defined.unshift({name:lk.group, options:(lk.options||[]).slice(), multi:true});
+  }
   const definedNames=new Set(defined.map(d=>d.name.toLowerCase()));
+  const multiNames=new Set(defined.filter(d=>d.multi).map(d=>d.name.toLowerCase()));
   const curMap={}; draft.groups.forEach(({g,v})=>{curMap[g.toLowerCase()]=v;});
   // Shots always show every shot label (attempt, dead-ball type, leg, side,
   // pressure, assist); blanks are outlined amber so gaps are obvious.
@@ -3756,6 +3785,13 @@ function renderPanel(){
     let val=curMap[d.name.toLowerCase()]||'';
     if(d.name==='Assist'&&typeof cohAssistHow==='function'&&cohAssistHow(val)) val='';   // "FREE WON" is not a player: the box shows the assist row's player (the label itself is left as it is)
     if(d.sub&&subDraft) return '';                  // Player Out / Player In: their own sections (crSubPanelHtml)
+    if(d.multi){                                    // several values: a drop-down of ticks
+      const have=draft.groups.filter(x=>x.g.toLowerCase()===d.name.toLowerCase()&&x.v).map(x=>x.v);
+      const list=d.options.slice(); have.forEach(v=>{ if(!list.includes(v)) list.push(v); });
+      const open=crMselOpen&&crMselOpen.id===String(e._rowId)&&crMselOpen.g===d.name;
+      return `<div class="lblrow"><span class="g" title="${esc(d.name)} — one or more">${esc(d.name)}</span><details class="msel" data-group="${esc(d.name)}"${open?' open':''} ontoggle="crMselOpen=this.open?{id:'${_cq(String(e._rowId))}',g:this.dataset.group}:null"><summary>${have.length?esc(have.join(' + ')):'— select —'}</summary><div class="msel-list">`
+        +list.map(o=>`<label><input type="checkbox" value="${esc(o)}"${have.includes(o)?' checked':''} onchange="setMultiLabel(this.closest('details').dataset.group,this.value,this.checked)"> ${esc(o)}</label>`).join('')+`</div></details></div>`;
+    }
     if(d.players){                                  // Assist: type-to-search box (crAssistBoxHtml)
       const rowv=(!val&&shotDraft&&d.name==='Assist')?crAssistFromRow(e._rowId):'';
       const need=shotDraft&&!val&&!rowv;
@@ -3773,7 +3809,7 @@ function renderPanel(){
   // technical labels a file brings (map X / Y pairs, Gaelic Insights source ids, Team Name, scale fixes) are kept but
   // folded under "⋯ N more" so the labels that matter for this event come first (Nov 2026)
   const tech=g=>/^[xy][-_ ]|^gi source id$|^team name$|scale fix|^giu?\b/i.test(String(g||''));
-  const freeAll=draft.groups.map((row,i)=>({row,i})).filter(o=>!definedNames.has(o.row.g.toLowerCase())||lastIdx[o.row.g.toLowerCase()]!==o.i);
+  const freeAll=draft.groups.map((row,i)=>({row,i})).filter(o=>!multiNames.has(o.row.g.toLowerCase())&&(!definedNames.has(o.row.g.toLowerCase())||lastIdx[o.row.g.toLowerCase()]!==o.i));
   const techN=freeAll.filter(o=>tech(o.row.g)).length;
   const freeRows=freeAll.filter(o=>!tech(o.row.g)).concat(crEdTechOpen?freeAll.filter(o=>tech(o.row.g)):[]).map(({row,i})=>`
     <div class="lblrow">
@@ -3787,8 +3823,8 @@ function renderPanel(){
     <div class="ep-meta">${e.half||''} · Game clock ${e.gameTime||'—'}</div>
     <div class="ep-lbl">Event code</div>
     <input value="${esc(draft.code)}" autocomplete="off" oninput="setDraftCode(this.value);acShow(this,crCodes(),acPickCode)" onfocus="acShow(this,crCodes(),acPickCode)" onkeydown="acKey(event)" onblur="setTimeout(acHide,150)" onchange="renderPanel()">
-    <div class="ep-lbl">Player${crPanelRole(e)?` <span class="ep-role" title="This row's own player — from his team">— ${esc(CR_ROLE_NAME[crPanelRole(e)])}</span>`:''}</div>
-    <input value="${esc(draft.player)}" placeholder="(none)" autocomplete="off" oninput="setDraftPlayer(this.value);acShow(this,crPlayers(),acPickPlayer)" onfocus="acShow(this,crPlayers(),acPickPlayer)" onkeydown="acKey(event)" onblur="setTimeout(acHide,150)">${crPanelPlayersHtml(e)}
+    <div class="ep-lbl"${crIsAttackRow({code:draft.code,team:e.team})&&!draft.player?' style="color:var(--orange)"':''}>Player${crPanelRole(e)?` <span class="ep-role" title="This row's own player — from his team">— ${esc(CR_ROLE_NAME[crPanelRole(e)])}</span>`:''}${crIsAttackRow({code:draft.code,team:e.team})?` <span class="ep-role" title="Player 1: the player who carried the ball or gave the pass. Player 2 (Attack Player 2, below) received it.">— Player 1${draft.player?'':' · not set'}</span>`:''}</div>
+    <input id="epPlayer"${crIsAttackRow({code:draft.code,team:e.team})&&!draft.player?' style="border-color:var(--orange);box-shadow:0 0 0 1px var(--orange);"':''} value="${esc(draft.player)}" placeholder="(none)" autocomplete="off" oninput="setDraftPlayer(this.value);acShow(this,crPlayers(),acPickPlayer)" onfocus="acShow(this,crPlayers(),acPickPlayer)" onkeydown="acKey(event)" onblur="setTimeout(acHide,150)">${crPanelPlayersHtml(e)}
     <div class="ep-lbl">Colour <span style="color:var(--t3);font-weight:400;">— blank = ${crRowColours().size?'row / team default':'team default'}</span></div>
     <div class="colorrow">
       <input type="color" id="evColor" value="${esc(draft.color||crDefColour(e))}" oninput="setDraftColor(this.value); document.getElementById('evColorHex').value=this.value">
@@ -3959,6 +3995,19 @@ function setDefinedLabel(name,value){
   if(String(name).toLowerCase()==='shot zones') crDraftAutoSide();   // the zone picked by hand: its side follows
   refreshSave(); renderPanel();
 }
+// a group of several values (Tackle Outcomes): one value on or off; its rows stay in the order of the options
+let crMselOpen=null;
+function setMultiLabel(name, value, on){
+  if(!draft) return;
+  const lk=window.cohesionLinkFor?cohesionLinkFor(draft.code):null, opts=(lk&&lk.options)||[];
+  const mine=x=>x.g.toLowerCase()===String(name).toLowerCase();
+  let vals=draft.groups.filter(mine).map(x=>x.v).filter(v=>v&&v!==value); if(on) vals.push(value);
+  const ord=v=>{ const i=opts.indexOf(v); return i<0?999:i; }; vals.sort((a,b)=>ord(a)-ord(b));
+  const at=draft.groups.findIndex(mine), rest=draft.groups.filter(x=>!mine(x));
+  rest.splice(at<0?rest.length:Math.min(at,rest.length), 0, ...vals.map(v=>({g:name, v})));
+  draft.groups=rest;
+  refreshSave(); renderPanel();
+}
 function removeLabelIdx(i){ if(draft){ draft.groups.splice(i,1); renderPanel(); } }
 async function addLabelGroup(){ const name=((await cohPrompt('Label group name (e.g. Shooting Leg):'))||'').trim(); if(!name||!draft)return; draft.groups.push({g:name,v:''}); renderPanel(); }
 function refreshSave(){ const b=document.getElementById('saveBtn'); if(b) b.disabled=!isDirty(); }
@@ -3979,7 +4028,8 @@ function buildData(e){
   Object.assign(all, crLabelsFromRows(labels, pRows));
   const lastP=pRows.filter(r=>r.v).pop();
   const player=draft.player||(lastP?lastP.v:'');
-  const out=firstOf(labels,OUT_KEYS)||e.outcome||'';
+  let out=firstOf(labels,OUT_KEYS)||e.outcome||'';
+  if(/\bTACKLES?\b/i.test(draft.code||'')&&!e.playerRow&&!firstOf(labels,['Tackle Outcomes','Tackle Outcome'])) out='';   // a tackle whose outcomes were all un-ticked has none
   const sub=firstOf(labels,SUB_KEYS)||e.subtype||'';
   const cat=(e.playerRow&&draft.code===e.code&&e.category)||catOf(draft.code)||e.category||'Other';
   const d={...e,code:draft.code,team,player,driveT:draft.driveT,outcome:out,subtype:sub,category:cat,labels};
@@ -6381,6 +6431,7 @@ function crTickRecs(){
 function crAutoLinkFor(code){
   const cfg=window.cohesionLinkFor?window.cohesionLinkFor(code):null;
   if(cfg) return cfg;
+  if(/(^|\s)ATTACKS?\s*$/i.test(String(code||''))) return null;   // an attack has no outcome: its type and side are rows of its card
   const gs=crGroupsUsedFor(code).filter(g=>g.options.length&&g.options.length<=12);
   if(!gs.length) return null;
   const pick=gs.find(g=>/outcome|source/i.test(g.g))||gs[0];
@@ -6951,9 +7002,10 @@ function renderCodeLink(){
   if(!pl&&!sq){ box.style.display='none'; box.innerHTML=''; return; }
   let html='';
   if(pl){
-    const opts=pl.link.options.map((o,i)=>`<button class="cbtn mini" onclick="codeApplyOutcome('${_cq(o)}')">${esc(o)}${i<9?`<span class="hk">${i+1}</span>`:''}</button>`).join('');
-    html+=`<div class="cl-h">${esc(pl.link.prompt)} <span style="color:var(--t3);font-weight:400;text-transform:none;">— press 1–${Math.min(9,pl.link.options.length)} or click · Esc to skip</span></div>`+
-          `<div class="cl-opts">${opts}<button class="cbtn mini" onclick="codeSkipLink()" title="Skip (Esc)">Skip</button></div>`;
+    const mrow=pl.link.multi?EVENTS.find(e=>String(e._rowId)===String(pl.rowId)):null, mset=mrow?cohLabelValues(mrow, pl.link.group):[];
+    const opts=pl.link.options.map((o,i)=>`<button class="cbtn mini${mset.includes(o)?' on':''}" data-opt="${esc(o)}" onclick="codeApplyOutcome('${_cq(o)}')">${esc(o)}${i<9?`<span class="hk">${i+1}</span>`:''}</button>`).join('');
+    html+=`<div class="cl-h">${esc(pl.link.prompt)} <span style="color:var(--t3);font-weight:400;text-transform:none;">— ${pl.link.multi?`one or more: press 1–${Math.min(9,pl.link.options.length)} or click to switch on or off · Enter when done`:`press 1–${Math.min(9,pl.link.options.length)} or click · Esc to skip`}</span></div>`+
+          `<div class="cl-opts"${pl.link.multi?' id="clMulti"':''}>${opts}<button class="cbtn mini" onclick="codeSkipLink()" title="${pl.link.multi?'Done (Enter)':'Skip (Esc)'}">${pl.link.multi?'Done':'Skip'}</button></div>`;
   }
   if(sq){
     // per-event detail labels (only the groups that apply to this code) —
@@ -6967,6 +7019,10 @@ function renderCodeLink(){
         g.options.map((o,j)=>`<button class="cbtn mini ${cur===o?'on':''}" onclick="codeShotQual('${_cq(g.name)}','${_cq(o)}')">${esc(o)}${j<9?`<span class="kbn">${j+1}</span>`:''}</button>`).join('')+
         `</div>`;
     });
+    if(crIsAttackRow(sq)){   // an ATTACK: Player 1 (the carrier / passer) is the row's own player — flagged while empty, never blocking
+      html+=`<div class="clblrow"><span class="clbl-g">Player 1</span>`+
+        crAssistBoxHtml('code',CR_SHOOTER,sq._rowId,crSideOf(sq.team),sq.player||'','',!sq.player)+`</div>`;
+    }
     if(isShot){
     // the SHOOTER — the row's own player — in the same type-to-search box, so a shot tagged with no player chosen
     // beforehand can be given its shooter here instead of re-selecting it in Edit (CR_SHOOTER: not a label group)
@@ -6986,7 +7042,7 @@ function renderCodeLink(){
     (window.cohesionGroupsFor?cohesionGroupsFor(sq.code||''):[]).forEach(g=>{
       if(!g.players||g.name==='Assist') return;
       const gn=g.sub?crSubG(g.sub):g.name;        // a sub's two players: the game's own spelling of the group
-      html+=`<div class="clblrow"><span class="clbl-g">${esc(g.name)}</span>`+
+      html+=`<div class="clblrow"><span class="clbl-g"${g.name==='Attack Player 2'?' title="The player who received the hand pass or kick pass (optional)"':''}>${esc(g.name==='Attack Player 2'?'Player 2':g.name)}</span>`+
         crAssistBoxHtml('code',gn,sq._rowId,crSideOf(sq.team),(sq.labels||{})[gn]||'',crAssistSelf(g,sq.player),false,g.sub||'')+`</div>`;
     });
     if(crIsSubCode(sq.code)) html+=`<div class="clblrow"><span class="clbl-g">Type</span>${crBloodHtml(cohIsBloodSubRow(sq), crReturnedOf(sq), 'code')}</div>`;
@@ -7214,8 +7270,64 @@ function crToStepFinish(pl, reason, quiet){
   else codeApplyOutcome(out);
 }
 let crStepHold=false;   // true while a turnover is finished because the NEXT tag was pressed: its pop-up must not open over the new tag
+// an ATTACKS / ATTACK row of a team (not a SOURCE / ASSIST row)
+function crIsAttackRow(e){ const c=String((e&&e.code)||''); return !!(e&&e.team)&&/(^|\s)ATTACKS?\s*$/i.test(c); }
+function crIsTackleRow(e){ const c=String((e&&e.code)||''); return !!(e&&e.team)&&/\bTACKLES?\b/i.test(c)&&!/SOURCE|ASSIST/i.test(c); }
+// a group that holds several values on a row: switch one on or off. Kept in the order of `options`, so the LAST value
+// (labels[g], what a reader of one value sees) is a negative tackle outcome whenever there is one.
+function crMultiToggle(row, group, value, options){
+  row.labels=row.labels||{};
+  let vals=cohLabelValues(row, group);
+  vals=vals.includes(value)?vals.filter(v=>v!==value):vals.concat([value]);
+  const ord=v=>{ const i=(options||[]).indexOf(v); return i<0?999:i; };
+  vals=vals.slice().sort((a,b)=>ord(a)-ord(b));
+  if(row.labelsAll){ delete row.labelsAll[group]; if(!Object.keys(row.labelsAll).length) delete row.labelsAll; }
+  if(!vals.length) delete row.labels[group];
+  else { row.labels[group]=vals[vals.length-1]; if(vals.length>1){ row.labelsAll=row.labelsAll||{}; row.labelsAll[group]=vals; } }
+  return vals;
+}
+// FOUL CONCEDED on a tackle (Dec 2026, Barry): the tackling team's FOUL row — made here unless that team already has a
+// FOUL row within 10 s of the tackle. The tackler is the fouler when the foul has no player. → {foul, made} or null.
+const CR_TKL_FOUL_S=10;
+function crTackleFoul(row){
+  if(!row||!crIsTackleRow(row)||!cohTackleVals(row).includes('FOUL CONCEDED')) return null;
+  const t=row.driveT??row.start??0, T=String(row.team||'').toUpperCase();
+  let foul=EVENTS.find(x=>x._shotComp&&String(x._shotComp)===String(row._rowId)&&cohIsFoulRow(x)), made=false;
+  if(!foul) foul=EVENTS.filter(x=>x!==row&&cohIsFoulRow(x)&&String(x.team||'').toUpperCase()===T&&(!row.half||!x.half||x.half===row.half)&&Math.abs((x.driveT??x.start??0)-t)<=CR_TKL_FOUL_S)
+    .sort((a,b)=>Math.abs((a.driveT??a.start??0)-t)-Math.abs((b.driveT??b.start??0)-t))[0];
+  if(!foul){ foul=crPushCompanion(row,'FOUL',{}); made=true; }
+  if(row.player&&!foul.player&&!crRoleCur(foul, CR_FOULER)){
+    foul.labels=foul.labels||{}; foul.labels[crPG(foul.team)]=row.player; foul.player=row.player; if(!foul._new) foul._dirty=true; }
+  if(made){ EVENTS.sort((a,b)=>(a.driveT??0)-(b.driveT??0)||(a.start??0)-(b.start??0)); refreshDatalists(); }
+  return {foul, made};
+}
+// the multi-outcome prompt is finished (Enter / Done / Esc, or the next tag): a FOUL CONCEDED tackle gets its foul row,
+// whose own card (Foul Areas, Foul Outcomes, Fouled by) and location pop-up follow — unless the next tag is already in
+function codeMultiDone(silent){
+  const pl=codeMode.pendingLink; if(!pl||!pl.link.multi) return;
+  const row=EVENTS.find(e=>e._rowId===pl.rowId);
+  codeMode.pendingLink=null;
+  let r=null;
+  if(row){ r=crTackleFoul(row); if(row.outcome) crLinkRulesFire(row, row.outcome); crBackup(); crUpdatePending(); renderList(); }
+  const f=document.getElementById('codeFlash');
+  if(r&&r.made&&f&&!silent) f.textContent='✓ '+(row.code||'')+' → '+cohLabelValues(row, pl.link.group).join(' + ')+'  ·  '+r.foul.code+' added — give it its area';
+  if(r&&r.made&&!silent){ codeMode.shotQual={rowId:r.foul._rowId}; renderCodeLink(); crStepArm(r.foul); return; }
+  renderCodeLink();
+  if(!silent&&!crStepHold) crStepMaybeOpen();
+}
 function codeApplyOutcome(value){
   const pl=codeMode.pendingLink; if(!pl) return;
+  if(pl.link.multi){                                        // several outcomes: each press switches one on or off
+    const row=EVENTS.find(e=>e._rowId===pl.rowId); if(!row) return;
+    const vals=crMultiToggle(row, pl.link.group, value, pl.link.options);
+    row.outcome=vals.length?vals[vals.length-1]:'';
+    if(!row._new) row._dirty=true;
+    crBackup(); crUpdatePending(); renderList();
+    const f=document.getElementById('codeFlash');
+    if(f) f.textContent='✓ '+(row.code||'')+(vals.length?' → '+vals.join(' + '):'')+'  — Enter when done';
+    if(crStepHold){ codeMultiDone(true); return; }           // answered in one go from elsewhere (a linked-tag key, an iPad)
+    renderCodeLink(); return;
+  }
   if(pl.link.toStep===1&&!/^(FORCED|UNFORCED)$/.test(String(value||'').toUpperCase())){
     // answered in one go with one of the six, or a reason (an iPad in a live session, a linked-tag key, an older call):
     // the type it implies is written, the reason when it is one, and there is no second question
@@ -7255,6 +7367,7 @@ function codeApplyOutcome(value){
   if(!crStepHold) crStepMaybeOpen();                // the tag pop-up, now the outcome is in
 }
 function codeSkipLink(silent){
+  if(codeMode.pendingLink&&codeMode.pendingLink.link.multi){ codeMultiDone(!!silent); if(silent) crStepArmed=null; return; }
   // a turnover's reason skipped (Esc, Skip, or the next tag pressed): it keeps its type — FORCED / UNFORCED TURNOVER
   if(codeMode.pendingLink&&codeMode.pendingLink.link.toStep===2){ crToStepFinish(codeMode.pendingLink, '', !!silent); if(silent) crStepArmed=null; return; }
   { const sk=codeMode.pendingLink&&EVENTS.find(e=>e._rowId===codeMode.pendingLink.rowId);   // a shot whose outcome is skipped still gets its source
@@ -7347,7 +7460,7 @@ document.addEventListener('keydown', e=>{
   // While an outcome prompt is up, 1–N pick the outcome and Esc skips it;
   // number keys are captured here so they don't tag a new event mid-qualify.
   if(codeMode.pendingLink){
-    if(e.key==='Escape'){ e.preventDefault(); codeSkipLink(); return; }
+    if(e.key==='Escape'||(e.key==='Enter'&&codeMode.pendingLink.link.multi)){ e.preventDefault(); codeSkipLink(); return; }
     if(e.key>='1'&&e.key<='9'){ const opts=codeMode.pendingLink.link.options; const i=+e.key-1; if(opts[i]){ e.preventDefault(); codeApplyOutcome(opts[i]); } return; }
     // a LETTER hotkey mid-prompt behaves like tapping its button: skip the
     // prompt and tag the next event (digits stay reserved for the options)
@@ -7541,10 +7654,10 @@ async function crFRConfirm(ids, scope){
   const MAX=12;
   const list=pv.rows.slice(0,MAX).map(r=>
     `<div style="display:flex;gap:8px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--border,#333);">
-      <span style="flex:0 0 96px;font:700 10px 'Barlow Condensed',sans-serif;letter-spacing:.5px;text-transform:uppercase;color:var(--t3,#888);">${esc(r.what)}</span>
+      <span style="flex:0 0 96px;font:700 10px 'Barlow Condensed',sans-serif;letter-spacing:.5px;text-transform:uppercase;color:var(--t3);">${esc(r.what)}</span>
       <span style="flex:1;color:var(--t1,#eee);word-break:break-word;"><s style="opacity:.6">${esc(r.a)}</s> → <b>${esc(r.b)}</b></span>
       <span style="color:var(--t2,#999);font-weight:700;">×${r.n}</span></div>`).join('')
-    +(pv.rows.length>MAX?`<div style="padding-top:6px;color:var(--t3,#888);">…and ${pv.rows.length-MAX} more distinct change${pv.rows.length-MAX===1?'':'s'}</div>`:'');
+    +(pv.rows.length>MAX?`<div style="padding-top:6px;color:var(--t3);">…and ${pv.rows.length-MAX} more distinct change${pv.rows.length-MAX===1?'':'s'}</div>`:'');
   const v=await cohesionModal({
     title: scope==='all'?'Confirm replace all':'Confirm replace',
     message: `Replace <b>"${esc(o.find)}"</b> with <b>"${esc(o.rep)}"</b> — ${pv.matches} match${pv.matches===1?'':'es'} in ${pv.events} event${pv.events===1?'':'s'}${scope==='all'?'':' (this event)'}:`
@@ -9768,8 +9881,10 @@ function saveEvent(){
   EVENTS.sort((a,b)=>(a.driveT??0)-(b.driveT??0)||(a.start??0)-(b.start??0));
   refreshDatalists(); crBackup(); crUpdatePending();
   const _alPrev=(u=>u.type==='bulkedit'?u.snaps[0].data:u.snapshot)(undoStack[undoStack.length-1]);
-  draft=null; pick(e._rowId);
-  const st=document.getElementById('epStatus'); if(st){ st.className='status ok'; st.textContent='Queued ✓ — saved to Cohesion when you close the session'; }
+  let _tf=null;
+  if(crIsTackleRow(e)&&cohTackleVals(e).includes('FOUL CONCEDED')&&!cohTackleVals(_alPrev).includes('FOUL CONCEDED')){ _tf=crTackleFoul(e); if(_tf){ crBackup(); crUpdatePending(); renderList(); } }
+  draft=null; pick(_tf&&_tf.made?_tf.foul._rowId:e._rowId);
+  const st=document.getElementById('epStatus'); if(st){ st.className='status ok'; st.textContent=(_tf&&_tf.made?'Tackle saved. This is the FOUL row made for it — set its Foul Areas and save. ':'')+'Queued ✓ — saved to Cohesion when you close the session'; }
   crKprSubCheck(e);                               // a SUB that takes off the keeper in goal asks about the new keeper
   crAlignOffer(e, _alPrev);                       // moved in time: the rows at its old time — move them too?
 }
