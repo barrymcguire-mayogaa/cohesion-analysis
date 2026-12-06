@@ -3824,7 +3824,7 @@ function renderPanel(){
     <div class="ep-lbl">Event code</div>
     <input value="${esc(draft.code)}" autocomplete="off" oninput="setDraftCode(this.value);acShow(this,crCodes(),acPickCode)" onfocus="acShow(this,crCodes(),acPickCode)" onkeydown="acKey(event)" onblur="setTimeout(acHide,150)" onchange="renderPanel()">
     <div class="ep-lbl"${crIsAttackRow({code:draft.code,team:e.team})&&!draft.player?' style="color:var(--orange)"':''}>Player${crPanelRole(e)?` <span class="ep-role" title="This row's own player — from his team">— ${esc(CR_ROLE_NAME[crPanelRole(e)])}</span>`:''}${crIsAttackRow({code:draft.code,team:e.team})?` <span class="ep-role" title="Player 1: the player who carried the ball or gave the pass. Player 2 (Attack Player 2, below) received it.">— Player 1${draft.player?'':' · not set'}</span>`:''}</div>
-    <input id="epPlayer"${crIsAttackRow({code:draft.code,team:e.team})&&!draft.player?' style="border-color:var(--orange);box-shadow:0 0 0 1px var(--orange);"':''} value="${esc(draft.player)}" placeholder="(none)" autocomplete="off" oninput="setDraftPlayer(this.value);acShow(this,crPlayers(),acPickPlayer)" onfocus="acShow(this,crPlayers(),acPickPlayer)" onkeydown="acKey(event)" onblur="setTimeout(acHide,150)">${crPanelPlayersHtml(e)}
+    <input${crIsAttackRow({code:draft.code,team:e.team})&&!draft.player?' style="border-color:var(--orange);box-shadow:0 0 0 1px var(--orange);"':''} value="${esc(draft.player)}" placeholder="(none)" autocomplete="off" oninput="setDraftPlayer(this.value);acShow(this,crPlayers(),acPickPlayer)" onfocus="acShow(this,crPlayers(),acPickPlayer)" onkeydown="acKey(event)" onblur="setTimeout(acHide,150)">${crPanelPlayersHtml(e)}
     <div class="ep-lbl">Colour <span style="color:var(--t3);font-weight:400;">— blank = ${crRowColours().size?'row / team default':'team default'}</span></div>
     <div class="colorrow">
       <input type="color" id="evColor" value="${esc(draft.color||crDefColour(e))}" oninput="setDraftColor(this.value); document.getElementById('evColorHex').value=this.value">
@@ -7003,7 +7003,7 @@ function renderCodeLink(){
   let html='';
   if(pl){
     const mrow=pl.link.multi?EVENTS.find(e=>String(e._rowId)===String(pl.rowId)):null, mset=mrow?cohLabelValues(mrow, pl.link.group):[];
-    const opts=pl.link.options.map((o,i)=>`<button class="cbtn mini${mset.includes(o)?' on':''}" data-opt="${esc(o)}" onclick="codeApplyOutcome('${_cq(o)}')">${esc(o)}${i<9?`<span class="hk">${i+1}</span>`:''}</button>`).join('');
+    const opts=pl.link.options.map((o,i)=>`<button class="cbtn mini${mset.includes(o)?' on':''}"${pl.link.multi?` data-opt="${esc(o)}"`:''} onclick="codeApplyOutcome('${_cq(o)}')">${esc(o)}${i<9?`<span class="hk">${i+1}</span>`:''}</button>`).join('');
     html+=`<div class="cl-h">${esc(pl.link.prompt)} <span style="color:var(--t3);font-weight:400;text-transform:none;">— ${pl.link.multi?`one or more: press 1–${Math.min(9,pl.link.options.length)} or click to switch on or off · Enter when done`:`press 1–${Math.min(9,pl.link.options.length)} or click · Esc to skip`}</span></div>`+
           `<div class="cl-opts"${pl.link.multi?' id="clMulti"':''}>${opts}<button class="cbtn mini" onclick="codeSkipLink()" title="${pl.link.multi?'Done (Enter)':'Skip (Esc)'}">${pl.link.multi?'Done':'Skip'}</button></div>`;
   }
