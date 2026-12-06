@@ -386,10 +386,10 @@ function cohAutoSourcePlan(events, meta, opts){
     return codeIdx.get(want)||(c+' '+base); };
   const G=n=>resolve?resolve(list, n):n, V=(g,v)=>{ const o=valOpts?valOpts(list, g, [v]):[v]; return o[0]||v; };
   // the row a shot gets for a source category (cat from COH_SRC_TEXT) and a possession (or none: the shot's own span)
-  const rowFor=(x, cat, q)=>{
-    const sc=scored(x)===true, base=sc?'SCORE SOURCE':'SHOT SOURCE', code=codeFor(x, base), labels={};
-    if(sc){ const g=G('Score Source Outcomes'); labels[g]=V(g, COH_SRC_TEXT[cat]); const v=cohAsScoreText(x); if(v){ const g2=G('Score Source Score Outcomes'); labels[g2]=V(g2, v); } }
-    else { const g=G('Shot Source Outcomes'); labels[g]=V(g, COH_SRC_TEXT[cat]); }
+  const rowFor=(x, cat, q, text)=>{       // text: a value outside the seven, written as given (cohBuildRowsPlan's plain TURNOVER)
+    const sc=scored(x)===true, base=sc?'SCORE SOURCE':'SHOT SOURCE', code=codeFor(x, base), labels={}, val=text||COH_SRC_TEXT[cat];
+    if(sc){ const g=G('Score Source Outcomes'); labels[g]=V(g, val); const v=cohAsScoreText(x); if(v){ const g2=G('Score Source Score Outcomes'); labels[g2]=V(g2, v); } }
+    else { const g=G('Shot Source Outcomes'); labels[g]=V(g, val); }
     const pe=q?q.e:x, st=q?q.s:T0(x);
     const r={code, team:x.team||teamOf(x), start:st, end:T1(x), half:x.half||pe.half||'', driveT:(pe.driveT!=null?pe.driveT:st), labels, player:'', outcome:'', subtype:''};
     if(pe.gameTime) r.gameTime=pe.gameTime;
@@ -573,8 +573,63 @@ function cohLiveSource(events, shot, meta, opts){
   // nothing began the attack in this half's tags: the half began with a throw-in (a free on the way is the same attack)
   return res0('TI', false, 'no kickout, turnover or throw-in is tagged before this shot in the half', freeEv, null);
 }
+// ── ✚ BUILD ROWS (Dec 2026, Barry): SOURCE and ATTACKS rows for a game that carries them only as labels, or not at all ──
+// A Gaelic Insights game has no TEAM POSSESSION rows and no SCORE / SHOT SOURCE or ATTACKS rows; each shot carries its
+// source as a label of its own. Analysis reads that label, but the timeline, the XML export and the coaches' splits
+// dashboard read ROWS. This lists the rows that can be built from what the game already holds — nothing is re-parsed:
+//   SOURCES  one SCORE SOURCE / SHOT SOURCE row per shot that has its own source label and no row (the shots
+//            cohAutoSourcePlan counts as "labelled"), on the shot's own window. The value is the label's: one of the
+//            seven, or — Barry's choice — plain TURNOVER where the file does not say forced or unforced (never guessed).
+//            A label that is none of these is left alone and listed (unknown).
+//   ATTACKS  only in a game with NO ATTACKS row at all (tagged attacks are never mixed with built ones). Barry's rule:
+//            an attack is a possession that ends in a SHOT, or in a turnover / free against tagged in the ATTACKING
+//            THIRD (the TOs row of the team that lost it; a lost kickout and a shot's own SHOT ATTEMPT turnover are not
+//            attacks of their own). With no possession rows, shots by one team are ONE attack when nothing separates
+//            them — no kickout, no turnover, no throw-in, no shot by the other team — and the next starts within
+//            COH_ATT_JOIN s of the last one's end (a blocked shot won back and shot again); a shot then lost in the
+//            attacking third the same way is that attack too. The row runs from the first of them to the last.
+//            The label is taken off the shot as its row is written (moves: [{shot, row, keys}]) — see below.
+//   → {sources:[row], moves, unknown:[{shot, label}], attacks:[row], hasAttacks, counts:{score, shot, bySource, attShots, attTos, attJoined}}
+const COH_ATT_JOIN=60;
+function cohBuildRowsPlan(events, meta){
+  const out={sources:[], moves:[], unknown:[], attacks:[], hasAttacks:false, counts:{score:0, shot:0, bySource:{}, attShots:0, attTos:0, attJoined:0}};
+  const P=cohAutoSourcePlan(events, meta), Gm=cohAsGame(events, meta); if(!Gm||!P.rowFor) return out;
+  const {H, A, list, skip, teamOf, T0, T1, shots}=Gm, scored=cohAsDep('cohShotScored');
+  P.items.filter(it=>it.labelled).forEach(it=>{ const x=it.shot, own=ssLblCI(x, COH_AS_SRC_LABELS), cat=ssSrcCat(own), text=COH_SRC_TEXT[cat]||(cat==='TO'?'TURNOVER':'');
+    if(!text){ out.unknown.push({shot:x, label:String(own||'')}); return; }
+    const r=P.rowFor(x, cat, null, COH_SRC_TEXT[cat]?null:text); out.sources.push(r);
+    // the source MOVES from the shot's label to the row: Analysis and the Dashboard count a Gaelic Insights shot's own
+    // label AND every SCORE SOURCE row, so leaving both would count each score's source twice
+    out.moves.push({shot:x, row:r, keys:Object.keys(x.labels||{}).filter(k=>COH_AS_SRC_LABELS.some(n=>ssUC(n)===ssUC(k)))});
+    if(scored&&scored(x)===true) out.counts.score++; else out.counts.shot++; out.counts.bySource[text]=(out.counts.bySource[text]||0)+1; });
+  const live=list.filter(e=>!skip(e)&&!e.playerRow);
+  out.hasAttacks=live.some(e=>/\bATTACKS?\s*$/.test(ssUC(e.code)));
+  if(out.hasAttacks) return out;
+  const isShot=new Set(shots), codeIdx=new Map(); list.forEach(e=>{ const k=ssUC(e.code).replace(/\s+/g,' '); if(k&&!codeIdx.has(k)) codeIdx.set(k, e.code); });
+  const toLost=e=>ssIsTO(e)&&!ssToWinnerCoded(e)&&!!teamOf(e);                       // a TOs row: its team lost the ball
+  const toEnds=e=>toLost(e)&&/ATTACK/.test(ssUC(ssLblCI(e,['Turnover Locations','Turnover Location','TurnoverZone'])))&&!/KICK\s*OUT LOST|\bKO LOST\b|SHOT ATTEMPT/.test(ssUC(ssLblCI(e,SS_TO_OUT_GROUPS)||e.outcome));
+  const breaks=live.filter(e=>ssIsKO(e)||ssIsTO(e)||ssIsThrowIn(e)||isShot.has(e)).sort((a,b)=>T0(a)-T0(b));
+  [H,A].forEach(T=>{
+    const ends=live.filter(e=>teamOf(e)===T&&(isShot.has(e)||toEnds(e))).sort((a,b)=>T0(a)-T0(b)||T1(a)-T1(b));
+    let g=null; const close=()=>{ if(!g) return; const f=g[0], l=g[g.length-1], c=String(f.code||'').replace(/\s+(SHOT\s+(OPEN|DEAD).*|TOS?)$/i,'').trim()||String(f.team||T), want=(c+' ATTACKS').toUpperCase().replace(/\s+/g,' ');
+      const r={code:codeIdx.get(want)||(c.toUpperCase()+' ATTACKS'), team:f.team||T, start:T0(f), end:Math.max.apply(null, g.map(T1)), half:f.half||'', driveT:(f.driveT!=null?f.driveT:T0(f)), labels:{}, player:'', outcome:'', subtype:''};
+      if(f.gameTime) r.gameTime=f.gameTime;
+      out.attacks.push(r); if(g.length>1) out.counts.attJoined+=g.length-1; g=null; };
+    ends.forEach(n=>{
+      if(isShot.has(n)) out.counts.attShots++; else out.counts.attTos++;
+      if(g){ const l=g[g.length-1], gEnd=Math.max.apply(null, g.map(T1));
+        const cut=!isShot.has(l)||(l.half||'')!==(n.half||'')||T0(n)-gEnd>COH_ATT_JOIN
+          ||breaks.some(b=>b!==n&&g.indexOf(b)<0&&!(isShot.has(b)&&teamOf(b)===T)&&T0(b)>T0(l)&&T0(b)<T0(n));
+        if(cut) close(); }
+      (g||(g=[])).push(n);
+    });
+    close();
+  });
+  out.attacks.sort((a,b)=>a.start-b.start);
+  return out;
+}
 if(typeof module!=='undefined'&&module.exports) module.exports={ssUC, ssLbl, ssL, ssLblCI, ssSideOf, ssEvT, ssIsKO, ssIsTO, ssIsPoss, ssKoWon, ssKoKickerWon, ssSrcCat,
   ssToWinnerCoded, ssToKind, ssToType, ssIsFoul, ssIsThrowIn, ssPsRowOf, ssPossSources, ssPsToOk, SS_KO_GROUPS, SS_TO_OUT_GROUPS, SS_FOUL_AREA_GROUPS,
   SS_SRC_TO_KEYS, SS_PSRC_ROWS, SS_PSRC_TOL, SS_PSRC_LAG, SS_PSTO_MIN_BOTH, SS_PSTO_MIN_AGREE,
   COH_SRC_TEXT, COH_SRC_VALUES, COH_AS_POSS_TOL, COH_AS_ROW_LEAD, COH_AS_ROW_LAG, COH_AS_REASONS, COH_AS_REASONS_SHORT, cohAutoSourcePlan,
-  cohAsGame, cohSrcPairing, cohSrcRowValue, cohSrcLabelIsOwn, cohShotSrcKeys, cohShotSrcValue, cohShotSrcGroup, cohShotSrcWant, cohShotSrcPairs, cohShotSrcFill, cohShotSrcApply, cohLiveSource};
+  cohAsGame, cohBuildRowsPlan, COH_ATT_JOIN, cohSrcPairing, cohSrcRowValue, cohSrcLabelIsOwn, cohShotSrcKeys, cohShotSrcValue, cohShotSrcGroup, cohShotSrcWant, cohShotSrcPairs, cohShotSrcFill, cohShotSrcApply, cohLiveSource};

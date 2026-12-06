@@ -739,6 +739,7 @@ body.crfit .crsv{flex:1;min-height:0;}
             <div class="tlrb" id="autoSrcBtn" style="display:none;" onclick="crASToggle()" title="Auto-tag sources — every shot with no SCORE SOURCE / SHOT SOURCE row gets one from the shooting team&rsquo;s TEAM POSSESSION that contains it (where that possession came from, by the same rule as Analysis &rsaquo; Productivity by source). Clear ones are tagged in one go after a summary; the rest are listed for you to pick on the video. Rows already there are never changed. Queued, one Undo; nothing is saved until you close the session">⇢ Auto-tag sources</div>
             <div class="tlrb" id="mergeBtn" onclick="crMergeOpen()" title="Merge another XML — bring in a second file of this match (another analyst’s coding): its clock is lined up with the game’s, events in both keep the game’s version and gain what it lacks, events only in the file are added as COHESION rows. Preview first; one Undo; nothing saved until you close the session">⧉ Merge XML</div>
             <div class="tlrb" id="sideBtn" style="display:none;" onclick="crSideFill()" title="Fill missing shot labels — every located shot with no Shot Side gets one from its zone (Zones 1·4·7 Left Side, 2·5·8 Centre, 3·6·9 Right Side), and every deadball shot with no Shot Pressure gets Low Pressure. You see what will change first; a label already tagged is never changed.">↔ Fill shot labels</div>
+            <div class="tlrb" id="buildRowsBtn" style="display:none;" onclick="crBuildRows()" title="Build rows — for a game that holds its shot sources only as a label on each shot (a Gaelic Insights file) and has no ATTACKS rows: writes the SCORE / SHOT SOURCE rows from those labels, and an ATTACKS row for every possession that ended in a shot or was lost in the attacking third. The list first; one Undo; nothing saved until you Save.">✚ Build rows</div>
             <div class="tlrb" id="srcStretchBtn" style="display:none;" onclick="crSrcStretch()" title="Stretch sources — a SCORE / SHOT SOURCE row sitting on its shot's own window (a single event) goes back to the start of the Team Possession that covers the shot, so it runs the full length like a possession. You see the list first; a source that already starts before its shot is left alone.">⇤ Stretch sources</div>
             <div class="tlrb" id="locBtn" style="display:none;" onclick="crLocToggle()" title="Locate — step through every shot or kickout with no pitch location, and every turnover with no third (Alt+← → ↓ ↑)">📍 Locate</div>
             <div class="tlrb" id="lcBtn" onclick="crLCToggle()" title="Label check — do all the events in a row have a label? Required-label rules (Cmd/Ctrl+Shift+L)">✓ Labels</div>
@@ -1633,7 +1634,7 @@ function renderList(){
     if(!crLCPass(e)) return false;              // Label check: "Show only missing"
     return true;
   });
-  crGiBtnSync(); crLocBtnSync(); crKoFixBtnSync(); crPTagBtnSync(); crKoDupBtnSync(); crEtFixBtnSync(); crASBtnSync(); crSideBtnSync(); crSrcStretchBtnSync();
+  crGiBtnSync(); crLocBtnSync(); crKoFixBtnSync(); crPTagBtnSync(); crKoDupBtnSync(); crEtFixBtnSync(); crASBtnSync(); crSideBtnSync(); crSrcStretchBtnSync(); crBuildRowsBtnSync();
   const fb=document.getElementById('flagBtn');
   if(fb){ const nf=EVENTS.filter(crIsFlagged).length;
     fb.style.display=(nf||crFlagOnly)?'':'none'; fb.textContent='⚑ '+nf;
@@ -9542,6 +9543,47 @@ function crExportXml(){
 
 // ── ⇤ STRETCH SOURCES: source rows on their shot's own window → the full length of the possession (cohSrcStretchPlan,
 // cohesion-labels.js — the same rule every upload applies). The list first; one Undo; nothing saved until Save.
+// ── ✚ BUILD ROWS (Dec 2026, Barry): SOURCE and ATTACKS rows from what the game already holds (cohBuildRowsPlan,
+// cohesion-sources.js — the rule and its limits are written there). Nothing is re-parsed. The list first; one Undo.
+function crBuildRowsPlan(){ if(!GAME||typeof cohBuildRowsPlan!=='function') return null; try{ return cohBuildRowsPlan(EVENTS, GAME); }catch(e){ console.warn('build rows', e); return null; } }
+function crBuildRowsBtnSync(){
+  const b=document.getElementById('buildRowsBtn'); if(!b) return;
+  const P=crBuildRowsPlan(), n=P?P.sources.length+P.attacks.length:0;
+  b.style.display=n?'':'none'; b.textContent='✚ Build rows ('+n+')';
+}
+async function crBuildRows(){
+  const P=crBuildRowsPlan(); if(!P||!(P.sources.length+P.attacks.length)) return;
+  const C=P.counts, pl=(n,w)=>n+' '+w+(n===1?'':'s'), nS=P.sources.length, nA=P.attacks.length;
+  const teams=[...new Set(P.attacks.map(r=>r.team))], cap=t=>String(t||'').toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase()), perTeam=teams.map(t=>esc(cap(t))+' '+P.attacks.filter(r=>r.team===t).length).join(' · ');
+  const msg=(nS?'<b>Sources — '+pl(nS,'row')+'.</b> '+pl(nS,'shot')+' carr'+(nS===1?'ies its':'y their')+' source as a label on the shot and ha'+(nS===1?'s':'ve')+' no source row. Each gets a row on the shot&rsquo;s own window: <b>'+C.score+' SCORE SOURCE</b> and <b>'+C.shot+' SHOT SOURCE</b> ('
+        +COH_SRC_VALUES.concat(['TURNOVER']).filter(k=>C.bySource[k]).map(k=>esc(k)+' '+C.bySource[k]).join(' · ')+'). The label moves from the shot to its row, so nothing is counted twice.'
+        +(C.bySource.TURNOVER?' The file does not say forced or unforced, so those rows say <b>TURNOVER</b>.':'')
+        +(P.unknown.length?' '+pl(P.unknown.length,'shot')+' with a source that is none of these ('+esc([...new Set(P.unknown.map(u=>u.label))].slice(0,3).join(', '))+') '+(P.unknown.length===1?'is':'are')+' left as '+(P.unknown.length===1?'it is':'they are')+'.':'')+'<br><br>':'')
+    +(nA?'<b>Attacks — '+pl(nA,'row')+'</b> ('+perTeam+'). This game has no ATTACKS rows. An attack is a possession that ended in a <b>shot</b> ('+C.attShots+'), or was lost to a turnover or free against tagged in the <b>attacking third</b> ('+C.attTos+')'
+        +(C.attJoined?'; '+pl(C.attJoined,'shot')+' that followed another by the same team with nothing between (no kickout, turnover or shot by the other team, within '+COH_ATT_JOIN+' s) '+(C.attJoined===1?'is':'are')+' part of the same attack':'')
+        +'. Each row runs from the start of the first of those events to the end of the last.<br><br>'
+      :(P.hasAttacks&&nS?'<span style="color:var(--t3);">Attacks: this game already has ATTACKS rows, so none are built.</span><br><br>':''))
+    +'Nothing is saved until you Save; Undo takes it all back in one step.';
+  const buttons=[{label:'Cancel', value:false}];
+  if(nS&&nA){ buttons.push({label:'Sources only ('+nS+')', value:'s'}, {label:'Attacks only ('+nA+')', value:'a'}); }
+  buttons.push({label:'✚ Build '+(nS&&nA?'both ('+(nS+nA)+')':pl(nS+nA,'row')), value:'both', primary:true});
+  const res=await cohesionModal({title:'Build '+pl(nS+nA,'row')+' from this game’s own tags?', message:msg, buttons});
+  if(!res) return;
+  const Q=crBuildRowsPlan(); if(!Q) return;                                   // read again: nothing changed under the dialog
+  const doS=res!=='a', doA=res!=='s', rows=[].concat(doS?Q.sources:[], doA?Q.attacks:[]); if(!rows.length) return;
+  const ids=[], snaps=[], stamp=Date.now();
+  if(doS) Q.moves.forEach(m=>{ if(!m.keys.length) return; snaps.push({id:m.shot._rowId, data:crClone(m.shot)}); m.keys.forEach(k=>{ delete m.shot.labels[k]; }); if(!m.shot._new) m.shot._dirty=true; });
+  rows.forEach((r,k)=>{ const tmpId='tmp-'+(++crTmpCounter), labels=Object.assign({}, r.labels);
+    EVENTS.push({ id:'built-'+stamp+'-'+k, start:r.start, end:r.end, half:r.half, code:r.code, team:r.team, player:'',
+      outcome:firstOf(labels,OUT_KEYS), subtype:firstOf(labels,SUB_KEYS), category:catOf(r.code)||'Other', driveT:r.driveT, labels,
+      ...(r.gameTime?{gameTime:r.gameTime}:{}), _manual:true, _rowId:tmpId, _new:true }); ids.push(tmpId); });
+  undoStack.push({type:'merge', rowIds:ids, snaps, dels:[]});
+  EVENTS.sort((a,b)=>(a.driveT??0)-(b.driveT??0)||(a.start??0)-(b.start??0));
+  refreshDatalists(); crBackup(); crUpdatePending(); renderList();
+  const what=[doS&&Q.sources.length?pl(Q.sources.length,'source row'):'', doA&&Q.attacks.length?pl(Q.attacks.length,'attack row'):''].filter(Boolean).join(' and ');
+  const f=document.getElementById('codeFlash'); if(f) f.textContent='✚ '+what+' built — Save to keep, Undo to take back.';
+  if(typeof crMgStatus==='function') crMgStatus('Build rows ✓ '+what+' — Save to keep, Undo takes them back');
+}
 function crSrcStretchBtnSync(){
   const b=document.getElementById('srcStretchBtn'); if(!b) return;
   let n=0; try{ n=GAME&&typeof cohSrcStretchPlan==='function'?cohSrcStretchPlan(EVENTS).length:0; }catch(_){ n=0; }
