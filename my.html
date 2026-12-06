@@ -68,6 +68,7 @@ initTheme();
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const SEC_LABEL = s => s==='club'?'Club':s==='u20'?'U20s':'County';
+const titleCase = s => String(s||'').toLowerCase().replace(/(^|[\s'-])(\S)/g,(m,a,b)=>a+b.toUpperCase());
 const looseKey = s => String(s==null?'':s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[\s'‘’‛ʼ`´.\-‐‑‒–—]/g,'');   // = cohesion-merge.js
 const ME = (()=>{ try{ return String(sessionStorage.getItem('cohesion_user')||'').toLowerCase(); }catch(_){ return ''; } })();
 
@@ -101,7 +102,11 @@ async function boot(){
   let me;
   try{ me=await cohesionAuthFetch('teamAdmin', {action:'me'}); }
   catch(e){ $('status').textContent='Could not read your details: '+e.message; return; }
-  const m=me.member, L=m&&m.link;
+  const m=me.member, L=m&&m.link, C=m&&m.club_link;
+  // MY CLUB GAMES (an admin links the club player on the Team page): his own numbers and clips from his club's games
+  const clubCard=C?'<div class="card" id="clubCard"><div class="ct">My club games</div><div class="cs">Your own numbers and clips from <b>'+esc(titleCase(C.team))+'</b>’s games, as <b>'+esc(C.player_name)+'</b>. Only the events that name you are loaded — no one else’s. Club totals are kept apart from your county ones.</div>'
+    +'<div style="margin-top:12px;"><a class="big" id="myClubBtn" href="analysis.html?mine=club#player-dash">🏟 My club games</a></div></div>':'';
+  if(!L&&C){ $('page').innerHTML=clubCard; return; }
   if(!L){
     $('page').innerHTML='<div class="card"><div class="ct">My stats</div><div class="cs" id="noLink">Your sign-in is not linked to a player yet. Ask an admin to link you on the Team page — then this page opens your own Player Dashboard, clips and playlists.</div></div>';
     return;
@@ -112,6 +117,7 @@ async function boot(){
     '<div class="hero"><div class="av" id="myAv">'+esc(init)+'</div><div class="who"><div class="nm" id="myName">'+esc(L.player_name)+'</div><div class="sub">'+esc(sub)+'</div></div>'
     +'<a class="big" id="myDashBtn" href="'+esc(dashUrl(L))+'">📊 My Player Dashboard</a></div>'
     +'<div class="card"><div class="ct">My clips</div><div class="cs">Every figure on your Player Dashboard has a <b>▶ Watch</b> button: it plays the clips behind that number — your shots, scores, assists, kickouts and turnovers — back to back. <a href="'+esc(dashUrl(L))+'" style="color:var(--accent);">Open it</a>.</div></div>'
+    +clubCard
     +'<div class="card" id="plCard"><div class="ct">My playlists</div><div id="plBox" class="cs">Loading…</div></div>';
   if(L.section&&typeof cohesionSetSection==='function') cohesionSetSection(L.section);
   try{

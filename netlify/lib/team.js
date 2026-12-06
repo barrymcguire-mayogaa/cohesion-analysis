@@ -117,10 +117,15 @@ const MEMBER_FIELDS = ['name', 'position', 'squad_number', 'club', 'phone', 'tea
 function publicMember(m) {
   if (!m) return null;
   return { user_id: m.user_id, name: m.name || '', position: m.position || '', squad_number: m.squad_number == null ? null : m.squad_number,
-    club: m.club || '', team: m.team || '', section: m.section || '', link: linkOf(m) };
+    club: m.club || '', team: m.team || '', section: m.section || '', link: linkOf(m), club_link: clubLinkOf(m) };
 }
 function linkOf(m) {
   return m && m.link_player_key ? { team: m.link_team || '', section: m.link_section || 'county', player_key: m.link_player_key, player_name: m.link_player_name || '' } : null;
+}
+// MY CLUB GAMES: the person's CLUB player (his own events of his club's games — data.js mine:'club'). Separate from the
+// first link, always the Club section.
+function clubLinkOf(m) {
+  return m && m.club_link_player_key ? { team: m.club_link_team || '', section: 'club', player_key: m.club_link_player_key, player_name: m.club_link_player_name || '' } : null;
 }
 // THE PICKER LIST (playlists "Named people" / "Groups"): the people who can see `section`, with id + name + groups only.
 //   users: Identity users (or null when Identity is not reachable → the roles kept on the rows are used instead)
@@ -145,4 +150,4 @@ function rolesOfAny(raw) {
 }
 
 module.exports = { sheetNumbers, BASE_ROLES, TEAM_GROUPS, MEMBER_FIELDS, cleanRoles, groupsOfRoles, looseKey, knownPlayers, resolvePlayer, linkKeyIn,
-  displayName, publicMember, linkOf, pickerPeople, rolesOfAny, up, tidy };
+  displayName, publicMember, linkOf, clubLinkOf, pickerPeople, rolesOfAny, up, tidy };

@@ -17,6 +17,72 @@
  * Globals are prefixed pd (dashboard) and pp (print-out).
  */
 
+// ═════ MY CLUB GAMES (Barry, Dec 2026) ═════
+// analysis.html?mine=club#player-dash — a county player an admin linked to his CLUB player (Admin › Team) sees his own
+// numbers and clips from his club's games. The read gateway sends this page only the events that NAME him
+// (netlify/functions/data.js mine:'club', cohesion-own.js: every other row is its time alone, the team sheet carries only
+// his name), so the page is LOCKED to this tab and to him, and shows nothing that needs another player's rows: no squad
+// average, no team comparison, no radar, no build-up / game-impact cards, no print-out. His figures are the Player
+// Dashboard's own (pdSummaries → pdRow), and equal what an admin sees for him on the whole games (the tests compare the
+// two for every player of the real games: cohesion-tests analysis/test_my_club.js).
+const PD_MINE=(()=>{ try{ return typeof location!=='undefined'&&new URLSearchParams(location.search||'').get('mine')==='club'; }catch(_){ return false; } })();
+// The game's pitch-coordinate convention cannot be re-read from one player's shots, so the gateway sends the whole game's
+// (cohOwnConv = cohesionXpDetectConv's own rule) and analysis.html stamps it on the events array (events.cohConv). Every
+// reader asks cohesionXpDetectConv / .detail, so the stamp is honoured here, once, and cohesion-xp.js is not touched.
+(function(){ try{ const f=typeof window!=='undefined'&&window.cohesionXpDetectConv; if(typeof f!=='function'||f.cohOwn) return;
+  const d0=f.detail, detail=ev=>(ev&&ev.cohConv&&ev.cohConv.conv)?ev.cohConv:d0(ev), g=ev=>detail(ev).conv;
+  Object.assign(g, f, {detail, cohOwn:true}); window.cohesionXpDetectConv=g; }catch(_){ } })();
+let PD_MINE_LINK=null;   // {team, player_key, player_name} — the gateway's answer (analysis.html boot)
+// what the WHOLE game tags by player (the gateway's avail, cohOwnAvail): a figure he has none of is 0 when the games tag
+// it by player and n/a when they do not — his own rows alone cannot tell the two apart
+function pdMineNa(S, bundleOf){
+  const any=f=>S.games.some(g=>{ const b=bundleOf(g.id); return !!(b&&b.avail&&b.avail[f]); }), n=S.games.length, gl=n===1?'this game':'these '+n+' games';
+  const set=(ks, f, what)=>ks.forEach(k=>{ S.na[k]=any(f)?'':'no '+what+' in '+gl+' names a '+S.T+' player'; });
+  set(['koT','koW'], 'ko', 'kickout'); set(['toW','toL'], 'to', 'in-play turnover row'); set(['fouls'], 'foul', 'foul row');
+  set(['tck'], 'tck', 'tackle row'); set(['yel','blk','red'], 'card', 'card row'); set(['poss'], 'poss', 'Possession involvement row');
+}
+// one row per game of the range (newest first): his figures in that game, or played:false
+const PD_MINE_COLS=[['min','Min'],['pts','Pts'],['score','Score'],['shots','Shots'],['pct','Shot %'],['assists','Assists'],['koW','KO won'],['koT','KO tgt'],['toW','TO won'],['toL','TO lost'],['tck','Tackles'],['fouls','Fouls'],['cards','Cards']];
+function pdMineGames(V, bundleOf){
+  return V.games.map(g=>{ const S=pdSummaries(V.T, [g], bundleOf), row=S.rows.get(V.key)||null, m=ovMatch(g, null, null, V.T);
+    const c={}; PD_MINE_COLS.forEach(([k])=>{
+      if(k==='score'){ c[k]=row?pyScoreTxt(row.goals, row.one, row.two):null; return; }
+      if(k==='cards'){ c[k]=!row||S.na.yel?null:[[row.yel,'Y'],[row.blk,'B'],[row.red,'R']].filter(x=>x[0]).map(x=>x[0]+x[1]).join(' ')||'0'; return; }
+      c[k]=row?pdVal(S, row, k):null; });
+    const mine=row?S.R.shots.filter(s=>s.pk===V.key):[];
+    return {gid:g.id, date:g.date||'', opp:m.opp, comp:g.competition||'', round:g.round||'', played:!!row, c, na:S.na, shots:mine}; });
+}
+function pdMineHTML(V){
+  const {S, row, col}=V, L=PD_MINE_LINK||{};
+  let h=`<div class="pd-mine-b" role="note"><b>MY CLUB GAMES</b> · ${ssEsc(titleCase(V.T))} · ${ssEsc(V.name||L.player_name||'')}<span>Only the events that name you are loaded on this page — your shots, scores, assists, kickouts, turnovers, tackles, fouls and cards. No other player’s figures are sent here, so there is no squad or team comparison. These totals are your club games only; your county figures are on your county dashboard.</span></div>`;
+  h+=pdCtlHTML(V, true);
+  if(!S.games.length) return h+'<div class="soon"><p>No games in this range.</p></div>';
+  h+=pdHeadHTML(V);
+  if(!row) h+=`<div class="tt-card tt-empty">n/a — ${ssEsc(V.name||'you')} ${V.name?'is':'are'} not named on any ${ssEsc(titleCase(V.T))} event in this range (no minutes and no tagged event).</div>`;
+  const myKo=S.R.kos.filter(k=>k.team===S.T&&k.who&&k.who.team===S.T&&k.who.key===V.key), myShots=S.R.shots.filter(s=>s.pk===V.key), setUp=S.R.shots.filter(s=>s.ak===V.key&&s.pk&&s.pk!==V.key);
+  const gw={sc:pdW('tile:shots', 'pshot', myShots, myShots.length+' shots')+pdW('tile:scores', 'pshot', myShots.filter(s=>s.v>0), myShots.filter(s=>s.v>0).length+' scores'),
+    pm:pdW('tile:ast', 'pshot', setUp, setUp.length+' shots you set up')+pdW('tile:ko', 'pko', myKo, myKo.length+' kickout targets')};
+  h+='<div class="pd-groups">'+PD_GROUPS.map(([g,l])=>`<div class="pd-grp"><h4>${l}${gw[g]?' '+gw[g]:''}</h4><div class="pd-tiles">${PD_KPIS.filter(d=>d.g===g&&!(d.k==='ppg'&&V.range.kind==='game')).map(d=>pdTileHTML(d, S, row, 'prev', V.P, V.prow)).join('')}</div></div>`).join('')+'</div>';
+  // per game
+  const G=pdMineGames(V, pdBundleOf), cell=(x, k)=>{ const v=x.c[k]; if(!x.played) return '<td class="na">–</td>';
+    if(v==null) return `<td class="na" title="${ssEsc('n/a'+(x.na[k==='cards'?'yel':k]?' — '+x.na[k==='cards'?'yel':k]:''))}">n/a</td>`;
+    return '<td>'+ssEsc(k==='pct'?pyPct1(v):k==='min'?String(Math.round(v)):String(v))+'</td>'; };
+  h+=`<div class="tt-card pd-mine-g"><h4 class="td-ct">GAME BY GAME</h4><div class="pd-mine-sc"><table class="tt-ztab pd-dt"><thead><tr><th scope="col">DATE</th><th scope="col">OPPONENT</th><th scope="col">GAME</th>${PD_MINE_COLS.map(c=>`<th scope="col">${ssEsc(c[1].toUpperCase())}</th>`).join('')}<th scope="col"><span class="py-sr">Watch</span></th></tr></thead><tbody>`
+    +G.map(x=>`<tr data-gid="${ssEsc(x.gid)}"><td>${ssEsc(typeof ovShortDate==='function'?ovShortDate(x.date):x.date)}</td><th scope="row">v ${ssEsc(titleCase(x.opp))}</th><td>${ssEsc([pdCompShort(x.comp), x.round].filter(Boolean).join(' · '))}</td>${PD_MINE_COLS.map(c=>cell(x, c[0])).join('')}<td class="py-bw">${pdW('g:'+x.gid, 'pshot', x.shots, x.shots.length+' shot'+(x.shots.length===1?'':'s'))}</td></tr>`).join('')
+    +`</tbody></table></div><div class="dnote">${ssEsc('“–” = not named on any '+titleCase(V.T)+' event in that game. n/a = that game does not tag the figure by player (hover the cell). Minutes need the game’s team sheet. KO tgt = kickouts aimed at or won by you; TO = turnovers.')}</div></div>`;
+  const tk=V.trendK, mineShots=myShots;
+  h+=`<div class="pd-panels pd-mine-p"><div class="tt-card pd-p pd-p2"><div class="pd-ph"><h4 class="td-ct">PER-GAME TREND</h4><select id="pdTrendK" aria-label="Trend figure">${PD_TREND.map(t=>`<option value="${t[0]}"${t[0]===tk?' selected':''}>${t[1]}</option>`).join('')}</select></div><div class="pd-trw"><div class="pd-scroll">${pdTrendSVG(V.trend, tk, col)}</div>${pdTrendAxisSVG(V.trend, tk)}</div>`
+    +`<div class="dnote">${ssEsc((V.range.kind==='game'?'The '+(V.P&&V.P.season||'')+' season around the selected game (ringed). ':'Oldest → newest across the range. ')+'“–” = not named on any event in that game; a game without the data shows no point.')}</div></div></div>`;
+  // shooting: his shot maps, his shots by distance (against his own previous range when there is one — never a team figure), his dead balls
+  const cmp=V.P&&V.P.S&&V.prow?{label:'Your '+V.P.season+' %', what:V.P.savg?'your own '+V.P.season+' season':'your own '+V.P.season+' range', shots:V.P.S.R.shots.filter(s=>s.pk===V.key)}:null;
+  const bands=typeof pyBandsHTML==='function'?pyBandsHTML(mineShots, cmp, {gameOf:S.R.gameOf, watch:(k, lab, list)=>pdW('band:'+k, 'pshot', list, list.length+' · '+lab)}):'';
+  const maps=V.map.V.player?pdMapsOnly(S, V.map)+bands:'<div class="tt-empty">n/a — not in these games.</div>';
+  h+=`<div class="pd-area" data-area="shooting"><h3>SHOOTING</h3><div class="pd-area-g pd-shoot norate"><div class="tt-card pd-maps wide"><div class="pd-ph"><h4 class="td-ct">SHOT MAPS · SHOOTING BY DISTANCE</h4><span class="pd-ws">${pdW('shots', 'pshot', mineShots, mineShots.length+' shot'+(mineShots.length===1?'':'s'))}</span></div>${maps}</div>${pdDeadHTML(S, V)}</div></div>`;
+  const naList=[...new Set(PD_KPIS.filter(d=>S.na[d.k]).map(d=>d.l+': '+S.na[d.k]))];
+  h+=`<div class="dnote pd-foot">${ssEsc('Every figure is counted by the same rules as the Player Dashboard, from the events of '+titleCase(V.T)+'’s games that name you. Games = games you are named on an event'+(S.F.sheetGames?', or have minutes on a team sheet':'')+'. ARROWS compare with your own figures '+(V.P&&V.P.savg?'per game over the '+V.P.season+' season':'in the same kind of range in the previous season'+(V.P&&V.P.games.length?' ('+V.P.season+')':' (n/a — '+((V.P&&V.P.reason)||'no earlier games')+')'))+': counts per game, rates as they are. Score assists = your assists on scores; shot assists = every shot you are named as the assist on.'+(naList.length?' N/A in this range — '+naList.join('; ')+'.':''))}</div>`;
+  return h;
+}
+
 // ═════ shared: seasons, ranges, colours ═════
 function pdSeasonOf(g){ const y=ssYearOf(g||{}); return /^\d{4}$/.test(y)?y:(/^\d{4}$/.test(String((g&&g.season)||''))?String(g.season):''); }
 function pdTeamList(T){ return ovTeamGames(typeof GAMES!=='undefined'?GAMES:[], T); }      // newest first; the shared filter bar does not apply
@@ -192,6 +258,7 @@ function pdSummaries(T, games, bundleOf){
   if(PD_CACHE.has(sig)) return PD_CACHE.get(sig);
   const R=pyCompute(T, list, bundleOf), F=pfCompute(T, list, bundleOf, R), X=pdExtras(T, list, bundleOf, R), na=pdAvail(R, F, X);
   const S={T, games:list, R, F, X, na, rows:new Map(), sq:{tot:pfSquad(F,'tot'), pg:pfSquad(F,'pg')}};
+  if(PD_MINE) pdMineNa(S, bundleOf);
   F.players.forEach(p=>S.rows.set(p.key, pdRow(S, p.key)));
   if(PD_CACHE.size>60) PD_CACHE.clear();
   PD_CACHE.set(sig, S); return S;
@@ -356,15 +423,16 @@ function pdBandsHTML(S, M, V, print){
 function pdMapsOnly(S, M){
   return pyMapsHTML(S.R, M.V, M.F).replace(' The 1-point, 2-point and Goal chips filter by the tagged attempt type (a shot with no attempt type then drops out); a marker’s', ' A marker’s');   // no chips on this tab
 }
-function pdCtlHTML(V){
+function pdCtlHTML(V, mine){
   const r=V.range, kinds=[['last5','Last 5'],['last10','Last 10'],['season','Season'],['comp','Competition'],['game','Game'],['opp','v Opponent']];
   const seasons=pdSeasons(V.list), comps=pdComps(V.list, r.season), sel=(id, opts, cur, lab)=>`<label class="pd-f"><span>${lab}</span><select id="${id}">${opts.map(o=>`<option value="${ssEsc(o[0])}"${o[0]===cur?' selected':''}>${ssEsc(o[1])}</option>`).join('')}</select></label>`;
   const players=V.squad.map(p=>[p.key, p.name]);
-  let h=`<div class="pd-ctl">${sel('pdPlayer', players, V.key, 'PLAYER')}<div class="pd-f"><span>RANGE</span><div class="seg" id="pdKind" role="group" aria-label="Range">${kinds.map(k=>`<button type="button" data-pdkind="${k[0]}" class="${r.kind===k[0]?'on':''}" aria-pressed="${r.kind===k[0]}">${k[1]}</button>`).join('')}</div></div>`;
+  let h=`<div class="pd-ctl">${mine?'':sel('pdPlayer', players, V.key, 'PLAYER')}<div class="pd-f"><span>RANGE</span><div class="seg" id="pdKind" role="group" aria-label="Range">${kinds.map(k=>`<button type="button" data-pdkind="${k[0]}" class="${r.kind===k[0]?'on':''}" aria-pressed="${r.kind===k[0]}">${k[1]}</button>`).join('')}</div></div>`;
   if(r.kind==='season'||r.kind==='comp') h+=sel('pdSeason', seasons.map(s=>[s,s]), r.season, 'SEASON');
   if(r.kind==='comp') h+=sel('pdComp', comps.map(c=>[c,c]), r.comp, 'COMPETITION');
   if(r.kind==='game') h+=sel('pdGame', V.list.map(g=>[g.id, [pdSeasonOf(g), pdCompShort(g.competition), g.round, 'v '+ovMatch(g,null,null,V.T).opp].filter(Boolean).join(' · ')]), r.gid, 'GAME');
   if(r.kind==='opp') h+=sel('pdOpp', pdOpps(V.list, V.T).map(o=>[o, 'v '+titleCase(o)+' ('+V.list.filter(g=>pdIsOpp(g,o)).length+')']), r.opp, 'OPPONENT');
+  if(mine) return h+'</div>';
   h+=`<div class="pd-f pd-fprint"><span>&nbsp;</span><button type="button" class="act" data-pdprint="1" title="Lay this dashboard out on landscape A4 and open the print dialog (Save as PDF)">Print / Save PDF</button></div>`;
   h+=`<div class="pd-f"><span>COMPARE</span><div class="seg" id="pdMode" role="group" aria-label="Compare">${[['prev',r.kind==='game'||r.kind==='opp'?'vs season average':'vs previous season'],['squad','vs squad average']].map(m=>`<button type="button" data-pdmode="${m[0]}" class="${V.mode===m[0]?'on':''}" aria-pressed="${V.mode===m[0]}">${m[1]}</button>`).join('')}</div></div></div>`;
   return h;
@@ -580,7 +648,7 @@ async function pdEnsure(T, my, st){
 }
 async function pdRun(){
   if(TAB!=='player-dash'||!GAMES_READY) return;
-  const my=++PD_TOKEN, st=ssEl('pdStatus'), T=ssEl('fTeamO').value;
+  const my=++PD_TOKEN, st=ssEl('pdStatus'), T=PD_MINE?((PD_MINE_LINK&&PD_MINE_LINK.team)||''):ssEl('fTeamO').value;
   if(!T){ ssEl('pdBody').innerHTML=''; st.textContent='No team.'; return; }
   try{ await pdEnsure(T, my, st); }catch(e){ if(my===PD_TOKEN) st.textContent='Could not load games: '+e.message; return; }
   if(my!==PD_TOKEN) return; st.textContent='';
@@ -598,9 +666,10 @@ function pdView(){
   const games=pdRangeGames(list, r), S=pdSummaries(T, games, pdBundleOf);
   // the player list: everyone in the squad over ALL the team's games; default = the most points in the range
   const all=pdSummaries(T, list, pdBundleOf), squad=all.F.players.slice().sort((a,b)=>a.name.localeCompare(b.name));
-  if(PD_WANT&&!PD_WANT.used&&PD_WANT.team===T){ PD_WANT.used=true; const k=pdWantKey(squad, PD_WANT); if(k) PD_O.key=k; }   // MY PAGE: the linked player, once
-  if(!PD_O.key||!squad.some(p=>p.key===PD_O.key)){ const top=S.R.players.slice().sort((a,b)=>b.pts-a.pts)[0]||all.R.players.slice().sort((a,b)=>b.pts-a.pts)[0]; PD_O.key=top?top.key:(squad[0]&&squad[0].key)||null; }
-  const key=PD_O.key, row=S.rows.get(key)||null, name=(squad.find(p=>p.key===key)||{}).name||'';
+  if(PD_MINE){ const L=PD_MINE_LINK||{}; PD_O.key=pdWantKey(squad, {key:L.player_key, name:L.player_name})||L.player_key||null; PD_O.mode='prev'; }
+  else   if(PD_WANT&&!PD_WANT.used&&PD_WANT.team===T){ PD_WANT.used=true; const k=pdWantKey(squad, PD_WANT); if(k) PD_O.key=k; }   // MY PAGE: the linked player, once
+  if(!PD_MINE&&(!PD_O.key||!squad.some(p=>p.key===PD_O.key))){ const top=S.R.players.slice().sort((a,b)=>b.pts-a.pts)[0]||all.R.players.slice().sort((a,b)=>b.pts-a.pts)[0]; PD_O.key=top?top.key:(squad[0]&&squad[0].key)||null; }
+  const key=PD_O.key, row=S.rows.get(key)||null, name=(squad.find(p=>p.key===key)||{}).name||(PD_MINE&&PD_MINE_LINK?PD_MINE_LINK.player_name:'')||'';
   const P=pdPrevRange(list, r, games); P.S=P.games.length?pdSummaries(T, P.games, pdBundleOf):null;
   const prow=P.S?P.S.rows.get(key)||null:null;
   const tg=r.kind==='game'&&P.savg?P.games:games, trend=pdTrend(T, tg, key, PD_O.trendK, pdBundleOf); if(r.kind==='game') trend.forEach(x=>{ x.hl=x.gid===r.gid; });
@@ -615,7 +684,7 @@ function pdRender(){
   pdApplyCol(PD_V.col);
   if(typeof ttHideTip==='function') ttHideTip();
   PD_WQ=new Map();
-  body.innerHTML=pdHTML(PD_V);
+  body.innerHTML=PD_MINE?pdMineHTML(PD_V):pdHTML(PD_V);
   body.querySelectorAll('.pd-scroll').forEach(x=>{ x.scrollLeft=x.scrollWidth; });   // a long trend: the newest games in view
   pdTrendAxis(body); pdInfoize(body);
   body.querySelectorAll('svg.tt-locs').forEach(svg=>{ const w=svg.getBoundingClientRect?svg.getBoundingClientRect().width:0; if(!(w>0)) return; const r=ttHitR(w); svg.querySelectorAll('.tt-mx').forEach(c=>c.setAttribute('r', r)); });   // = pyFitHits
@@ -657,9 +726,9 @@ function pdTipState(){ return PD_V&&PD_V.map?{R:PD_V.S.R, V:PD_V.map.V}:{R:null,
 // staff = admins and analysts (mrIsAdmin), and coaches (cohesionCan('notes') — Barry, Nov 2026: they read, write and print the notes)
 function pdIsStaff(){ try{ return (typeof mrIsAdmin==='function'&&!!mrIsAdmin())||(typeof cohesionCan==='function'&&!!cohesionCan('notes')); }catch(_){ return false; } }
 function pdSyncView(){
-  if(!pdIsStaff()){ PD_O.view='dash'; const b=document.querySelector('#pdViews [data-pdview="print"]'); if(b&&b.parentNode) b.parentNode.removeChild(b); const w=ssEl('ppWrap'); if(w) w.innerHTML=''; } document.querySelectorAll('#pdViews button').forEach(b=>{ const on=b.dataset.pdview===PD_O.view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on?'true':'false'); });
+  if(PD_MINE||!pdIsStaff()){ PD_O.view='dash'; const b=document.querySelector('#pdViews [data-pdview="print"]'); if(b&&b.parentNode) b.parentNode.removeChild(b); const w=ssEl('ppWrap'); if(w) w.innerHTML=''; } document.querySelectorAll('#pdViews button').forEach(b=>{ const on=b.dataset.pdview===PD_O.view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on?'true':'false'); });
   const d=ssEl('pdBody'), p=ssEl('ppWrap'); if(d) d.hidden=PD_O.view!=='dash'; if(p) p.hidden=PD_O.view!=='print'; }
-function pdSetView(v){ PD_O.view=v==='print'&&pdIsStaff()?'print':'dash'; pdSyncView(); if(PD_O.view==='print') ppRender(); else pdRender(); }
+function pdSetView(v){ PD_O.view=v==='print'&&pdIsStaff()&&!PD_MINE?'print':'dash'; pdSyncView(); if(PD_O.view==='print') ppRender(); else pdRender(); }
 function pdInit(){
   const pane=ssEl('pane-player-dash'); if(!pane||!pane.addEventListener) return;
   pane.addEventListener('click', e=>{ const t=e.target, c=s=>t&&t.closest?t.closest(s):null; let x;
@@ -667,13 +736,13 @@ function pdInit(){
     if(!c('.pd-ipop')) pdInfoClose();
     if((x=c('[data-pdview]'))){ pdSetView(x.dataset.pdview); return; }
     if((x=c('[data-pdkind]'))){ PD_O.range.kind=x.dataset.pdkind; pdRender(); return; }
-    if((x=c('[data-pdmode]'))){ PD_O.mode=x.dataset.pdmode==='squad'?'squad':'prev'; pdRender(); return; }
+    if((x=c('[data-pdmode]'))){ PD_O.mode=x.dataset.pdmode==='squad'&&!PD_MINE?'squad':'prev'; pdRender(); return; }
     if((x=c('[data-pdwatch]'))){ pdWatch(x); return; }
     if((x=c('[data-pdprint]'))){ pdPrint(); return; }
     if((x=c('[data-pdimg]'))){ if(typeof pdsDownload==='function'&&!x.disabled) pdsDownload(x); return; }
     if(ppClick(e)) return; });
   pane.addEventListener('change', e=>{ const t=e.target; if(!t) return;
-    if(t.id==='pdPlayer'){ PD_O.key=t.value; pdRender(); return; }
+    if(t.id==='pdPlayer'){ if(!PD_MINE){ PD_O.key=t.value; pdRender(); } return; }
     if(t.id==='pdSeason'){ PD_O.range.season=t.value; pdRender(); return; }
     if(t.id==='pdComp'){ PD_O.range.comp=t.value; pdRender(); return; }
     if(t.id==='pdGame'){ PD_O.range.gid=t.value; pdRender(); return; }

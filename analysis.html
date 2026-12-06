@@ -103,6 +103,13 @@ html,body{max-width:100%;overflow-x:hidden;}
 .tabs a.on::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:3px;border-radius:3px;background:var(--accent);box-shadow:0 0 12px var(--accent);}
 .pane{display:none;}
 body[data-tab=overview] #pane-overview,body[data-tab=match-reports] #pane-match-reports,body[data-tab=team-trends] #pane-team-trends,
+body.an-mine #tabs,body.an-mine #sharedBar,body.an-mine #pdViews,body.an-mine #status,body.an-mine #ovCtl,body.an-mine #gamesPick{display:none !important;}
+/* his club clips play here only: a playlist or the Match Dashboard would need the Club section, which he does not have */
+body.an-mine #cpCard [data-act="pl"],body.an-mine #cpCard [data-cp="saveall"],body.an-mine #cpDash{display:none !important;}
+.pd-mine-b{margin:0 0 14px;padding:12px 16px;border:1px solid var(--accent,#4fc3f7);border-radius:10px;background:rgba(79,195,247,.08);font:700 14px 'Barlow Condensed',sans-serif;letter-spacing:.6px;}
+.pd-mine-b span{display:block;margin-top:5px;font:400 12.5px/1.5 'Barlow',sans-serif;letter-spacing:0;color:var(--t2,#8888a0);}
+.pd-mine-g{margin:14px 0;} .pd-mine-sc{overflow-x:auto;} .pd-mine-g table{min-width:900px;width:100%;} .pd-mine-g th,.pd-mine-g td{padding:8px 5px !important;white-space:nowrap;} .pd-mine-g td.na{color:var(--t3,#52526a);}
+.pd-mine-p{display:block !important;margin:14px 0;}
 body[data-tab=momentum] #pane-momentum,body[data-tab=players] #pane-players,body[data-tab=player-dash] #pane-player-dash,body[data-tab=reports] #pane-reports,body[data-tab=compare] #pane-compare{display:block;}
 /* PLAYER DASHBOARD: its own range picker — the shared filter bar and the games list do not apply */
 body[data-tab=player-dash] #sharedBar{display:none;}
@@ -111,6 +118,7 @@ body:not([data-tab=compare]) .only-compare{display:none !important;}
 body:not([data-tab=overview]):not([data-tab=team-trends]):not([data-tab=momentum]) .only-basis{display:none !important;}
 body:not([data-tab=overview]):not([data-tab=match-reports]):not([data-tab=team-trends]):not([data-tab=momentum]):not([data-tab=players]) .only-team{display:none !important;}
 body[data-tab=player-dash] #ovCtl.only-team{display:flex !important;}   /* PLAYER DASHBOARD: the TEAM box too */
+body.an-mine[data-tab=player-dash] #ovCtl.only-team{display:none !important;}   /* MY CLUB GAMES: his club only — no TEAM box */
 body:not([data-tab=overview]):not([data-tab=compare]):not([data-tab=match-reports]):not([data-tab=team-trends]):not([data-tab=momentum]):not([data-tab=players]) .only-data{display:none !important;}
 .soon{margin-top:14px;background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:54px 22px;text-align:center;}
 .soon h2{margin:0 0 6px;font:800 22px 'Barlow Condensed',sans-serif;letter-spacing:.12em;color:var(--accent);}
@@ -2135,7 +2143,7 @@ function anBasis(){ return TAB==='team-trends'?TT_BASIS:TAB==='momentum'?MM_BASI
 function anSyncBasis(){ const v=anBasis(); document.querySelectorAll('#ovBasis button').forEach(x=>{ x.classList.toggle('on', x.dataset.basis===v); x.setAttribute('aria-pressed', x.dataset.basis===v?'true':'false'); }); }
 function anSetBasis(b){ if(TAB==='team-trends') ttSetBasis(b); else if(TAB==='momentum') mmSetBasis(b); else ovSetBasis(b); }
 function anSetTab(tab, sub){
-  TAB=AN_TABS.includes(tab)?tab:'overview';
+  TAB=AN_MINE?'player-dash':AN_TABS.includes(tab)?tab:'overview';   // MY CLUB GAMES: this tab only
   if(TT_SUBS.includes(sub)) TT_SUB=sub;
   document.body.dataset.tab=TAB; document.body.dataset.sub=TT_SUB;
   document.querySelectorAll('#tabs a').forEach(a=>{ const on=a.dataset.tab===TAB; a.classList.toggle('on',on); if(on) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
@@ -2150,6 +2158,7 @@ function anSetTab(tab, sub){
   { const tip=ssEl('ttTip'), host=ssEl(TAB==='momentum'?'pane-momentum':TAB==='players'?'pane-players':TAB==='player-dash'?'pane-player-dash':'pane-team-trends'); if(tip&&host&&tip.parentNode&&tip.parentNode!==host){ ttHideTip(); host.appendChild(tip); } }
   if(GAMES_READY){ renderTypeChips(); applyFilters(); }
 }
+const AN_MINE=typeof PD_MINE!=='undefined'&&PD_MINE;   // analysis.html?mine=club — MY CLUB GAMES (cohesion-playerdash.js)
 let GAMES_READY=false;
 let GAMES=[], BUNDLES=new Map();
 let MODE='teams', IS_ADMIN=false, IS_EDITOR=false;   // IS_ADMIN: the Panel Print-out / XML (admin only); IS_EDITOR: saving a game's type (admin or analyst)
@@ -2166,7 +2175,10 @@ async function boot(){
     try{ IS_ADMIN=(cohesionRoles()||[]).map(r=>String(r).toLowerCase()).includes('admin'); }catch(_){ IS_ADMIN=false; }
     IS_EDITOR=IS_ADMIN||anIsAnalyst();   // an admin exactly as before, or an analyst (marker AND role)
     const xpReady=(typeof window.cohesionXpReady==='function'?window.cohesionXpReady():Promise.resolve()).catch(()=>{});
-    const j=await cohesionRead({action:'listGames', section:cohesionSection()});
+    // MY CLUB GAMES (cohesion-playerdash.js PD_MINE): the linked club player's own events of his club's games — the page is
+    // locked to the Player Dashboard and to him
+    const j=AN_MINE?await cohesionRead({action:'listGames', mine:'club'}):await cohesionRead({action:'listGames', section:cohesionSection()});
+    if(AN_MINE){ PD_MINE_LINK=j.mine||null; document.body.classList.add('an-mine'); }
     await xpReady;
     GAMES=(j.games||[]).map(metaOf).filter(Boolean);
     { const all=GAMES.length; GAMES=GAMES.filter(g=>ssTypeOf(g)!=='training'); N_TRAINING=all-GAMES.length; }
@@ -2176,9 +2188,11 @@ async function boot(){
     GAMES_READY=true;
     renderTypeChips(); renderComps();
     applyFilters();
+    if(AN_MINE){ ssEl('status').textContent=''; return; }
     ssEl('status').textContent=GAMES.length+' games available in this section.'+(N_TRAINING?' '+N_TRAINING+' training session'+(N_TRAINING===1?' is':'s are')+' never counted here.':'')+' Challenge games are left out until you tick Challenge/Friendly.'+(IS_EDITOR?'':' Game-type changes you make here last for this session only (admins can save them).');
   }catch(e){
-    ssEl('status').textContent='Could not load games: '+e.message;
+    if(AN_MINE){ document.body.classList.add('an-mine'); const st=ssEl('pdStatus'); if(st) st.textContent=/not linked|Forbidden/i.test(e.message)?'Your sign-in is not linked to a club player. Ask an admin to link your club player on the Team page — then this page shows your own numbers and clips from your club’s games.':'Could not load your club games: '+e.message; }
+    ssEl('status').textContent=AN_MINE?'':'Could not load games: '+e.message;
   }
 }
 function curFilter(){
@@ -2311,8 +2325,11 @@ const EV_ROW=new WeakMap();
 function anRows(rows){ return (rows||[]).map(r=>{ if(r&&r.data&&typeof r.data==='object'&&r.id!=null) EV_ROW.set(r.data, r.id); return r&&r.data; }); }
 async function fetchBundle(id){
   if(BUNDLES.has(id)) return BUNDLES.get(id);
-  const j=await cohesionRead({action:'gameBundle', id});
+  const j=await cohesionRead(AN_MINE?{action:'gameBundle', id, mine:'club'}:{action:'gameBundle', id});
   const b={meta:j.meta, events:anRows(j.events)};
+  // MY CLUB GAMES: the whole game's pitch convention and what it tags by player ride along (cohesion-own.js) — his own rows
+  // cannot show either (cohesion-xp.js reads events.cohConv; pdMineNa reads avail)
+  if(AN_MINE){ if(j.conv) b.events.cohConv=j.conv; b.avail=j.avail||null; }
   BUNDLES.set(id,b);
   return b;
 }

@@ -19,6 +19,11 @@
  *   { action:'knownPlayers', team, section }                  -> { players:[{key, name, n}] } (team sheets + tagged names)
  *   { action:'link', user_id, team, section, player:{name} }  -> links the person to his name in the stats -> { link, how }
  *   { action:'unlink', user_id }
+ *   { action:'linkClub', user_id, team, player:{name} }   -> MY CLUB GAMES: links the person to his CLUB player (a team of the
+ *                                    Club section) -> { club_link, how }. He then sees his OWN events of that club's games
+ *                                    (data.js mine:'club') and nothing else of the Club section. Needs
+ *                                    supabase/team_members_club_link.sql (503 with that message until it is run).
+ *   { action:'unlinkClub', user_id }
  *   { action:'audit', limit? }                                -> { entries:[…] } newest first
  *   ANY SIGNED-IN USER:
  *   { action:'people', section? }  -> { section, people:[{id, name, groups}], groups:[{id, label, n}] } — the PICKER LIST
@@ -44,10 +49,13 @@ const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SER
 const json = (statusCode, o) => ({ statusCode, body: JSON.stringify(o) });
 const bad = msg => json(400, { error: msg });
 const SETUP = 'team tables not set up — run supabase/team_members.sql';
-const ADMIN_ACTIONS = ['list', 'invite', 'update', 'resend', 'reset', 'remove', 'knownPlayers', 'link', 'unlink', 'audit'];
+const ADMIN_ACTIONS = ['list', 'invite', 'update', 'resend', 'reset', 'remove', 'knownPlayers', 'link', 'unlink', 'linkClub', 'unlinkClub', 'audit'];
 const MEMBER_ACTIONS = ['people', 'me'];
 const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
 const PUBLIC_COLS = 'user_id, name, position, squad_number, club, team, section, link_team, link_section, link_player_key, link_player_name, status';
+const CLUB_COLS = ', club_link_team, club_link_player_key, club_link_player_name';   // supabase/team_members_club_link.sql
+const CLUB_SETUP = 'club player links are not set up — run supabase/team_members_club_link.sql';
+const missingClubCols = e => !!e && /club_link|club_linked/.test(String(e.message || '')) && (e.code === '42703' || e.code === 'PGRST204' || /does not exist|could not find|schema cache/i.test(String(e.message || '')));
 const EVENTS_PAGE = 1000, RECENT_GAMES = 15;
 
 function missingTable(e) {
@@ -104,7 +112,7 @@ function memberView(u, row) {
     has_details: !!row,
     position: (row && row.position) || '', squad_number: row && row.squad_number != null ? row.squad_number : null,
     club: (row && row.club) || '', phone: (row && row.phone) || '', team: (row && row.team) || '', section: (row && row.section) || '',
-    link: TM.linkOf(row),
+    link: TM.linkOf(row), club_link: TM.clubLinkOf(row),
     created_at: (row && row.created_at) || (u && u.created_at) || null, created_by: (row && row.created_by) || '',
     updated_at: (row && row.updated_at) || null, updated_by: (row && row.updated_by) || '',
     removed_at: (row && row.removed_at) || null, removed_by: (row && row.removed_by) || '',
@@ -165,7 +173,9 @@ exports.handler = async (event, context) => {
 
     // ── any signed-in user ──
     if (action === 'me') {
-      const { data, error } = await supabase.from('team_members').select(PUBLIC_COLS).eq('user_id', who.id);
+      // with the club link when its columns exist (team_members_club_link.sql), without it until then
+      let { data, error } = await supabase.from('team_members').select(PUBLIC_COLS + CLUB_COLS).eq('user_id', who.id);
+      if (error && missingClubCols(error)) ({ data, error } = await supabase.from('team_members').select(PUBLIC_COLS).eq('user_id', who.id));
       if (error && !missingTable(error)) return fail(error, 'read your details');
       const row = ((data || []).filter(r => r.status !== 'removed'))[0] || null;
       return json(200, { ok: true, member: TM.publicMember(row), sections: allowedSections(roles), groups: TM.groupsOfRoles(roles), setup: missingTable(error) || undefined });
@@ -373,6 +383,31 @@ exports.handler = async (event, context) => {
         const { error } = await supabase.from('team_members').insert(saved); if (error) return fail(error, 'save the link'); }
       await audit(who, action, target, detail);
       return json(200, { ok: true, link: TM.linkOf(saved), how: detail.how || null, member: memberView(u, saved) });
+    }
+    if (action === 'linkClub' || action === 'unlinkClub') {
+      if (row && row.status === 'removed') return json(409, { error: 'This person\'s access was removed' });
+      let patch, detail;
+      if (action === 'unlinkClub') {
+        patch = { club_link_team: '', club_link_player_key: '', club_link_player_name: '', club_linked_at: null, club_linked_by: '' };
+        detail = { from: TM.clubLinkOf(row) };
+      } else {
+        const team = TM.up(body.team); if (!team) return bad('team is required');
+        const p = body.player; if (!p || typeof p !== 'object' || typeof p.name !== 'string') return bad('player {name} is required');
+        const known = await knownOf(team, 'club');
+        if (!known.length) return bad('no ' + team + ' games in the club section — no known players to link to');
+        const res = TM.resolvePlayer(p.name, known);
+        if (res.error) return json(400, { error: res.error, close: res.close });
+        patch = { club_link_team: team, club_link_player_key: res.player.key, club_link_player_name: res.player.name, club_linked_at: now(), club_linked_by: who.email };
+        detail = { team, section: 'club', player: res.player.name, key: res.player.key, how: res.how, typed: TM.tidy(p.name) };
+      }
+      patch.updated_at = now(); patch.updated_by = who.email;
+      const clubFail = e => missingClubCols(e) ? json(503, { error: CLUB_SETUP, setup: true }) : fail(e, 'save the club link');
+      let saved;
+      if (row) { const { error } = await supabase.from('team_members').update(patch).eq('user_id', userId); if (error) return clubFail(error); saved = Object.assign({}, row, patch); }
+      else { saved = Object.assign({ user_id: userId, email: target.email, name: TM.displayName(null, u), roles: IA.rolesOfUser(u), status: 'active', section: 'county', created_at: now(), created_by: who.email }, patch);
+        const { error } = await supabase.from('team_members').insert(saved); if (error) return clubFail(error); }
+      await audit(who, action, target, detail);
+      return json(200, { ok: true, club_link: TM.clubLinkOf(saved), how: detail.how || null, member: memberView(u, saved) });
     }
     return bad('unknown action');
   } catch (e) {

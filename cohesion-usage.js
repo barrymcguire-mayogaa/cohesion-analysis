@@ -24,7 +24,8 @@
   var off = !PAGE, cur = null, ctx = { tab:'', game:'', label:'' }, lastTick = Date.now(), lastClip = { k:'', at:0 }, timer = null;
 
   function rid(){ var s = ''; try { var a = new Uint8Array(12); crypto.getRandomValues(a); for (var i = 0; i < a.length; i++) s += ('0' + a[i].toString(16)).slice(-2); } catch (_) { s = String(Math.random()).slice(2) + String(Date.now()); } return s.slice(0, 24); }
-  function county(){ try { return typeof window.cohesionSection === 'function' && window.cohesionSection() === 'county'; } catch (_) { return false; } }
+  function county(){ try { if (/[?&]mine=club(&|$)/.test(String(location.search || ''))) return false;   // MY CLUB GAMES is club viewing: not recorded (county only)
+      return typeof window.cohesionSection === 'function' && window.cohesionSection() === 'county'; } catch (_) { return false; } }
   function signedIn(){ try { return !!sessionStorage.getItem('cohesion_auth'); } catch (_) { return false; } }
   function tabNow(){
     if (ctx.tab) return ctx.tab;

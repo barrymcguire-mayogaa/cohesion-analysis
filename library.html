@@ -631,7 +631,7 @@ if(auth === 'admin') {
 // MY STATS: shown when the signed-in person is linked to a player (Admin › Team). Quietly absent when the Team tables or
 // the function are not there.
 if(typeof cohesionAuthFetch === 'function') cohesionAuthFetch('teamAdmin', { action:'me' })
-  .then(j => { if(j && j.member && j.member.link) document.getElementById('myBtn').style.display = 'flex'; }).catch(() => {});
+  .then(j => { if(j && j.member && (j.member.link || j.member.club_link)) document.getElementById('myBtn').style.display = 'flex'; }).catch(() => {});
 
 function logout(){ netlifyIdentity.logout(); sessionStorage.clear(); window.location.href = 'index.html'; }
 
