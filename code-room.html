@@ -502,6 +502,11 @@ iframe#netlify-identity-widget{display:none !important;pointer-events:none !impo
 .crst.big .crst-form .cohps-pl{width:100%;max-width:112px;}
 .crst.big .crst-form .cohps-bench{margin-top:8px;}
 .crst.big .crst-form .cohps-bgrid{grid-template-columns:repeat(auto-fill,minmax(80px,1fr));}
+.crpa-tk{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.crpa-tko{padding:14px 12px;border-radius:9px;border:2px solid var(--border);background:var(--card);color:var(--t1);font:800 15px 'Barlow Condensed',sans-serif;letter-spacing:.5px;text-align:left;cursor:pointer;}
+.crpa-tko .hk{display:inline-block;min-width:18px;padding:1px 5px;margin-right:6px;border-radius:4px;background:rgba(127,127,127,.25);text-align:center;}
+.crpa-tko.on{border-color:#16a34a;background:rgba(22,163,74,.2);}
+.crpa-tko.neg.on{border-color:#dc2626;background:rgba(220,38,38,.2);}
 .crst-form .cohps-pl.off{opacity:.42;}
 .crst-form .cohps-pl.cameon .cohps-nm{box-shadow:0 0 0 2px #16a34a;}
 .crst-form .cohps-pl.cur .cohps-nm{outline:2px solid #facc15;outline-offset:1px;}
@@ -694,6 +699,7 @@ body.crfit .crsv{flex:1;min-height:0;}
     <div class="grid">
       <div>
         <div id="crStep" class="crst" style="display:none;" role="dialog" aria-label="Tag details"></div>
+        <div id="crPATk" class="crst" style="display:none;" role="dialog" aria-label="Tackle outcome"></div>
         <div class="vwrap" id="vwrap">
           <div class="vid" id="vid"></div>
           <div class="vbar">
@@ -6838,7 +6844,7 @@ let crPA={on:false, team:'home', cur:null, ask:null, msg:'', pop:null};
 function crPASheet(side){ try{ return (window.cohTS&&GAME)?cohTS.sheet(GAME, side).filter(r=>r&&r.name):[]; }catch(_){ return []; } }
 function crPAToggle(on){
   crPA.on=on==null?!crPA.on:!!on;
-  if(crPA.on){ crPA.team=codeMode.team||'home'; crPA.msg=''; } else { crPA.cur=null; crPA.ask=null; }
+  if(crPA.on){ crPA.team=codeMode.team||'home'; crPA.msg=''; } else { crPA.cur=null; crPA.ask=null; if(crPATk) crPATkDone(); }
   crPARender();
 }
 function crPAFlip(){ crPA.team=crPA.team==='home'?'away':'home'; crPA.msg=''; crPARender(); }
@@ -6882,7 +6888,7 @@ function crPASave(quiet){
   refreshDatalists(); crBackup(); crUpdatePending(); renderList();
   try{ if(typeof crStatsSoon==='function'&&crView==='st') crStatsSoon(); }catch(_){}
   crPA.msg='✓ '+cur.name+' · '+cur.acts.join(', ')+' @ '+fmt(Math.round(cur.t)); crPARender();
-  crPAFoul(row, cur);
+  if(!crPATackle(row, cur)) crPAFoul(row, cur);                             // a tackle key: the team TACKLE row and its window first (the foul row follows it)
   crPALink(row, cur);
   return row;
 }
@@ -6901,6 +6907,83 @@ function crPAFoul(row, cur){
   crPA.card=foul._rowId; crPA.msg+='  ·  '+foul.code+' added — give it its area'; crPARender();
   codeMode.shotQual={rowId:foul._rowId}; renderCodeLink(); crStepArm(foul);
   return foul;
+}
+// Tackle Made / Tackle Missed / Change of Direction / Foul on a touch (Barry, 7 Dec 2026): the team TACKLE row of that moment
+// — made with his name when his team has none there (one with no name, or his, is used; another player's is left alone) —
+// with the outcome the key already says ticked, the video paused, and a window over the video for the four outcomes
+// (1–4 tick, Enter done). FOUL CONCEDED then makes / names the FOUL row exactly as a team TACKLE tag does (crTackleFoul).
+const CR_PA_TK={'Tackle Made':'', 'Tackle Missed':'MISSED TACKLE', 'Change of Direction':'CHANGE OF DIRECTION', 'Foul':'FOUL CONCEDED'};
+let crPATk=null;   // {rowId, group, options, cur, prow, made}
+function crPATackle(row, cur){
+  if(!cur.acts.some(a=>Object.prototype.hasOwnProperty.call(CR_PA_TK, a))) return null;
+  const T=codeTeamName(cur.side), TU=String(T||'').toUpperCase(), k=cohNameKey(cur.name), pos=e=>e.driveT!=null?+e.driveT:(+e.start||0), dur=e=>(e.end!=null&&e.start!=null)?Math.max(0, e.end-e.start):0;
+  const all=EVENTS.filter(e=>e!==row&&cohIsTackleTeamRow(e)&&String(e.team||'').toUpperCase()===TU);
+  const near=all.filter(e=>pos(e)<=row.end&&pos(e)+dur(e)>=row.start).sort((a,b)=>Math.abs(pos(a)-cur.t)-Math.abs(pos(b)-cur.t));
+  let tk=near.find(e=>e.player&&cohNameKey(e.player)===k)||near.find(e=>!e.player), made=false;
+  if(!tk){ const like=all[0], base=like?String(like.code).trim().split(/\s+/).pop().toUpperCase():'TACKLE';   // TACKLE or TACKLES, as this game's other tackle rows
+    tk=crPushCompanion(row, base, {}, T); delete tk._shotComp; made=true; }
+  else undoStack.push({type:'bulkedit', snaps:[{id:tk._rowId, data:crClone(tk)}], label:'tackle row'});
+  tk.labels=tk.labels||{};
+  if(!tk.player){ tk.player=cur.name; tk.labels[crPG(T)]=cur.name; }
+  const link=(typeof crAutoLinkFor==='function'&&crAutoLinkFor(tk.code))||null, multi=link&&link.multi&&link.options&&link.options.length;
+  const group=multi?link.group:crGN('Tackle Outcomes'), options=multi?link.options.slice():COH_TACKLE_OUTS.slice();
+  cur.acts.forEach(a=>{ const want=a==='Free Conceded'?'FOUL CONCEDED':CR_PA_TK[a]; if(!want||cohTackleVals(tk).includes(want)) return;
+    const vals=crMultiToggle(tk, group, options.find(o=>String(o).toUpperCase()===want)||want, options); tk.outcome=vals.length?vals[vals.length-1]:''; });
+  if(!tk._new) tk._dirty=true;
+  EVENTS.sort((a,b)=>(a.driveT??0)-(b.driveT??0)||(a.start??0)-(b.start??0));
+  refreshDatalists(); crBackup(); crUpdatePending(); renderList();
+  try{ if(YTP&&YTP.pauseVideo) YTP.pauseVideo(); }catch(_){}
+  crPATk={rowId:tk._rowId, group, options, cur, prow:row, made};
+  crPA.msg+='  ·  '+tk.code+(made?' added':' — his name on it')+' — choose its outcome'; crPARender(); crPATkRender();
+  return tk;
+}
+function crPATkRow(){ return crPATk?EVENTS.find(e=>String(e._rowId)===String(crPATk.rowId)):null; }
+function crPATkToggle(v){
+  const tk=crPATkRow(); if(!tk) return crPATkDone();
+  const vals=crMultiToggle(tk, crPATk.group, v, crPATk.options); tk.outcome=vals.length?vals[vals.length-1]:'';
+  if(!tk._new) tk._dirty=true;
+  crBackup(); crUpdatePending(); renderList(); crPATkRender();
+}
+// the window is finished: a FOUL CONCEDED tackle gets its FOUL row (made, or the one within 10 s named) and that row's own
+// card asks for its area; a Foul key whose FOUL CONCEDED was un-ticked still gets its foul row, as before
+function crPATkDone(){
+  const s=crPATk; if(!s) return; crPATk=null; crPATkRender();
+  const tk=EVENTS.find(e=>String(e._rowId)===String(s.rowId)); if(!tk){ crPARender(); return; }
+  const r=crTackleFoul(tk), vals=cohTackleVals(tk);
+  crBackup(); crUpdatePending(); renderList();
+  try{ if(typeof crStatsSoon==='function'&&crView==='st') crStatsSoon(); }catch(_){}
+  crPA.msg='✓ '+s.cur.name+' · '+tk.code+(vals.length?' → '+vals.join(' + '):' — no outcome');
+  if(r&&r.made){ crPA.card=r.foul._rowId; crPA.msg+='  ·  '+r.foul.code+' added — give it its area'; crPARender();
+    codeMode.shotQual={rowId:r.foul._rowId}; renderCodeLink(); crStepArm(r.foul); return; }
+  if(r&&!r.made) crPA.msg+='  ·  '+r.foul.code+' at '+fmt(Math.round(r.foul.driveT??r.foul.start??0))+' is its foul';
+  crPARender();
+  if(!r) crPAFoul(s.prow, s.cur);
+}
+function crPATkRender(){
+  const box=document.getElementById('crPATk'); if(!box) return;
+  const s=crPATk, tk=crPATkRow();
+  if(!s||!tk){ box.style.display='none'; box.innerHTML=''; return; }
+  const on=cohLabelValues(tk, s.group), neg=o=>COH_TACKLE_NEG_RE.test(String(o).toUpperCase());
+  box.innerHTML=`<div class="crst-top"><div class="crst-ev">${esc(tk.code)} <span class="crst-at">@ ${fmt(Math.round(tk.driveT||0))}</span></div><div class="crst-btns"><button class="cbtn mini" data-tk="done">Done <span class="hk">Enter</span></button></div></div>`
+    +`<div class="crst-q">Tackle outcome — ${esc(s.cur.name)} <span class="crst-team">${esc(tk.team)}</span></div>`
+    +`<div class="crpa-tk">`+s.options.map((o,i)=>`<button class="crpa-tko${on.includes(o)?' on':''}${neg(o)?' neg':''}" data-tk="o:${esc(o)}"><span class="hk">${i+1}</span>${on.includes(o)?'✓ ':''}${esc(o)}</button>`).join('')+`</div>`
+    +`<div class="crst-sub">1–${s.options.length} tick or untick — more than one is allowed · Enter when done · Space finishes and plays on.<br>A red outcome makes it a negative tackle. Nothing ticked = a tackle with no outcome.</div>`;
+  box.style.display='';
+  const v=document.getElementById('vwrap'), r=v&&v.getBoundingClientRect?v.getBoundingClientRect():null;
+  if(r&&r.width){ const W=Math.min(460, Math.max(300, r.width-24));
+    box.style.width=W+'px'; box.style.left=Math.max(8, r.left+(r.width-W)/2)+'px'; box.style.top=Math.max(8, r.top+Math.max(12, (r.height-250)/2))+'px'; box.style.maxHeight=''; }
+  if(!box._tk){ box._tk=true; box.addEventListener('click', ev=>{ const b=ev.target&&ev.target.closest&&ev.target.closest('[data-tk]'); if(!b) return;
+    const x=b.getAttribute('data-tk'); if(x==='done') crPATkDone(); else if(x.slice(0,2)==='o:') crPATkToggle(x.slice(2)); }); }
+}
+// the keys while that window is up: true = the key was the window's
+function crPATkKey(e, stop){
+  const c=String(e.code||'');
+  if(c==='Space'){ crPATkDone(); return crPA.card!=null?stop():false; }      // finished, and Space plays on — unless a foul row now asks for its area
+  if(c==='Enter'||c==='NumpadEnter'||c==='Escape'){ crPATkDone(); return stop(); }
+  if(/^Arrow/.test(c)||c==='Comma'||c==='Minus'||c==='Equal'||(c==='Period'&&!e.ctrlKey)) return false;   // the video's keys
+  const d=/^(?:Digit|Numpad)(\d)$/.exec(c);
+  if(d&&!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.repeat){ const v=crPATk.options[+d[1]-1]; if(v) crPATkToggle(v); }
+  return stop();
 }
 // true while the foul row Player actions has just made is still being filled in: its card and pop-up own the keys
 function crPACardOpen(){
@@ -6956,6 +7039,7 @@ function crPAKey(e){
   if(e.metaKey) return false;                                              // Cmd+Z, Cmd+S, Cmd+F … stay the page's
   if(crPA.asking) return false;                                            // a question in front answers first
   const c=String(e.code||''), stop=()=>{ e.preventDefault(); e.stopImmediatePropagation(); return true; };
+  if(crPATk) return crPATkKey(e, stop);                                    // the tackle-outcome window answers first
   if(c==='Slash'&&!e.shiftKey&&!e.ctrlKey&&!e.altKey){ crPAToggle(); return stop(); }
   if(!crPA.on) return false;
   if(crPACardOpen()) return false;                                         // the new foul row's card / pop-up answers first

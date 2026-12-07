@@ -62,10 +62,14 @@
       ((model&&model.shotList)||[]).filter(function(s){ return UP(s.team)===T&&s.scored; }).forEach(function(s){ var p=s.player?named(s.player):null, o=p||out.unnamed;
         if(s.pts===3) o.goals++; else if(s.pts===2) o.twos++; else o.ones++; o.total+=s.pts; });
       // cards and tackles
+      // a tackle tagged in 👤 Player actions is on TWO rows (his own, and the team TACKLE row it makes): the team row is
+      // the one that counts — its outcome decides — so his own row's "Tackle Made" at that moment is left out
+      var tkRows=mine.filter(function(e){ return !e.playerRow&&e.player&&/^TACKLES?$/.test(baseOf(e, T)); });
+      var dupTk=function(e){ var k=nk(e.player), s0=+e.start||0, e0=e.end!=null?+e.end:s0; return tkRows.some(function(x){ return nk(x.player)===k&&tOf(x)>=s0-0.5&&tOf(x)<=e0+0.5; }); };
       mine.forEach(function(e){ if(isSub(e)) return; var b=baseOf(e, T);
         if(b==='CARD'||b==='CARDS'){ var kind=UP((e.labels&&(e.labels['Card Outcomes']||e.labels['Card Outcome']))||e.outcome), k=/RED/.test(kind)?'red':/BLACK/.test(kind)?'black':/YELLOW/.test(kind)?'yellow':'card';
           var p=e.player?named(e.player):null; if(p) p.cards.push({kind:k, at:at(e)}); else out.unnamed.cards++; return; }
-        var made=(e.playerRow&&gio(e).indexOf('TACKLE MADE')>=0)||(b==='TACKLE'&&!!e.player&&!/MISSED|FREE CONCEDED|FOUL CONCEDED/.test(UP([e.outcome, e.labels&&e.labels['Tackle Outcomes']].concat((e.labelsAll&&e.labelsAll['Tackle Outcomes'])||[]).join(' | '))));
+        var made=(e.playerRow&&gio(e).indexOf('TACKLE MADE')>=0&&!dupTk(e))||(b==='TACKLE'&&!!e.player&&!/MISSED|FREE CONCEDED|FOUL CONCEDED/.test(UP([e.outcome, e.labels&&e.labels['Tackle Outcomes']].concat((e.labelsAll&&e.labelsAll['Tackle Outcomes'])||[]).join(' | '))));
         if(made&&e.player){ var q=named(e.player); if(q){ q.tackles++; out.tackles.named++; } }
         else if(e.player&&!e.playerRow) named(e.player);
         else if(e.player&&e.playerRow){ var r=get(e.player, !out.hasSheet); if(r) r.used=true; else { r=get(e.player, true); r.offSheet=true; r.used=true; } } });
