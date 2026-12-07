@@ -6852,6 +6852,7 @@ function crPAStart(no){
   const hit=sheet.find(r=>String(r.no)===String(no));
   if(!hit){ try{ if(YTP&&YTP.pauseVideo) YTP.pauseVideo(); }catch(_){}
     crPA.ask={no, side, t}; return crPASay('No '+no+' on the '+T+' team sheet — who is it?'); }
+  try{ if(YTP&&YTP.pauseVideo) YTP.pauseVideo(); }catch(_){}   // the video pauses on a player number, as it does on every team tag (Barry, 7 Dec 2026) — Space plays on
   crPA.ask=null; crPA.cur={side, name:hit.name, no:String(no), t, acts:[]}; crPA.msg=''; crPARender();
 }
 function crPAPick(name){ const a=crPA.ask; if(!a) return; crPA.ask=null; crPA.cur={side:a.side, name, no:'', t:a.t, acts:[]}; crPA.msg=''; crPARender(); }
@@ -6978,7 +6979,7 @@ function crPAKey(e){
 window.addEventListener('keydown', e=>{ crPAKey(e); }, true);
 function crPAHtml(){
   const on=crPA.on, side=crPA.team, T=on?(codeTeamName(side)||side):'', cur=crPA.cur, col=on?crSideColour(side):'';
-  const head=`<div class="ep-lbl" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">👤 Player actions <span style="color:var(--t3);font-weight:400;flex:1;">${on?'— number, then actions · next number or Enter saves':'— tag each player’s touches from the keyboard'}</span>`
+  const head=`<div class="ep-lbl" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">👤 Player actions <span style="color:var(--t3);font-weight:400;flex:1;">${on?'— number (video pauses), then actions · next number or Enter saves · Space plays on':'— tag each player’s touches from the keyboard'}</span>`
     +`<button class="cbtn mini${on?' on':''}" data-pa="toggle" title="Turn the player keys on or off (/)">${on?'On':'Off'} <span class="hk">/</span></button>`
     +(on?`<button class="cbtn mini" data-pa="pop" title="Open this panel in its own window (for a second screen); the keys work in both">⧉ Pop out</button>`:'')+`</div>`;
   if(!on) return head;
