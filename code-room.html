@@ -6881,8 +6881,32 @@ function crPASave(quiet){
   refreshDatalists(); crBackup(); crUpdatePending(); renderList();
   try{ if(typeof crStatsSoon==='function'&&crView==='st') crStatsSoon(); }catch(_){}
   crPA.msg='✓ '+cur.name+' · '+cur.acts.join(', ')+' @ '+fmt(Math.round(cur.t)); crPARender();
+  crPAFoul(row, cur);
   crPALink(row, cur);
   return row;
+}
+// Foul / Free Conceded on a touch with NO foul row of his team at that moment (Barry, 7 Dec 2026): the team FOUL row is made
+// with his name, the video pauses and the row's own card and location pop-up ask for its area. A foul row that is there
+// already is only named (crPALink). The new row stands on its own — deleting the player's row leaves it.
+function crPAFoul(row, cur){
+  if(!cur.acts.some(a=>a==='Foul'||a==='Free Conceded')) return null;
+  const T=codeTeamName(cur.side), TU=String(T||'').toUpperCase(), pos=e=>e.driveT!=null?+e.driveT:(+e.start||0), dur=e=>(e.end!=null&&e.start!=null)?Math.max(0, e.end-e.start):0;
+  if(EVENTS.some(e=>e!==row&&!e.playerRow&&String(e.team||'').toUpperCase()===TU&&/FOUL/.test(String(e.code||'').toUpperCase())&&pos(e)<=row.end&&pos(e)+dur(e)>=row.start)) return null;
+  const foul=crPushCompanion(row, 'FOUL', {}, T); delete foul._shotComp;
+  foul.player=cur.name; foul.labels[crPG(T)]=cur.name;
+  EVENTS.sort((a,b)=>(a.driveT??0)-(b.driveT??0)||(a.start??0)-(b.start??0));
+  refreshDatalists(); crBackup(); crUpdatePending(); renderList();
+  try{ if(YTP&&YTP.pauseVideo) YTP.pauseVideo(); }catch(_){}
+  crPA.card=foul._rowId; crPA.msg+='  ·  '+foul.code+' added — give it its area'; crPARender();
+  codeMode.shotQual={rowId:foul._rowId}; renderCodeLink(); crStepArm(foul);
+  return foul;
+}
+// true while the foul row Player actions has just made is still being filled in: its card and pop-up own the keys
+function crPACardOpen(){
+  if(crPA.card==null) return false;
+  const q=codeMode.shotQual, st=(typeof crStep!=='undefined')?crStep:null;
+  if((st&&String(st.rowId)===String(crPA.card))||(q&&String(q.rowId)===String(crPA.card)&&crQualKbOn())) return true;
+  crPA.card=null; return false;
 }
 // which team rows a touch names: [what, is this row one?, the label group that holds the name ('' = the row's player)]
 function crPALinkKinds(acts, T){
@@ -6933,6 +6957,7 @@ function crPAKey(e){
   const c=String(e.code||''), stop=()=>{ e.preventDefault(); e.stopImmediatePropagation(); return true; };
   if(c==='Slash'&&!e.shiftKey&&!e.ctrlKey&&!e.altKey){ crPAToggle(); return stop(); }
   if(!crPA.on) return false;
+  if(crPACardOpen()) return false;                                         // the new foul row's card / pop-up answers first
   if(c==='Space'||/^Arrow/.test(c)||c==='Comma'||c==='Minus'||c==='Equal'||(c==='Period'&&!e.ctrlKey)||(c==='Slash'&&e.shiftKey)||/^F\d+$/.test(c)) return false;   // the video's keys · ? flag
   if(c==='Tab'){ crPAFlip(); return stop(); }
   if(c==='Enter'||c==='NumpadEnter'){ crPASave(); return stop(); }
