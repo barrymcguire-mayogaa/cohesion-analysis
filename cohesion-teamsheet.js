@@ -294,7 +294,9 @@
     const subs=sortRows(rows.filter(r=>r.role==='sub')), other=rows.filter(r=>!r.role);
     const byPos=st.filter(r=>r.by==='pos').length, n=st.length, notes=[];
     if(n!==15) notes.push(n+' starter'+(n===1?'':'s')+' on the sheet — a team starts 15'+(n>15?'; the '+(n-15)+' after the first 15 are listed with the substitutes':'; the lines show the positions that are filled')+'.');
-    if(n) notes.push(byPos===n?'Positions from the match report.':byPos?byPos+' position'+(byPos===1?'':'s')+' from the match report, the rest in sheet order.':'Positions in the order the starters are on the sheet.');
+    const hand=st.some(r=>r.by==='pos'&&r.extra&&r.extra.posSet);   // posSet: placed by hand in the team sheet editor (click two starters to swap)
+    if(n&&hand) notes.push(byPos===n?'Positions set on the team sheet.':byPos+' position'+(byPos===1?'':'s')+' set on the team sheet, the rest in sheet order.');
+    else if(n) notes.push(byPos===n?'Positions from the match report.':byPos?byPos+' position'+(byPos===1?'':'s')+' from the match report, the rest in sheet order.':'Positions in the order the starters are on the sheet.');
     return {lines, bench:subs.concat(other, extra), starters:n, byPos, extra, notes};
   }
   // A player's score in GAA format "G-P" (P = points value, a 2-pointer adds 2); '' when he did not score.
@@ -436,6 +438,11 @@
 .cohps-row{display:flex;justify-content:space-evenly;align-items:flex-start;gap:2px;min-height:72px;}
 .cohps-pl{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;width:31%;max-width:132px;min-width:0;padding:0;margin:0;border:none;background:none;color:inherit;font:inherit;text-align:center;}
 .cohps-pl.pick{cursor:pointer;}
+.cohps-pl.sel .cohps-nm{background:#ffd23f;color:#111;}
+.cohps-pl.sel .cohps-shirt{filter:drop-shadow(0 0 5px #ffd23f);}
+.cohts-pos{margin-top:12px;}
+.cohts-pmode{display:inline-flex;margin:4px 0 8px;}
+.cohts-pos .cohps-team{max-width:420px;}
 .cohps-pl.pick:hover .cohps-nm,.cohps-pl.pick:focus-visible .cohps-nm{background:var(--accent,#4fc3f7);color:#fff;}
 .cohps-pl:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:8px;}
 .cohps-shirt{position:relative;display:block;width:44px;height:40px;flex-shrink:0;}
@@ -562,7 +569,41 @@
       const c=col(side);
       c.querySelector('.cohts-team small').textContent=summary(side);
       c.querySelector('.cohts-warn').innerHTML=warnHtml(side);
+      const ps=c.querySelector('.cohts-pos'); if(ps) ps.innerHTML=posHtml(side);
     }
+    // ── Positions: the starters on a pitch as they will be drawn; click one, then another, and the two swap places ──
+    // A swap writes every placed starter's slot (pos 1–15, posSet) into his row, so the line-up no longer depends on sheet order.
+    const named=side=>S[side].rows.filter(r=>String(r.name||'').trim());
+    function posLayout(side){ const g=Object.assign({}, game, {rosters:{[side]:named(side).map(T.toStored)}}); return {g, L:T.pitchLayout(g, side)}; }
+    function posHtml(side){
+      if(typeof T.pitchHtml!=='function') return '';
+      const x=posLayout(side), L=x.L; if(!L.starters) return '';
+      const sel=S[side].sel||''; let found=false;
+      L.lines.forEach(l=>l.forEach(r=>{ if(sel&&T.nameKey(r.name)===sel){ r._cls='sel'; found=true; } }));
+      if(sel&&!found) S[side].sel='';
+      const mv=S[side].mode==='move';
+      const msg=found?(mv?'Now click the player whose position he takes — the players in between shift along (click him again to cancel).':'Now click the player to swap him with (or click him again to cancel).'):(mv?'Positions — click a starter, then the player whose position he should take; the others shift along.':'Positions — click a starter, then another, to swap their places.');
+      const seg=`<span class="cohps-vt cohts-pmode" role="group" aria-label="How a click moves a player"><button type="button" class="${mv?'':'on'}" onclick="cohTS._edMode('${side}','swap')" title="The two players change places">Swap two</button><button type="button" class="${mv?'on':''}" onclick="cohTS._edMode('${side}','move')" title="He takes that position and the players in between shift along one">Move &amp; shift</button></span>`;
+      return `<div class="cohts-lbl">${msg}</div>${seg}`+T.pitchHtml(x.g, side, {layout:Object.assign({}, L, {bench:[], notes:[]}), playerCall:'cohTS._edSwap', pickTitle:n=>found?'Swap with '+n:'Move '+n});
+    }
+    T._edSwap=function(side, name){
+      if(!S[side]||!ov.parentNode) return;
+      const k=T.nameKey(name), sel=S[side].sel||'';
+      if(!sel){ S[side].sel=k; }
+      else if(sel===k){ S[side].sel=''; }
+      else {
+        const L=posLayout(side).L, slot=new Map(); L.lines.forEach(l=>l.forEach(r=>slot.set(T.nameKey(r.name), r.pos)));
+        if(slot.has(sel)&&slot.has(k)){
+          if(S[side].mode==='move'){   // he takes that slot; the players between the two slots shift one along, towards the slot he left
+            const ord=[...slot.entries()].sort((a,b)=>a[1]-b[1]), slots=ord.map(x=>x[1]), keys=ord.map(x=>x[0]), to=keys.indexOf(k);
+            keys.splice(keys.indexOf(sel), 1); keys.splice(to, 0, sel); keys.forEach((n,i)=>slot.set(n, slots[i])); }
+          else { const a=slot.get(sel); slot.set(sel, slot.get(k)); slot.set(k, a); }
+          named(side).forEach(r=>{ const p=slot.get(T.nameKey(r.name)); if(p) r.extra=Object.assign({}, r.extra, {pos:p, posSet:true}); }); }
+        S[side].sel='';
+      }
+      live(side);
+    };
+    T._edMode=function(side, m){ if(!S[side]||!ov.parentNode) return; S[side].mode=m==='move'?'move':'swap'; live(side); };
     function prevHtml(side){
       const p=S[side].prev; if(!p) return '';
       if(!p.rows.length&&!p.skipped.length) return '';
@@ -586,7 +627,7 @@
         <div class="cohts-hd"><div style="text-align:center">No.</div>${badge?'<div></div>':''}<div>Name</div><div>Role</div><div></div></div>
         <div class="cohts-rows">${S[side].rows.map((r,i)=>rowHtml(side,r,i)).join('')}</div>
         <div class="cohts-bar"><button class="cohts-btn" data-act="add">+ Add row</button></div>
-        <div class="cohts-warn"></div>`;
+        <div class="cohts-warn"></div><div class="cohts-pos"></div>`;
       c.querySelector('textarea').value=txt;
       if(rd) c.querySelector('.cohts-rd').replaceWith(rd);          // the reader's panel (source picture, notes) survives a redraw
       live(side);
