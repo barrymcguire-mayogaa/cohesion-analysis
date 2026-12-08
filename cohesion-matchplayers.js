@@ -207,81 +207,130 @@
     });
   }
 
-  // ── PLAYER CARD ──
+  // ── PLAYER CARD ── (the COHESION dashboard look: panels of tiles, won / lost bars, the page's own pitch map)
   function pct(a, b){ return b>0?Math.round(100*a/b)+'%':''; }
-  function cardBoxes(S, p){
-    var s=p.s, gi=S.hasGI, L=[], R=[], of=function(a, b){ return (a+b)>0?a+' of '+(a+b)+' · '+pct(a, a+b):''; };
-    if(S.shotsFrom){ L.push(['Score', (scoreTxt(p)||'0-0')+'  ('+p.pts+' pt'+(p.pts===1?'':'s')+')']);
-      L.push(['Shots', p.scores+' from '+p.shots+(p.shots?'  ·  '+pct(p.scores, p.shots):'')]);
-      if(p.openSc!=null){ L.push(['Open play', p.openSc+' from '+p.open+(p.open?'  ·  '+pct(p.openSc, p.open):'')]); L.push(['Dead ball', p.deadSc+' from '+p.dead+(p.dead?'  ·  '+pct(p.deadSc, p.dead):'')]); }
-      else { L.push(['Open play', p.open+' shot'+(p.open===1?'':'s')]); L.push(['Dead ball', p.dead+' shot'+(p.dead===1?'':'s')]); }
-      L.push(['Goals / 2s / 1s', p.goals+' / '+p.twos+' / '+p.ones]); }
-    if(gi) R.push({t:'row', items:[['Possessions', s.poss], ['Defensive Involvements', s.defInv]]});
-    if(S.assistsFrom) R.push({t:'row', items:[['Shot Assist', p.shotAst], ['Score Assist', p.scoreAst]]});
-    if(gi){ R.push({t:'row', items:[['Attack Involvements', s.attInv], ['Attacking Runs', s.attRun], ['Solo & Go', s.solo]]});
-      R.push({t:'head', text:'Tackling'});
-      R.push({t:'row', items:[['Tackle', s.tck], ['Change of Dir.', s.tckD], ['Tackle Missed', s.tckM]]});
-      R.push({t:'row', items:[['Hits', s.hits], ['Block', s.blocks], ['Def. Shadowing', s.defTrk]]});
-      R.push({t:'row', items:[['Fouls', s.fouls], ['Free Won', s.freeWon], ['Free Lost', s.freeLost]]}); }
+  // what the card says, as data (the drawing below only lays it out). o.koMap: the kickouts he TOOK in this game
+  // (the page works it out) — a player with any is that game's goalkeeper and gets the kickout map, not the shot map.
+  function cardPanels(S, p, o){
+    o=o||{}; var s=p.s, gi=S.hasGI, KO=o.koMap&&o.koMap.total>0?o.koMap:null, SM=o.shotMap&&o.shotMap.img?o.shotMap:null;
+    var T=function(l, v, sub, hi){ return {l:l, v:v, sub:sub||'', hi:!!hi}; }, frac=function(a, n){ return T('', a+'/'+n, pct(a, n)); };
+    var tiles=function(n, items){ return {t:'tiles', n:n, items:items}; }, lab=function(l, t){ t.l=l; return t; };
+    var left=[], mid=[], right=[], head=[];
+    // left: when he played, his discipline
+    left.push({title:'Game time', blocks:[tiles(2, [T('Minutes', S.minutesOk&&p.min!=null?Math.round(p.min):'–'), T('Started', p.started?'Yes':'No'), T('Came on', p.on.length?(p.on.filter(Boolean).join(', ')||'Yes'):'–'), T('Went off', p.off.length?(p.off.filter(Boolean).join(', ')||'Yes'):'–')])]});
+    var cards=p.cards.length?p.cards.map(function(k){ return k==='card'?'Yes':k[0].toUpperCase()+k.slice(1); }).join(', '):0;
+    left.push({title:'Discipline', blocks:[gi?tiles(3, [T('Fouls', s.fouls), T('Frees lost', s.freeLost), T('Cards', cards)]):tiles(1, [T('Cards', cards)])]});
+    // the headline row
+    if(S.shotsFrom) head.push(T('Score', scoreTxt(p)||'0-0', p.pts+' pt'+(p.pts===1?'':'s'), true));
+    if(KO) head.push(lab('Kickouts won', frac(KO.won, KO.total)));
+    if(gi){ if(KO) head.push(T('Shots saved', s.gkSave)); head.push(T('Possessions', s.poss)); if(!KO){ head.push(T('Def. involvements', s.defInv)); head.push(T('Attack involvements', s.attInv)); } }
+    if(head.length) mid.push({title:'Headline', blocks:[tiles(head.length, head)]});
+    // shooting (the map goes with it for an outfield player)
+    var shooting=null;
+    if(S.shotsFrom){ var st=[];
+      if(p.openSc!=null){ st.push(lab('Open play', frac(p.openSc, p.open))); st.push(lab('Dead ball', frac(p.deadSc, p.dead))); } else { st.push(T('Open play', p.open, 'shots')); st.push(T('Dead ball', p.dead, 'shots')); }
+      if(S.assistsFrom){ st.push(T('Shot assists', p.shotAst)); st.push(T('Score assists', p.scoreAst)); }
+      shooting={title:'Shooting', small:p.scores+' from '+p.shots+(p.shots?' · '+pct(p.scores, p.shots):'')+'  ·  goals '+p.goals+' · 2-pt '+p.twos+' · 1-pt '+p.ones, blocks:[tiles(st.length, st)]};
+      if(!KO&&SM) shooting.blocks.push({t:'map', img:SM.img, ratio:SM.ratio, key:SM.key||[], cap:'His shots ('+SM.n+') · goal at the top'});
+    } else if(S.assistsFrom) shooting={title:'Assists', blocks:[tiles(2, [T('Shot assists', p.shotAst), T('Score assists', p.scoreAst)])]};
+    if(KO){ var kb=[tiles(4, [T('Won clean', KO.wonClean), T('Break won', KO.breakWon), T('Break lost', KO.breakLost), T('Lost clean', KO.lostClean)])];
+      if(KO.img) kb.push({t:'map', img:KO.img, ratio:KO.ratio, key:KO.key||[], cap:'Where his kickouts landed ('+KO.located+' of '+KO.total+' located) · his 20m line at the top'});
+      else kb.push({t:'cap', text:'No landing spots tagged on his kickouts in this game, so there is no map.'});
+      mid.push({title:'Kickouts taken', small:KO.won+' won · '+KO.lost+' lost · '+pct(KO.won, KO.total)+(KO.other?'  ·  '+KO.other+' free / sideline / untyped':''), blocks:kb}); }
+    else if(shooting) mid.push(shooting);
+    // right
+    var gkAny=gi&&(s.gkP+s.gkM+s.gkSave+s.gkConc+s.gkFieldP+s.gkFieldM>0);
+    if(gi&&(KO||gkAny)) right.push({title:'Goalkeeping', blocks:[tiles(3, [T('Shots saved', s.gkSave), T('Shots conceded', s.gkConc), T('Fielding', s.gkFieldP, s.gkFieldM+' lost')]), {t:'bars', items:[{l:'Goalkeeper +/−', a:s.gkP, b:s.gkM}]}]});
+    if(KO&&shooting) right.push(shooting);
+    var tackling=null, carrying=null;
+    if(gi){ tackling={title:'Tackling', small:'his own tags', blocks:[tiles(3, [T('Tackles', s.tck), T('Change of dir.', s.tckD), T('Missed', s.tckM), T('Hits', s.hits), T('Blocks', s.blocks), T('Def. shadowing', s.defTrk)])]};
+      carrying={title:'Carrying', blocks:[tiles(4, [T('Attacking runs', s.attRun), T('Solo & go', s.solo), T('Break-ball', s.brkW), T('Frees won', s.freeWon)])]}; }
     if(S.hasTko){ var k=p.tko||{rows:0,'CONTACT':0,'CHANGE OF DIRECTION':0,'FOUL CONCEDED':0,'MISSED TACKLE':0};
-      R.push({t:'cap', text:'Outcomes on the team TACKLE rows that name him ('+k.rows+' row'+(k.rows===1?'':'s')+'):'});
-      R.push({t:'row', items:[['Contact', k['CONTACT']], ['Chg of Dir.', k['CHANGE OF DIRECTION']], ['Foul Conc.', k['FOUL CONCEDED']], ['Missed', k['MISSED TACKLE']]]}); }
-    if(gi){ R.push({t:'head', text:'On the ball'});
-      R.push({t:'pm', items:[['Kick Pass', s.kpP, s.kpM, of(s.kpP, s.kpM)], ['Hand Pass', s.hpP, s.hpM, of(s.hpP, s.hpM)]]});
-      R.push({t:'pm', items:[['Contest', s.conP, s.conM, of(s.conP, s.conM)], ['Kickouts', s.koP, s.koM, of(s.koP, s.koM)]]});
-      R.push({t:'pm', items:[['Turnovers', s.toP, s.toM, ''], ['Break-Ball', s.brkW, null, '']]});
-      if(s.gkP+s.gkM+s.gkSave+s.gkConc+s.gkFieldP+s.gkFieldM>0){ R.push({t:'head', text:'Goalkeeping'});
-        R.push({t:'pm', items:[['Goalkeeper', s.gkP, s.gkM, of(s.gkP, s.gkM)], ['GK Fielding', s.gkFieldP, s.gkFieldM, of(s.gkFieldP, s.gkFieldM)]]}); R.push({t:'row', items:[['Shots Saved', s.gkSave], ['Shots Conceded', s.gkConc]]}); } }
-    return {L:L, R:R};
+      var tb=[{t:'cap', text:'Outcomes on the team TACKLE rows that name him ('+k.rows+' row'+(k.rows===1?'':'s')+'):'}, tiles(4, [T('Contact', k['CONTACT']), T('Chg of dir.', k['CHANGE OF DIRECTION']), T('Foul conc.', k['FOUL CONCEDED']), T('Missed', k['MISSED TACKLE'])])];
+      if(tackling) tackling.blocks=tackling.blocks.concat(tb); else tackling={title:'Tackling', blocks:tb}; }
+    var any=function(P){ return P.blocks.some(function(b){ return b.t==='tiles'&&b.items.some(function(i){ return +i.v>0; }); }); };
+    if(tackling&&(!KO||any(tackling))) right.push(tackling);   // a goalkeeper's card keeps these two only when he has something in them
+    if(gi){ var bars=[{l:'Kick pass', a:s.kpP, b:s.kpM}, {l:'Hand pass', a:s.hpP, b:s.hpM}, {l:'Contests', a:s.conP, b:s.conM}]; if(!KO) bars.push({l:'Kickouts', a:s.koP, b:s.koM}); bars.push({l:'Turnovers', a:s.toP, b:s.toM, nopct:true});
+      right.push({title:'On the ball', small:'won / lost', blocks:[{t:'bars', items:bars}]}); }
+    if(carrying&&(!KO||any(carrying))) right.push(carrying);
+    if(!gi) right.push({title:'Player tags', blocks:[{t:'cap', text:'No player tags for '+S.team+' in this game: only what the team rows give is shown.'}]});
+    var foot=[]; if(S.shotsFrom) foot.push(S.shotsFrom==='own'?'Scores from his own tags (the shot rows name nobody)':'Scores from the team shot rows'); if(gi) foot.push('tackles from his own tags');
+    if(KO) foot.push('he took '+KO.total+' kickout'+(KO.total===1?'':'s')+', so the kickout map takes the place of the shot map');
+    return {keeper:!!KO, left:left, mid:mid, right:right, foot:foot.join('  ·  ')};
   }
+  var BR={bg:'#0d0e13', panel:'#15161d', card:'#1b1c25', line:'#2a2b37', t1:'#ececf1', t2:'#a0a0ae', t3:'#6d6d7a', acc:'#4fc3f7', g:'#22c55e', r:'#ef4444'};
   function drawCard(model, sd, key, o){
     o=o||{}; var S=model[sd], p=S.players.find(function(x){ return x.key===key; });
     if(!p) return Promise.reject(new Error('That player is not in this game.'));
     return Promise.all([fontsReady(), o.noPhotos||!F('cohPhotoSrc')?null:Promise.resolve(F('cohPhotosReady')?root.cohPhotosReady([S.team]):true).catch(function(){}).then(function(){ var src=null; try{ src=root.cohPhotoSrc(S.team, p.name); }catch(_){ } return loadImg(src, true); })]).then(function(r){
-      var img=r[1], B=cardBoxes(S, p), W=1600, LINE=64, lh=function(row){ return row.t==='cap'?40:LINE; }, hR=B.R.reduce(function(a,row){ return a+lh(row); }, 0), SM=o.shotMap&&o.shotMap.img?o.shotMap:null;
-      var px=470, pw=290, phh=366, py=40, mapY=py+phh+26+36+124, mapW=380, mapH=SM?Math.round(mapW*SM.ratio):0, H=Math.max(760, 110+hR+70, SM?mapY+30+mapH+64:0), col=o.teamCol||'#1f8a4c';
-      var cv=document.createElement('canvas'); cv.width=W; cv.height=H; var ctx=cv.getContext('2d');
-      var g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#111a33'); g.addColorStop(1,'#0a1022'); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
-      ctx.fillStyle=col; ctx.fillRect(0,0,W,10);
-      var box=function(x, y, v, w){ w=w||54; ctx.fillStyle='#fff'; rr(ctx, x, y-30, w, 40, 5); ctx.fill(); ctx.fillStyle='#0a1022'; ctx.textAlign='center'; ctx.font='800 27px '+FONT; ctx.fillText(String(v), x+w/2, y); ctx.textAlign='left'; };
-      // left column: who he is, his scores
-      var x0=44, y=74; ctx.textAlign='left';
-      ctx.fillStyle='#b6c2d9'; ctx.font='700 24px '+FONT2; ctx.fillText('Name', x0, y);
-      ctx.fillStyle='#fff'; var words=p.name.split(' '), l1=words.length>2?words.slice(0, Math.ceil(words.length/2)).join(' '):words[0], l2=words.length>2?words.slice(Math.ceil(words.length/2)).join(' '):words.slice(1).join(' ');
-      var sz=Math.min(fit(ctx, l1, 330, 'italic 800', 46, FONT, 24), fit(ctx, l2||l1, 330, 'italic 800', 46, FONT, 24)); ctx.font='italic 800 '+sz+'px '+FONT; ctx.fillText(l1, x0+26, y+50); if(l2) ctx.fillText(l2, x0+26, y+50+sz+2);
-      y+=50+(l2?sz+2:0)+44;
-      ctx.fillStyle='#b6c2d9'; ctx.font='700 24px '+FONT2; ctx.fillText('No.', x0, y); ctx.fillStyle='#fff'; ctx.font='italic 800 44px '+FONT; ctx.fillText(p.no!==''?'#'+p.no:'—', x0+70, y+6);
-      y+=52; var info=[]; if(S.minutesOk&&p.min!=null) info.push(['Minutes', Math.round(p.min)]);
-      info.push(['Started', p.started?'Yes':'No']); if(p.on.length) info.push(['Came on', p.on.filter(Boolean).join(', ')||'Yes']); if(p.off.length) info.push(['Went off', p.off.filter(Boolean).join(', ')||'Yes']);
-      if(p.cards.length) info.push(['Card', p.cards.map(function(k){ return k==='card'?'Yes':k[0].toUpperCase()+k.slice(1); }).join(', ')]);
-      info.forEach(function(a){ ctx.fillStyle='#b6c2d9'; ctx.font='700 22px '+FONT2; ctx.fillText(a[0], x0, y); ctx.fillStyle='#fff'; ctx.font='800 26px '+FONT; ctx.fillText(String(a[1]), x0+140, y); y+=36; });
-      y+=14; if(B.L.length){ ctx.fillStyle='#fff'; ctx.font='800 28px '+FONT2; ctx.fillText('Shooting:', x0, y); ctx.fillRect(x0, y+5, ctx.measureText('Shooting:').width, 2.5); y+=46; }
-      B.L.forEach(function(a, i){ ctx.fillStyle='#b6c2d9'; ctx.font='700 21px '+FONT2; ctx.fillText(a[0], x0, y); ctx.fillStyle='#fff'; ctx.font='800 '+(i===0?34:27)+'px '+FONT; ctx.fillText(a[1], x0+170, y+(i===0?2:0)); y+=i===0?48:40; });
-      // middle: his photo (or initials), the crests underneath
-      ctx.save(); rr(ctx, px, py, pw, phh, 10); ctx.fillStyle='#e8ecf3'; ctx.fill(); ctx.clip();
-      if(img){ var sc=Math.max(pw/img.width, phh/img.height), iw=img.width*sc, ih=img.height*sc; ctx.drawImage(img, px+(pw-iw)/2, py, iw, ih); }
-      else { ctx.fillStyle=col; ctx.fillRect(px, py, pw, phh); ctx.fillStyle=lum(col)>150?'#111':'#fff'; ctx.textAlign='center'; ctx.font='900 130px '+FONT; ctx.fillText(initials(p.name), px+pw/2, py+phh/2+44); }
-      ctx.restore(); ctx.textAlign='center';
-      var crests=[[o.crestH, model.meta.homeTeam, o.hexH], [o.crestA, model.meta.awayTeam, o.hexA]], cy=py+phh+26;
-      crests.forEach(function(c, i){ var cx=px+pw*(i?0.75:0.25); ctx.fillStyle=c[2]||'#334155'; rr(ctx, cx-66, cy, 132, 26, 3); ctx.fill(); ctx.fillStyle=lum(c[2]||'#334155')>150?'#111':'#fff'; ctx.font='800 17px '+FONT; ctx.fillText(UP(c[1]), cx, cy+19);
-        if(c[0]){ var hh=110, ww=c[0].width*(hh/c[0].height); ctx.drawImage(c[0], cx-ww/2, cy+36, ww, hh); } });
-      if(SM){ ctx.textAlign='left'; ctx.fillStyle='#b6c2d9'; ctx.font='700 20px '+FONT2; var mx=px+(pw-mapW)/2; ctx.fillText('His shots ('+SM.n+')  ·  goal at the top', mx, mapY+16); ctx.drawImage(SM.img, mx, mapY+30, mapW, mapH); }
-      // right: the boxes
-      var rx=850, rw=W-rx-40, ry=78; ctx.textAlign='left';
-      B.R.forEach(function(row){
-        if(row.t==='head'){ ctx.fillStyle='#fff'; ctx.font='800 30px '+FONT2; ctx.fillText(row.text+':', rx, ry); var w=ctx.measureText(row.text+':').width; ctx.fillRect(rx, ry+5, w, 2.5); ry+=LINE; return; }
-        if(row.t==='cap'){ ctx.fillStyle='#b6c2d9'; ctx.font='600 19px '+FONT2; ctx.fillText(row.text, rx, ry-10); ry+=40; return; }
-        var n=row.items.length, cw=rw/n;
-        row.items.forEach(function(it, i){ var x=rx+i*cw; ctx.fillStyle='#fff'; var lab=it[0];
-          if(row.t==='pm'){ var s2=fit(ctx, lab, cw-230, '600', 27, FONT2, 16); ctx.font='600 '+s2+'px '+FONT2; ctx.fillText(lab, x, ry-(it[3]?8:0));
-            if(it[3]){ ctx.fillStyle='#8fd3ff'; ctx.font='700 17px '+FONT2; ctx.fillText(it[3], x, ry+15); ctx.fillStyle='#fff'; }
-            if(it[2]==null){ box(x+cw-190, ry, it[1]); }
-            else { ctx.font='800 26px '+FONT; ctx.fillText('+', x+cw-212, ry); box(x+cw-190, ry, it[1]); ctx.fillStyle='#fff'; ctx.font='800 26px '+FONT; ctx.fillText('−', x+cw-118, ry); box(x+cw-96, ry, it[2]); } }
-          else { var s3=fit(ctx, lab, cw-90, '600', 27, FONT2, 15); ctx.font='600 '+s3+'px '+FONT2; ctx.fillText(lab, x, ry); box(x+Math.min(cw-74, ctx.measureText(lab).width+16), ry, it[1]); } });
-        ry+=LINE; });
-      if(!B.R.length&&!B.L.length){ ctx.fillStyle='#b6c2d9'; ctx.font='600 26px '+FONT2; ctx.fillText('No player tags for '+S.team+' in this game.', rx, ry); }
-      var note=[]; if(S.shotsFrom==='own') note.push('scores from his own tags (the shot rows name nobody)'); if(!S.hasGI) note.push('no player tags for '+S.team+' in this game: only what the team rows give is shown');
-      var meta=model.meta||{}; footer(ctx, W, H, [tidy(meta.title)||(tidy(meta.homeTeam)+' v '+tidy(meta.awayTeam)), o.dateTxt||''].concat(note).filter(Boolean).join('  ·  '), false);
+      var img=r[1], P=cardPanels(S, p, o), K=1.5, W=1600, PAD=28, GAP=16, LW=330, CW=(W-2*PAD-LW-2*GAP)/2, HEAD=92, col=o.teamCol||'#1f8a4c';
+      var sp=function(ctx, v){ try{ ctx.letterSpacing=v+'px'; }catch(_){ } };
+      // heights first (the card is as tall as its tallest column)
+      var tileH=function(b){ return b.items.some(function(i){ return i.sub; })?84:68; };
+      var blockH=function(b, w){ if(b.t==='tiles') return Math.ceil(b.items.length/b.n)*(tileH(b)+10)-10; if(b.t==='bars') return b.items.length*32-4; if(b.t==='cap') return 18;
+        if(b.t==='map') return Math.round((w-36)*b.ratio)+8+keyLines(b, w-36)*20+22; return 0; };
+      var mctx=document.createElement('canvas').getContext('2d');
+      var keyLines=function(b, w){ mctx.font='500 12.5px '+FONT2; var x=0, n=1; (b.key||[]).forEach(function(k){ var ww=18+mctx.measureText(k.l).width+16; if(x+ww>w&&x>0){ n++; x=0; } x+=ww; }); return (b.key&&b.key.length)?n:0; };
+      var panelH=function(pn, w){ return 16+26+pn.blocks.reduce(function(a, b){ return a+blockH(b, w)+12; }, 0)+4; };
+      var WHO=330, colH=function(list, w, extra){ return list.reduce(function(a, pn){ return a+panelH(pn, w)+GAP; }, extra||0)-GAP; };
+      var bodyH=Math.max(colH(P.left, LW, WHO+GAP), colH(P.mid, CW), colH(P.right, CW), 400), H=HEAD+GAP+bodyH+GAP+38;
+      var cv=document.createElement('canvas'); cv.width=W*K; cv.height=Math.round(H*K); var ctx=cv.getContext('2d'); ctx.scale(K, K);
+      ctx.fillStyle=BR.bg; ctx.fillRect(0,0,W,H);
+      // the two teams' colours along the top, then the brand bar
+      ctx.fillStyle=o.hexH||col; ctx.fillRect(0,0,W/2,8); ctx.fillStyle=o.hexA||col; ctx.fillRect(W/2,0,W/2,8);
+      ctx.textAlign='left'; ctx.font='800 32px '+FONT; sp(ctx, 1.6); var lx=PAD;
+      [['CO', BR.t1], ['HE', BR.acc], ['SION', BR.t1]].forEach(function(a){ ctx.fillStyle=a[1]; ctx.fillText(a[0], lx, 60); lx+=ctx.measureText(a[0]).width; });
+      ctx.font='700 13px '+FONT; sp(ctx, 1.8); var tw=ctx.measureText('PLAYER CARD').width+24; ctx.strokeStyle=BR.acc; ctx.lineWidth=1; rr(ctx, lx+16, 39, tw, 24, 12); ctx.stroke(); ctx.fillStyle=BR.acc; ctx.fillText('PLAYER CARD', lx+28, 56);
+      sp(ctx, 0.8); var meta=model.meta||{}, l1=UP(o.scoreTxt||tidy(meta.title)||(tidy(meta.homeTeam)+' v '+tidy(meta.awayTeam))), l2=[tidy(meta.competition||''), o.dateTxt||''].filter(Boolean).join(' · ');
+      ctx.textAlign='right'; ctx.fillStyle=BR.t1; var s1=fit(ctx, l1, 900, '800', 26, FONT, 14); ctx.font='800 '+s1+'px '+FONT; ctx.fillText(l1, W-PAD, l2?48:58);
+      sp(ctx, 0); if(l2){ ctx.fillStyle=BR.t2; ctx.font='600 17px '+FONT2; ctx.fillText(l2, W-PAD, 74); }
+      ctx.fillStyle=BR.line; ctx.fillRect(0, HEAD, W, 1);
+      var panel=function(x, y, w, h){ ctx.fillStyle=BR.panel; rr(ctx, x, y, w, h, 14); ctx.fill(); ctx.strokeStyle=BR.line; ctx.lineWidth=1; ctx.stroke(); };
+      var drawTiles=function(b, x, y, w){ var th=tileH(b), cw=(w-(b.n-1)*10)/b.n;
+        b.items.forEach(function(it, i){ var tx=x+(i%b.n)*(cw+10), ty=y+Math.floor(i/b.n)*(th+10);
+          ctx.fillStyle=BR.card; rr(ctx, tx, ty, cw, th, 10); ctx.fill(); ctx.strokeStyle=it.hi?BR.acc:BR.line; ctx.lineWidth=1; ctx.stroke();
+          ctx.textAlign='left'; ctx.fillStyle=BR.t2; sp(ctx, 0.9); var lab=UP(it.l), ls=fit(ctx, lab, cw-22, '600', 11.5, FONT2, 8); ctx.font='600 '+ls+'px '+FONT2; ctx.fillText(lab, tx+12, ty+22);
+          sp(ctx, 0); ctx.fillStyle=it.hi?BR.acc:BR.t1; var v=String(it.v), vs=fit(ctx, v, cw-22, '800', 34, FONT, 16); ctx.font='800 '+vs+'px '+FONT; ctx.fillText(v, tx+12, ty+56);
+          if(it.sub){ ctx.fillStyle=BR.t3; ctx.font='500 12px '+FONT2; ctx.fillText(it.sub, tx+12, ty+74); } });
+        return Math.ceil(b.items.length/b.n)*(th+10)-10; };
+      var drawBars=function(b, x, y, w){ b.items.forEach(function(it, i){ var yy=y+i*32, n=it.a+it.b, bx=x+124, bw=w-124-140;
+          ctx.textAlign='left'; ctx.fillStyle=BR.t1; ctx.font='600 16px '+FONT2; ctx.fillText(it.l, x, yy+19);
+          ctx.fillStyle=n?'rgba(239,68,68,.55)':BR.line; rr(ctx, bx, yy+8, bw, 12, 6); ctx.fill();
+          if(it.a>0){ ctx.save(); rr(ctx, bx, yy+8, bw, 12, 6); ctx.clip(); ctx.fillStyle=BR.g; ctx.fillRect(bx, yy+8, bw*it.a/n, 12); ctx.restore(); }
+          ctx.font='800 20px '+FONT; ctx.textAlign='right'; var nx=x+w-56; ctx.fillStyle=BR.r; ctx.fillText(String(it.b), nx, yy+21); nx-=ctx.measureText(String(it.b)).width+4; ctx.fillStyle=BR.t3; ctx.fillText('/', nx, yy+21); nx-=ctx.measureText('/').width+4; ctx.fillStyle=BR.g; ctx.fillText(String(it.a), nx, yy+21);
+          ctx.fillStyle=BR.t2; ctx.font='700 17px '+FONT; ctx.fillText(n&&!it.nopct?pct(it.a, n):'–', x+w, yy+20); });
+        return b.items.length*32-4; };
+      var drawMap=function(b, x, y, w){ var mh=Math.round(w*b.ratio); ctx.save(); rr(ctx, x, y, w, mh, 8); ctx.clip(); ctx.drawImage(b.img, x, y, w, mh); ctx.restore();
+        var kx=x, ky=y+mh+22; ctx.font='500 12.5px '+FONT2; ctx.textAlign='left';
+        (b.key||[]).forEach(function(k){ var ww=18+ctx.measureText(k.l).width+16; if(kx+ww>x+w&&kx>x){ kx=x; ky+=20; }
+          if(k.shape==='ring'){ ctx.strokeStyle=k.c; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(kx+6, ky-4, 4.5, 0, Math.PI*2); ctx.stroke(); }
+          else { ctx.fillStyle=k.c; if(k.shape==='sq') ctx.fillRect(kx+1, ky-9, 10, 10); else { ctx.beginPath(); ctx.arc(kx+6, ky-4, 5.5, 0, Math.PI*2); ctx.fill(); } }
+          ctx.fillStyle=BR.t2; ctx.fillText(k.l, kx+18, ky); kx+=ww; });
+        var kl=keyLines(b, w); ky=y+mh+8+kl*20+16; ctx.fillStyle=BR.t3; ctx.font='500 12.5px '+FONT2; ctx.fillText(b.cap||'', x, ky);
+        return mh+8+kl*20+22; };
+      var drawPanel=function(pn, x, y, w){ var h=panelH(pn, w); panel(x, y, w, h);
+        ctx.textAlign='left'; ctx.fillStyle=BR.acc; ctx.font='700 14px '+FONT; sp(ctx, 2.2); ctx.fillText(UP(pn.title), x+18, y+30); sp(ctx, 0);
+        if(pn.small){ ctx.textAlign='right'; ctx.fillStyle=BR.t3; var ss=fit(ctx, pn.small, w-36-ctx.measureText(UP(pn.title)).width-60, '500', 12.5, FONT2, 9); ctx.font='500 '+ss+'px '+FONT2; ctx.fillText(pn.small, x+w-18, y+30); }
+        var by=y+16+26;
+        pn.blocks.forEach(function(b){ var bh=0;
+          if(b.t==='tiles') bh=drawTiles(b, x+18, by, w-36); else if(b.t==='bars') bh=drawBars(b, x+18, by, w-36); else if(b.t==='map') bh=drawMap(b, x+18, by, w-36);
+          else if(b.t==='cap'){ ctx.textAlign='left'; ctx.fillStyle=BR.t2; var cs=fit(ctx, b.text, w-36, '500', 13, FONT2, 9); ctx.font='500 '+cs+'px '+FONT2; ctx.fillText(b.text, x+18, by+13); bh=18; }
+          by+=bh+12; });
+        return h; };
+      // left column: who he is
+      var y0=HEAD+GAP, x=PAD, y=y0; panel(x, y, LW, WHO);
+      var cx=x+LW/2, cy=y+26+95, R=95; ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.closePath(); ctx.fillStyle=col; ctx.fill(); ctx.clip();
+      if(img){ var sc=Math.max(2*R/img.width, 2*R/img.height), iw=img.width*sc, ih=img.height*sc; ctx.drawImage(img, cx-iw/2, cy-R, iw, ih); }
+      else { ctx.fillStyle=lum(col)>150?'#111':'#fff'; ctx.textAlign='center'; ctx.font='900 84px '+FONT; ctx.fillText(initials(p.name), cx, cy+29); }
+      ctx.restore(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.strokeStyle=BR.t1; ctx.lineWidth=4; ctx.stroke();
+      if(p.no!==''){ var bx=cx-R+23, bY=cy-R+33; ctx.beginPath(); ctx.arc(bx, bY, 29, 0, Math.PI*2); ctx.fillStyle=BR.t1; ctx.fill(); ctx.strokeStyle=BR.bg; ctx.lineWidth=3; ctx.stroke(); ctx.fillStyle=BR.bg; ctx.textAlign='center'; ctx.font='800 30px '+FONT; ctx.fillText(String(p.no), bx, bY+10.5); }
+      ctx.textAlign='center'; ctx.fillStyle=BR.t1; sp(ctx, 0.8); var nm=UP(p.name), ns=fit(ctx, nm, LW-36, '800', 40, FONT, 20); ctx.font='800 '+ns+'px '+FONT; ctx.fillText(nm, cx, y+26+190+48);
+      ctx.fillStyle=BR.t2; ctx.font='700 15px '+FONT; sp(ctx, 2.4); ctx.fillText(UP(S.team)+(P.keeper?' · GOALKEEPER':p.no!==''?' · #'+p.no:''), cx, y+26+190+76); sp(ctx, 0);
+      y+=WHO+GAP; P.left.forEach(function(pn){ y+=drawPanel(pn, x, y, LW)+GAP; });
+      x=PAD+LW+GAP; y=y0; P.mid.forEach(function(pn){ y+=drawPanel(pn, x, y, CW)+GAP; });
+      x+=CW+GAP; y=y0; P.right.forEach(function(pn){ y+=drawPanel(pn, x, y, CW)+GAP; });
+      ctx.textAlign='left'; ctx.fillStyle=BR.t3; var fs=fit(ctx, P.foot, W-2*PAD-220, '500', 13, FONT2, 9); ctx.font='500 '+fs+'px '+FONT2; ctx.fillText(P.foot, PAD, H-16);
+      ctx.textAlign='right'; ctx.font='500 13px '+FONT2; ctx.fillText('cohesion-team-analysis', W-PAD, H-16);
       return cv;
     });
   }
@@ -320,7 +369,7 @@
     return cv;
   }
 
-  var api={build:build, derive:derive, tableCols:tableCols, tableRows:tableRows, cardBoxes:cardBoxes, scoreTxt:scoreTxt, drawSheet:drawSheet, drawCard:drawCard, drawTable:drawTable, loadImg:loadImg, isCross:isCross, nk:nk};
+  var api={build:build, derive:derive, tableCols:tableCols, tableRows:tableRows, cardPanels:cardPanels, scoreTxt:scoreTxt, drawSheet:drawSheet, drawCard:drawCard, drawTable:drawTable, loadImg:loadImg, isCross:isCross, nk:nk};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   root.cohMP=api;
 })(typeof window!=='undefined'?window:globalThis);

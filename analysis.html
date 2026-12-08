@@ -6857,7 +6857,8 @@ async function mrOpenPlayers(view, id, opener){
     const d=mrDeco(b.meta); if(typeof cohCrestsReady==='function'){ try{ await cohCrestsReady(); }catch(_){ } }
     const d2=mrDeco(b.meta), [cH, cA]=await Promise.all([cohMP.loadImg(d2.crestH, cohMP.isCross(d2.crestH)), cohMP.loadImg(d2.crestA, cohMP.isCross(d2.crestA))]);
     if(MR_M!==m) return;
-    m.deco={hexH:mrHex(d2.hexH||d.hexH,'#2563eb'), hexA:mrHex(d2.hexA||d.hexA,'#22c55e'), crestH:cH, crestA:cA, dateTxt:ovFmtDate(g.date)};
+    let scoreTxt=''; try{ const H=ssUC(b.meta.homeTeam), A=ssUC(b.meta.awayTeam), mm=ovMatch(g, ssTallyCached(b,H), ssTallyCached(b,A), H); if(mm&&mm.data) scoreTxt=H+' '+ovScoreTxt(mm.team)+'  ·  '+A+' '+ovScoreTxt(mm.opposition); }catch(_){ }
+    m.deco={scoreTxt, hexH:mrHex(d2.hexH||d.hexH,'#2563eb'), hexA:mrHex(d2.hexA||d.hexA,'#22c55e'), crestH:cH, crestA:cA, dateTxt:ovFmtDate(g.date)};
     await mpRender(m);
   }catch(e){
     if(MR_M!==m) return;
@@ -6868,10 +6869,25 @@ async function mrOpenPlayers(view, id, opener){
 async function mpShotMap(m){
   try{ const b=BUNDLES.get(m.id), S=m.model[m.side]; if(!b||typeof pdsMapImage!=='function') return null;
     const T=ssUC(S.team), list=ttGameShots(b.meta, b.events).filter(s=>s.team===T&&s.x!=null&&s.y!=null&&cohMP.nk(s.player)===m.card);
-    if(!list.length) return null; const M=await pdsMapImage(list); return M?{img:M.img, ratio:M.ratio, n:list.length}:null;
+    if(!list.length) return null; const M=await pdsMapImage(list), k='#d7dbe0'; if(!M) return null;
+    return {img:M.img, ratio:M.ratio, n:list.length, key:['1','2','G','P'].map(t=>({c:TT_MK_COL[t], l:TT_MK_LABEL[t]})).concat([{c:k, l:'From play'}, {c:k, l:'Dead ball', shape:'sq'}, {c:k, l:'Scored'}, {c:k, l:'Missed', shape:'ring'}])};
   }catch(_){ return null; }
 }
-function mpOpts(m){ const h=m.side==='home', d=m.deco; return {teamCol:h?d.hexH:d.hexA, crest:h?d.crestH:d.crestA, crestH:d.crestH, crestA:d.crestA, hexH:d.hexH, hexA:d.hexA, dateTxt:d.dateTxt, light:m.light}; }
+// the kickouts he took in this game (Kickout Taken By; in a Sportscode game the first player on the kickout row), on the
+// Kickouts tab's own map — null when he took none: then he is not a goalkeeper in this game and keeps the shot map
+async function mpKoMap(m){
+  try{ const b=BUNDLES.get(m.id), S=m.model[m.side]; if(!b||typeof tkGameKos!=='function') return null;
+    const T=ssUC(S.team), K=tkGameKos(b.meta, b.events), KI=(typeof cohKoIndexCached==='function')?cohKoIndexCached(b.events, b.meta):null;
+    const kos=(K?K.kos:[]).filter(k=>{ if(k.team!==T) return false; const info=KI&&k.e?KI.get(k.e):null; return cohMP.nk((k.e&&ssLblCI(k.e,['Kickout Taken By']))||(info&&info.takenBy)||'')===m.card; });
+    if(!kos.length) return null;
+    const n=(t,w)=>kos.filter(k=>k.type===t&&!!k.won===w).length, won=kos.filter(k=>k.won).length, loc=kos.filter(k=>k.x!=null&&k.dist!=null), k='#d7dbe0';
+    const R={total:kos.length, won, lost:kos.length-won, wonClean:n('clean',true), breakWon:n('break',true), breakLost:n('break',false), lostClean:n('clean',false), other:kos.filter(k=>k.type!=='clean'&&k.type!=='break').length, located:loc.length, img:null, ratio:0,
+      key:TK_TYPES.filter(t=>kos.some(k=>k.type===t[0])).map(t=>({c:TK_MK_COL[t[0]], l:t[1]})).concat([{c:k, l:'Won'}, {c:k, l:'Lost', shape:'ring'}])};
+    if(loc.length&&typeof pdsSvgImage==='function'){ const M=await pdsSvgImage(tkMapSVG(loc.map(k=>Object.assign({}, k, {check:false})), '')); if(M){ R.img=M.img; R.ratio=M.ratio; } }
+    return R;
+  }catch(_){ return null; }
+}
+function mpOpts(m){ const h=m.side==='home', d=m.deco; return {teamCol:h?d.hexH:d.hexA, crest:h?d.crestH:d.crestA, crestH:d.crestH, crestA:d.crestA, hexH:d.hexH, hexA:d.hexA, dateTxt:d.dateTxt, scoreTxt:d.scoreTxt, light:m.light}; }
 async function mpRender(m){
   const my=++m.seq, el=m.el, bar=el.querySelector('#mpBar'), wrap=el.querySelector('#mpWrap'), M=m.model; if(!M) return;
   const seg=(k, opts, cur)=>'<div class="mr-seg sm" role="group">'+opts.map(o=>`<button type="button" data-mp="${k}:${o[0]}" class="${o[0]===cur?'on':''}" aria-pressed="${o[0]===cur}">${ssEsc(o[1])}</button>`).join('')+'</div>';
@@ -6883,7 +6899,7 @@ async function mpRender(m){
   let cv, hits=null;
   try{
     if(m.view==='ptable') cv=cohMP.drawTable(M, m.side, mpOpts(m));
-    else if(m.card) cv=await cohMP.drawCard(M, m.side, m.card, Object.assign(mpOpts(m), {shotMap:await mpShotMap(m)}));
+    else if(m.card) cv=await cohMP.drawCard(M, m.side, m.card, Object.assign(mpOpts(m), {shotMap:await mpShotMap(m), koMap:await mpKoMap(m)}));
     else { const r=await cohMP.drawSheet(M, m.side, mpOpts(m)); cv=r.canvas; hits=r.hits; }
   }catch(e){ if(MR_M!==m||my!==m.seq) return; wrap.innerHTML='<div class="mr-mload err"><div class="mr-mlt"></div></div>'; wrap.querySelector('.mr-mlt').textContent=(e&&e.message)||String(e); return; }
   if(MR_M!==m||my!==m.seq) return;

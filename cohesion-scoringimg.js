@@ -99,12 +99,13 @@ function pdsText(c, str, x, y, o){
 function loadImg(src, cors){ return new Promise(res=>{ if(!src) return res(null); const i=new Image(); if(cors) i.crossOrigin='anonymous'; i.onload=()=>res(i); i.onerror=()=>res(null); i.src=src; setTimeout(()=>res(null), 8000); }); }
 // the dashboard's shot map (ttMapSVG) as an image: drawn in the page so its stylesheet applies, the computed paint inlined,
 // serialised, loaded from a data: URL (no taint)
-async function pdsMapImage(shots){
-  if(typeof ttMapSVG!=='function') return null;
+async function pdsMapImage(shots){ return typeof ttMapSVG==='function'?pdsSvgImage(ttMapSVG(shots, {view:'loc'})):null; }
+// any of the page's own pitch maps (its SVG markup) as an image, with the page's styles written onto it
+async function pdsSvgImage(html){
   const host=document.createElement('div'); host.setAttribute('aria-hidden','true'); host.style.cssText='position:fixed;left:-10000px;top:0;width:760px;pointer-events:none;';
   (document.getElementById('pane-player-dash')||document.body).appendChild(host);
   try{
-    host.innerHTML=ttMapSVG(shots, {view:'loc'}); const svg=host.querySelector('svg'); if(!svg) return null;
+    host.innerHTML=html; const svg=host.querySelector('svg'); if(!svg) return null;
     const P=['fill','fill-opacity','stroke','stroke-width','stroke-opacity','stroke-dasharray','stroke-linecap','stroke-linejoin','opacity','display','visibility'];
     [svg].concat([...svg.querySelectorAll('*')]).forEach(el=>{ const cs=getComputedStyle(el); el.setAttribute('style', P.map(p=>p+':'+cs.getPropertyValue(p)).join(';')); });
     svg.querySelectorAll('.tt-mx').forEach(x=>x.remove());   // the transparent touch targets
@@ -258,5 +259,5 @@ async function pdsDownload(btn){
   } catch(e){ console.error('scoring image', e); if(btn) btn.title='Could not make the image: '+e.message; }
   finally{ if(btn){ btn.disabled=false; btn.textContent=lab; } }
 }
-Object.assign(window, {pdsData, pdsCanvas, pdsDownload, pdsBarCols, pdsNice, pdsFileName, PDS_MIN_LOC, pdsMapImage});   // pdsMapImage: also the Match Reports player card's shot map
+Object.assign(window, {pdsData, pdsCanvas, pdsDownload, pdsBarCols, pdsNice, pdsFileName, PDS_MIN_LOC, pdsMapImage, pdsSvgImage});   // pdsMapImage: also the Match Reports player card's shot map
 })();
