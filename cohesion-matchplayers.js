@@ -8,12 +8,12 @@
  * THE COUNTING RULES (his answers — nothing here is a guess of mine unless marked DEFAULT):
  *   · SCORES / SHOTS: the team SHOT rows that name him (what the scoreboard is built from). Only when the team's shot rows
  *     name NOBODY in this game do his own tags count instead (Shot Open Play / Shot Deadball, 1 Point, 2 Point, Goal).
- *   · ASSISTS (DEFAULT, the same rule): the team SHOT ASSIST / SCORE ASSIST rows that name him; his own tags when those
- *     rows name nobody.
+ *   · ASSISTS: the team SHOT ASSIST / SCORE ASSIST rows that name him AND his own Shot Assist / Score Assist tags; an
+ *     assist tagged both ways at the same moment counts once.
  *   · TACKLES: HIS OWN TAGS ONLY — Tackle Made (C), Change of Direction (D), Tackle Missed (M). The team TACKLE rows are
  *     not read here.
- *   · DEFENSIVE INVOLVEMENTS = Defensive Shadowing + Tackle Made + Change of Direction + Block + Hit + Turnover For +
- *     Contest Won.   ATTACK INVOLVEMENTS = his 'Attack' tags.
+ *   · DEFENSIVE INVOLVEMENTS = Defensive Shadowing + Tackle Made + Change of Direction + Block + Hit + Turnover For
+ *     (not Contest Won: a contest can be an attacking one).   ATTACK INVOLVEMENTS = his 'Attack' tags.
  *   · CARDS: the team CARD rows that name him (their kind), else his own 'Card' tags.
  *   · SUBS / MINUTES: the page's minutes reading (cohesion-minutes.js) when it can read the game; else the SUB rows
  *     (who came on / went off, no minute).
@@ -40,7 +40,7 @@
       kpP:n('Kickpass Made'), kpM:n('Kickpass Lost'), hpP:n('Handpass Made'), hpM:n('Handpass Lost'),
       conP:n('Contest Won'), conM:n('Contest Lost'), koP:n('Kickout Won'), koM:n('Kickout Lost'), toP:n('Turnover For'), toM:n('Turnover Against'),
       gkP:n('Goalkeeper +'), gkM:n('Goalkeeper -'), gkSave:n('GK Shot Saved'), gkConc:n('GK Shot Conceded'), gkFieldP:n('GK Fielding +'), gkFieldM:n('GK Fielding -') };
-    s.defInv=s.defTrk+s.tck+s.tckD+s.blocks+s.hits+s.toP+s.conP;
+    s.defInv=s.defTrk+s.tck+s.tckD+s.blocks+s.hits+s.toP;   // Contest Won is NOT in it: a contest can be an attacking one (Barry, 8 Dec 2026)
     return s;
   }
 
@@ -72,10 +72,15 @@
         out.players.forEach(function(p){ var g=p.gi, op=g['Shot Open Play']||0, dd=g['Shot Deadball']||0; if(op||dd||g['1 Point']||g['2 Point']||g['Goal']) any=true;
           p.open=op; p.dead=dd; p.shots=op+dd; p.ones=g['1 Point']||0; p.twos=g['2 Point']||0; p.goals=g['Goal']||0; p.scores=p.ones+p.twos+p.goals; p.pts=p.ones+2*p.twos+3*p.goals; });
         if(any) out.shotsFrom='own'; }
-      // ── assists ──
-      var astRows=mine.filter(function(e){ return !e.playerRow&&isAssist&&isAssist(e)&&!!who(e); });
-      if(astRows.length){ out.assistsFrom='team'; astRows.forEach(function(e){ var p=get(who(e)); if(!p) return; p.tagged=true; if(/SCORE/i.test(e.code)) p.scoreAst++; else p.shotAst++; }); }
-      else if(out.hasGI){ var anyA=false; out.players.forEach(function(p){ p.shotAst=p.gi['Shot Assist']||0; p.scoreAst=p.gi['Score Assist']||0; if(p.shotAst||p.scoreAst) anyA=true; }); if(anyA) out.assistsFrom='own'; }
+      // ── assists ── the team SHOT ASSIST / SCORE ASSIST rows that name him AND his own Shot Assist / Score Assist tags
+      // (Barry, 8 Dec 2026). The same assist tagged both ways — a team row inside his own row's clip — counts ONCE.
+      var astRows=mine.filter(function(e){ return !e.playerRow&&isAssist&&isAssist(e)&&!!who(e); }), astUsed=[];
+      astRows.forEach(function(e){ var p=get(who(e)); if(!p) return; p.tagged=true; if(/SCORE/i.test(e.code)) p.scoreAst++; else p.shotAst++; });
+      mine.forEach(function(e){ if(!e.playerRow) return; var p=get(e.player||e.code); if(!p) return; var s0=(+e.start||0)-1, e0=(e.end!=null?+e.end:(+e.start||0))+1;
+        giOf(e).forEach(function(v){ v=tidy(v); if(v!=='Shot Assist'&&v!=='Score Assist') return; var sc=v==='Score Assist';
+          var dup=astRows.find(function(x){ return astUsed.indexOf(x)<0&&/SCORE/i.test(x.code)===sc&&nk(who(x))===p.key&&tOf(x)>=s0&&tOf(x)<=e0; });
+          if(dup){ astUsed.push(dup); return; } if(sc) p.scoreAst++; else p.shotAst++; }); });
+      out.assistsFrom=(astRows.length||out.hasGI)?'both':'';   // the assist boxes show when the team has assist rows or player tags
       // ── cards ──
       var cardRows=mine.filter(function(e){ return !e.playerRow&&/(^|\s)CARDS?\s*$/i.test(String(e.code||''))&&!!who(e); });
       cardRows.forEach(function(e){ var p=get(who(e)); if(!p) return; p.tagged=true; var kd=UP((lval&&(lval(e,'Card Outcomes')||lval(e,'Card Outcome')))||e.outcome);
@@ -239,12 +244,12 @@
       info.forEach(function(a){ ctx.fillStyle='#b6c2d9'; ctx.font='700 22px '+FONT2; ctx.fillText(a[0], x0, y); ctx.fillStyle='#fff'; ctx.font='800 26px '+FONT; ctx.fillText(String(a[1]), x0+140, y); y+=36; });
       y+=18; B.L.forEach(function(a){ ctx.fillStyle='#fff'; ctx.font='600 27px '+FONT2; ctx.fillText(a[0], x0, y); box(x0+230, y, a[1]); y+=52; });
       // middle: his photo (or initials), the crests underneath
-      var px=420, pw=380, phh=480, py=40; ctx.save(); rr(ctx, px, py, pw, phh, 10); ctx.fillStyle='#e8ecf3'; ctx.fill(); ctx.clip();
+      var px=470, pw=290, phh=366, py=40; ctx.save(); rr(ctx, px, py, pw, phh, 10); ctx.fillStyle='#e8ecf3'; ctx.fill(); ctx.clip();
       if(img){ var sc=Math.max(pw/img.width, phh/img.height), iw=img.width*sc, ih=img.height*sc; ctx.drawImage(img, px+(pw-iw)/2, py, iw, ih); }
-      else { ctx.fillStyle=col; ctx.fillRect(px, py, pw, phh); ctx.fillStyle=lum(col)>150?'#111':'#fff'; ctx.textAlign='center'; ctx.font='900 170px '+FONT; ctx.fillText(initials(p.name), px+pw/2, py+phh/2+56); }
+      else { ctx.fillStyle=col; ctx.fillRect(px, py, pw, phh); ctx.fillStyle=lum(col)>150?'#111':'#fff'; ctx.textAlign='center'; ctx.font='900 130px '+FONT; ctx.fillText(initials(p.name), px+pw/2, py+phh/2+44); }
       ctx.restore(); ctx.textAlign='center';
       var crests=[[o.crestH, model.meta.homeTeam, o.hexH], [o.crestA, model.meta.awayTeam, o.hexA]], cy=py+phh+26;
-      crests.forEach(function(c, i){ var cx=px+pw*(i?0.75:0.25); ctx.fillStyle=c[2]||'#334155'; rr(ctx, cx-80, cy, 160, 26, 3); ctx.fill(); ctx.fillStyle=lum(c[2]||'#334155')>150?'#111':'#fff'; ctx.font='800 17px '+FONT; ctx.fillText(UP(c[1]), cx, cy+19);
+      crests.forEach(function(c, i){ var cx=px+pw*(i?0.75:0.25); ctx.fillStyle=c[2]||'#334155'; rr(ctx, cx-66, cy, 132, 26, 3); ctx.fill(); ctx.fillStyle=lum(c[2]||'#334155')>150?'#111':'#fff'; ctx.font='800 17px '+FONT; ctx.fillText(UP(c[1]), cx, cy+19);
         if(c[0]){ var hh=Math.min(120, H-cy-110), ww=c[0].width*(hh/c[0].height); ctx.drawImage(c[0], cx-ww/2, cy+36, ww, hh); } });
       // right: the boxes
       var rx=850, rw=W-rx-40, ry=78; ctx.textAlign='left';
