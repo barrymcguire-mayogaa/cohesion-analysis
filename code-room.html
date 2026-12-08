@@ -2062,6 +2062,20 @@ function crCodeColour(code){
   let best='', bn=0; cnt.forEach((n,c)=>{ if(n>bn){ best=c; bn=n; } });
   return best||(any?crTeamColor(any):'#9ca3af');
 }
+// Player rows (a row per player: code = his name) run in the order the players first appear in the game, not by name —
+// a sub's row then starts where he came on (Barry, 8 Dec 2026). Home team's players first, then the away team's. Only the
+// player rows change places, among the slots they already hold; rows the user dragged into place are not touched.
+// First appearance is taken from ALL the game's events, so a filter does not reshuffle the rows.
+function crPlayerRowsByTime(rest){
+  const first=new Map(), A=String((GAME&&GAME.awayTeam)||'').toUpperCase();
+  EVENTS.forEach(e=>{ if(!e||!e.playerRow) return; const c=e.code||'—', t=+e.start||0, x=first.get(c);
+    if(!x) first.set(c, {t, blk:(A&&String(e.playerTeam||e.team||'').toUpperCase()===A)?1:0}); else if(t<x.t) x.t=t; });
+  if(first.size<2) return rest;
+  const at=[]; rest.forEach((c,i)=>{ if(first.has(c)) at.push(i); });
+  const pl=at.map(i=>rest[i]).sort((a,b)=>{ const x=first.get(a), y=first.get(b); return x.blk-y.blk||x.t-y.t||String(a).localeCompare(String(b)); });
+  at.forEach((i,k)=>{ rest[i]=pl[k]; });
+  return rest;
+}
 function crRows(evs){
   const present=new Set(evs.map(e=>e.code||'—'));
   crExtraRows.forEach(c=>present.add(c));
@@ -2069,6 +2083,7 @@ function crRows(evs){
   const inOrder=crRowOrder.filter(c=>present.has(c));
   const fr=crFileRank();
   const rest=[...present].filter(c=>!inOrder.includes(c)).sort((a,b)=>{ const x=fr.has(a), y=fr.has(b); return x&&y?fr.get(a)-fr.get(b):x?-1:y?1:crRowCmp(a,b); });
+  crPlayerRowsByTime(rest);
   // THROW-IN sits at the very top of every game unless the user has dragged
   // it into a custom position.
   if(!inOrder.includes('THROW-IN'))
