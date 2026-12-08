@@ -6878,6 +6878,15 @@ async function mpShotMap(m){
 }
 // the kickouts he took in this game (Kickout Taken By; in a Sportscode game the first player on the kickout row), on the
 // Kickouts tab's own map — null when he took none: then he is not a goalkeeper in this game and keeps the shot map
+// this side's goalkeepers in this game = everyone named as taking one of its kickouts (the card's own rule). The whole-team
+// table leaves their KO Won out of the SQUAD TOTAL: a keeper's win is the same kickout as the outfield player's win.
+function mpKeepers(m){
+  try{ const b=BUNDLES.get(m.id), S=m.model[m.side]; if(!b||typeof tkGameKos!=='function') return [];
+    const T=ssUC(S.team), K=tkGameKos(b.meta, b.events), KI=(typeof cohKoIndexCached==='function')?cohKoIndexCached(b.events, b.meta):null, out=new Set();
+    (K?K.kos:[]).forEach(k=>{ if(k.team!==T) return; const info=KI&&k.e?KI.get(k.e):null, who=cohMP.nk((k.e&&ssLblCI(k.e,['Kickout Taken By']))||(info&&info.takenBy)||''); if(who) out.add(who); });
+    return [...out];
+  }catch(_){ return []; }
+}
 async function mpKoMap(m){
   try{ const b=BUNDLES.get(m.id), S=m.model[m.side]; if(!b||typeof tkGameKos!=='function') return null;
     const T=ssUC(S.team), K=tkGameKos(b.meta, b.events), KI=(typeof cohKoIndexCached==='function')?cohKoIndexCached(b.events, b.meta):null;
@@ -6913,7 +6922,7 @@ async function mpRender(m){
   el.querySelectorAll('.mr-mft button').forEach(x=>{ x.disabled=true; });
   let cv, hits=null;
   try{
-    if(m.view==='ptable') cv=cohMP.drawTable(M, m.side, mpOpts(m));
+    if(m.view==='ptable') cv=cohMP.drawTable(M, m.side, Object.assign(mpOpts(m), {keepers:mpKeepers(m)}));
     else if(m.card) cv=await cohMP.drawCard(M, m.side, m.card, Object.assign(mpOpts(m), {shotMap:await mpShotMap(m), koMap:await mpKoMap(m)}));
     else { const r=await cohMP.drawSheet(M, m.side, mpOpts(m)); cv=r.canvas; hits=r.hits; }
   }catch(e){ if(MR_M!==m||my!==m.seq) return; wrap.innerHTML='<div class="mr-mload err"><div class="mr-mlt"></div></div>'; wrap.querySelector('.mr-mlt').textContent=(e&&e.message)||String(e); return; }

@@ -368,17 +368,22 @@
     ctx.textAlign='left'; ctx.fillStyle=C.t; ctx.font='800 22px '+FONT; ctx.fillText('PLAYER', x0+14, y+74);
     cols.forEach(function(c, k){ ctx.textAlign='center'; ctx.fillStyle=GC[c.g]; var s=fit(ctx, c.l, CW-8, '800', 21, FONT, 13); ctx.font='800 '+s+'px '+FONT; ctx.fillText(c.l, gx+k*CW+CW/2, y+74); });
     y+=HEADH; var tot=cols.map(function(){ return 0; });
+    // o.keepers = this game's goalkeepers (they took a kickout): a keeper's KO Won is the same kickout as the outfield player's win,
+    // so his row keeps his number and the SQUAD TOTAL leaves it out
+    var gk=o.keepers||[], gkOut=[];
     rows.forEach(function(p, r){
       if(r%2){ ctx.fillStyle=C.alt; ctx.globalAlpha=light?1:0.55; ctx.fillRect(x0, y, NAMEW, RH); ctx.globalAlpha=1; }
       ctx.strokeStyle=C.line; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(x0, y+RH+0.5); ctx.lineTo(W-40, y+RH+0.5); ctx.stroke();
       ctx.textAlign='left'; ctx.fillStyle=C.t; var nm=(p.no!==''?'#'+p.no+'  ':'')+p.name; var s=fit(ctx, nm, NAMEW-24, '700', 23, FONT, 15); ctx.font='700 '+s+'px '+FONT; ctx.fillText(nm, x0+14, y+31);
-      cols.forEach(function(c, k){ var v=+c.v(p)||0; tot[k]+=v; ctx.textAlign='center'; ctx.fillStyle=v?C.t:C.faint; ctx.font=(v?'800 ':'500 ')+'24px '+FONT; ctx.fillText(String(v), gx+k*CW+CW/2, y+32); });
+      cols.forEach(function(c, k){ var v=+c.v(p)||0; if(c.k==='ko'&&gk.indexOf(p.key)>=0){ if(v) gkOut.push((p.no!==''?'#'+p.no:p.name)+' '+v); } else tot[k]+=v; ctx.textAlign='center'; ctx.fillStyle=v?C.t:C.faint; ctx.font=(v?'800 ':'500 ')+'24px '+FONT; ctx.fillText(String(v), gx+k*CW+CW/2, y+32); });
       y+=RH; });
     ctx.fillStyle=C.tot; ctx.fillRect(x0, y, W-80, RH); ctx.textAlign='left'; ctx.fillStyle=C.t; ctx.font='900 23px '+FONT; ctx.fillText('SQUAD TOTAL', x0+14, y+31);
     cols.forEach(function(c, k){ ctx.textAlign='center'; ctx.fillStyle=GC[c.g]; ctx.font='900 25px '+FONT; ctx.fillText(String(tot[k]), gx+k*CW+CW/2, y+32); });
     var note=['Sheet order: starters, then the rest'];
     if(S.hasGI) note.push('Tck(C) Tackle Made · Tck(D) Change of Direction · Tck(M) Tackle Missed, from each player’s own tags');
     if(S.shotsFrom) note.push('scores from '+(S.shotsFrom==='team'?'the team shot rows':'the players’ own tags'));
+    cv.__tot={}; cols.forEach(function(c, k){ cv.__tot[c.k]=tot[k]; }); cv.__gkOut=gkOut;   // for the tests
+    if(gkOut.length) note.push('KO Won total leaves out the goalkeeper'+(gkOut.length>1?'s':'')+' ('+gkOut.join(', ')+'): each is the same kickout as an outfield player’s win');
     if(!S.hasGI) note.push('no player tags for '+S.team+' in this game: the columns that need them are left out');
     footer(ctx, W, H, note.join('  ·  '), light);
     return cv;
