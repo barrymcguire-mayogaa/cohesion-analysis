@@ -165,9 +165,9 @@
     const withLines = lns.length > 0 && pairs.length >= 3 && pairs.length * 2 + lns.length >= 9;
     // the fit for a given lens bend k (0 = a straight lens): the clicks are straightened first, the view is fitted to those,
     // and every error is measured where the click really is on the picture
-    const fitK = k => {
+    const fitK = (k, H0) => {
       const U = q => undist([q.x * FW, q.y * FH], k);
-      const H = withLines ? homographyLines(pairs.map(q => { const u = U(q); return { X: kp[q.k].X, Y: kp[q.k].Y, x: u[0], y: u[1] }; }), lns.map(q => { const u = U(q); return Object.assign({ x: u[0], y: u[1] }, LD[q.l].X != null ? { X: LD[q.l].X } : { Y: LD[q.l].Y }); }), len, wid)
+      const H = H0 ? H0 : withLines ? homographyLines(pairs.map(q => { const u = U(q); return { X: kp[q.k].X, Y: kp[q.k].Y, x: u[0], y: u[1] }; }), lns.map(q => { const u = U(q); return Object.assign({ x: u[0], y: u[1] }, LD[q.l].X != null ? { X: LD[q.l].X } : { Y: LD[q.l].Y }); }), len, wid)
         : homography(pairs.map(q => [kp[q.k].X, kp[q.k].Y]), pairs.map(q => U(q)));
       const Hi = H && inv3(H); if (!H || !Hi) return null;
       const errs = pairs.map(q => { const r0 = proj(H, kp[q.k].X, kp[q.k].Y), r = r0 && dist(r0, k); return r ? Math.hypot(r[0] - q.x * FW, r[1] - q.y * FH) : 1e4; });
@@ -191,6 +191,13 @@
         if (best !== M && best.err < M.err * 0.65 && M.err - best.err >= 2) { best.err0 = M.err; M = best; }
       }
       if (M && withLines && !(M.err < 400)) M = null;             // a wild answer: these clicks do not pin the view down
+      // MIDFIELD (Barry, Dec 2026): with every click on ONE sideline and on lines across the pitch, nothing says how far the
+      // pitch comes toward the camera, and no view can be solved from the clicks alone. A real camera settles it (square
+      // pixels, held level): the view such a camera would have is fitted instead. M.pin marks it.
+      if (!M && withLines && typeof pinholeView === 'function') {
+        const H = pinholeView(pairs.map(q => ({ X: kp[q.k].X, Y: kp[q.k].Y, x: q.x * FW, y: q.y * FH })), lns.map(q => Object.assign({ x: q.x * FW, y: q.y * FH }, LD[q.l].X != null ? { X: LD[q.l].X } : { Y: LD[q.l].Y })), len, wid, JSON.stringify([p.pts, p.ln || null]));
+        const m = H && fitK(0, H); if (m && m.err < 25) { m.pin = true; M = m; }
+      }
     }
     if (_cache.size > 50) _cache.clear();
     _cache.set(key, M);
@@ -478,6 +485,40 @@
       if (!moved) break;
     }
     return { x, cost: c, r };
+  }
+  // The view (pitch → px, H) of a LEVEL camera with square pixels that best puts the clicks where they were clicked — for
+  // clicks that leave a plain view open (model). P: [{X, Y, x, y}] · L: [{X | Y, x, y}] (px). The camera stands on the camera
+  // side (Y < 0), as the pitch's points are named. Many starts, the best few polished; null when none fits. The last answer
+  // for the same clicks starts the next search (the editor tries many pitch sizes on one set of clicks).
+  const _pinSeed = { key: null, x: null };
+  function pinholeView(P, L, len, wid, key) {
+    if (P.length < 2 || P.length * 2 + L.length < 7) return null;
+    const un = x => ({ cam: { x: x[0], y: x[1], z: Math.max(0.5, x[2]) }, v: { pan: x[3], tilt: x[4], f: Math.exp(clamp(x[5], 4, 12)) } });
+    const res = x => { const C = un(x), out = [];
+      P.forEach(q => { const r = camProject(C.cam, C.v, q.X, q.Y); if (!r) { out.push(2000, 2000); return; } out.push(r[0] - q.x, r[1] - q.y); });
+      L.forEach(q => { const a = q.X != null ? camProject(C.cam, C.v, q.X, 0) : camProject(C.cam, C.v, 0, q.Y), b = q.X != null ? camProject(C.cam, C.v, q.X, wid) : camProject(C.cam, C.v, len, q.Y);
+        if (!a || !b) { out.push(2000); return; } const dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy) || 1; out.push(((q.x - a[0]) * dy - (q.y - a[1]) * dx) / n); });
+      return out; };
+    const aim = C => { const dir = q => { const d = [q.X - C.x, q.Y - C.y, -C.z], n = Math.hypot(...d) || 1; return d.map(v => v / n); };
+      let bi = 0, bj = 1, bd = -1; for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const d = Math.hypot(P[i].x - P[j].x, P[i].y - P[j].y); if (d > bd) { bd = d; bi = i; bj = j; } }
+      const a = dir(P[bi]), b = dir(P[bj]), ang = Math.acos(clamp(a[0] * b[0] + a[1] * b[1] + a[2] * b[2], -1, 1)), f = clamp(bd / (2 * Math.tan(Math.max(1e-4, ang) / 2)), 150, 60000);
+      const m = P.reduce((s, q) => { const d = dir(q); return [s[0] + d[0], s[1] + d[1], s[2] + d[2]]; }, [0, 0, 0]), mx = P.reduce((s, q) => s + q.x, 0) / P.length, my = P.reduce((s, q) => s + q.y, 0) / P.length;
+      return [C.x, C.y, C.z, Math.atan2(m[0], m[1]) - Math.atan((mx - FW / 2) / f), -Math.asin(clamp(m[2] / (Math.hypot(...m) || 1), -1, 1)) - Math.atan((my - FH / 2) / f), Math.log(f)]; };
+    const rms = R => Math.sqrt(R.cost / Math.max(1, R.r.length));
+    let runs = [];
+    if (_pinSeed.key === key && _pinSeed.x) runs.push(lmFit(res, _pinSeed.x, 40));
+    if (!runs.length || !(rms(runs[0]) < 6)) {
+      const Xs = P.map(q => q.X).concat(L.filter(q => q.X != null).map(q => q.X)), mX = Xs.reduce((s, v) => s + v, 0) / Xs.length;
+      [mX - 35, mX, mX + 35].forEach(x => [-6, -20, -45].forEach(y => [4, 10, 22].forEach(z => { runs.push(lmFit(res, aim({ x, y, z }), 25)); })));
+      runs = runs.filter(R => Number.isFinite(R.cost)).sort((a, b) => a.cost - b.cost).slice(0, 4).map(R => lmFit(res, R.x, 120));
+    }
+    // a camera that could be at a match: above the grass, outside the far sideline's side, not a pinhole pressed to the turf
+    const ok = runs.filter(R => { const C = un(R.x); return Number.isFinite(R.cost) && C.cam.z >= 1 && C.cam.z <= 80 && C.cam.y < wid * 0.5 && C.v.tilt > -0.2 && C.v.tilt < 1.5; }).sort((a, b) => a.cost - b.cost)[0];
+    if (!ok) return null;
+    _pinSeed.key = key; _pinSeed.x = ok.x.slice();
+    const C = un(ok.x), Xs = P.map(q => q.X), x0 = Math.min(...Xs), x1 = Math.max(...Xs), a = x1 - x0 > 8 ? x0 : x0 - 10, b = x1 - x0 > 8 ? x1 : x0 + 10;
+    const src = [[a, wid * 0.5], [b, wid * 0.5], [b, wid], [a, wid]], dst = src.map(g => camProject(C.cam, C.v, g[0], g[1])); if (dst.some(d => !d)) return null;
+    return homography(src, dst);
   }
   // a spot on the picture (nominal px) → where it is on the grass, for camera `cam` pointing as `v` (null above the horizon)
   function camGround(cam, v, x, y) {

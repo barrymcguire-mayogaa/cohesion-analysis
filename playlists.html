@@ -2240,6 +2240,8 @@ function pcRender(fast){
     const near=ys.filter(v=>v<M.wid*0.45).length, far=ys.filter(v=>v>M.wid*0.55).length;
     if(near<2) spread='Only '+(near?'one click is':'no clicks are')+' on the camera side of the pitch, so the lines there are a guess. Add a point there, or pick a line on the little pitch and click along it nearer the camera.';
     else if(far<2) spread='Only '+(far?'one click is':'no clicks are')+' on the far side of the pitch, so the lines there are a guess. Add a point there, or pick a line and click along it on the far side.'; }
+  // around the middle (Dec 2026): no click says how far the pitch comes toward the camera, so the view is the one a level camera would have (CohPitch M.pin)
+  if(M&&M.pin) spread='Every click is on one sideline or on a line across the pitch, so the view is worked out from the camera’s angle. Distances toward the camera are approximate — more so the more zoomed in. Check the drawn lines against the picture; a click on the other sideline, if it comes into view, settles it.';
   const q=M?(n===4&&!nl?'4 points fit exactly — add a 5th or 6th, or clicks along a line, to check the line-up':M.err<5?'✓ Good fit — the points sit '+M.err.toFixed(1)+' px from the lines':M.err<12?'Fair fit ('+M.err.toFixed(1)+' px) — check the points marked ⚠':'⚠ Poor fit ('+M.err.toFixed(0)+' px) — a point may be on the wrong mark, or the pitch size is off'):
     (n>=4||(nl&&n>=3)?'⚠ These points can’t pin the view down — spread them out (not all on one line)':'Place '+need+' more point'+(need===1?'':'s'));
   const sel=PC.sel&&kp[PC.sel], selL=PC.selL&&LD[PC.selL], hint=PC.manual?pcSizeHint(M):null, parts=CohPitch.partsOf({pts:PC.pts, ln:PC.ln});
