@@ -1108,6 +1108,7 @@ setInterval(()=>{
       }
     }
   }
+  if(trimMode) return;   // trimming: the handles go past the clip's saved end on purpose
   if((YTP.getCurrentTime()||0)>Math.ceil(it.end)+0.4){
     if(playAll){
       if(playIdx+1<ITEMS.length) playClip(playIdx+1);
@@ -1132,6 +1133,7 @@ function startTrim(){
   if(!CAN_EDIT||playIdx<0||!ITEMS[playIdx]) return;
   if(drawMode) cancelDraw();
   hideSavedDrawing(); hideCmStop();
+  stopPlayAll();   // a handle dragged past the clip's end must not count as "the clip ended → next clip" (which also closed the trimmer)
   trimInit();
   const it=ITEMS[playIdx];
   if(curVideoId && it.videoId && curVideoId!==it.videoId){   // viewing another camera — snap back
@@ -1147,6 +1149,8 @@ function startTrim(){
   document.getElementById('trimBar').style.display='flex';
   const b=document.getElementById('trimBtn'); if(b) b.classList.add('on');
   trimRender();
+  // the bar opens under the buttons: on a tall video (L / XL) that is below the screen's edge, so bring it into view
+  try{ const tb=document.getElementById('trimBar'), r=tb.getBoundingClientRect(); if(r.bottom>window.innerHeight||r.top<0) tb.scrollIntoView({block:'end', behavior:'smooth'}); }catch(_){}
 }
 function trimZoom(d){
   if(!trimMode) return;
@@ -1167,7 +1171,7 @@ function trimRender(){
   const d0=trimS-(it.start||0), d1=trimE-((it.end!=null)?it.end:0);
   const sgn=v=>(v>0?'+':'−')+Math.abs(v).toFixed(1).replace(/\.0$/,'')+'s';
   document.getElementById('trimLab').textContent=cmFmt(trimS)+' → '+cmFmt(trimE)+' · '+Math.round(trimE-trimS)+'s'
-    +((Math.abs(d0)>=0.05||Math.abs(d1)>=0.05)?'  (start '+sgn(d0)+' · end '+sgn(d1)+')':'');
+    +((Math.abs(d0)>=0.05||Math.abs(d1)>=0.05)?'  ('+[Math.abs(d0)>=0.05?'start '+sgn(d0):'', Math.abs(d1)>=0.05?'end '+sgn(d1):''].filter(Boolean).join(' · ')+')':'');
 }
 function trimInit(){
   const tr=document.getElementById('trimTrack'); if(!tr||tr._init) return; tr._init=true;
