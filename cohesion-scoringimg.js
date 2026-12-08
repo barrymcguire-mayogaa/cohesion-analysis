@@ -258,5 +258,5 @@ async function pdsDownload(btn){
   } catch(e){ console.error('scoring image', e); if(btn) btn.title='Could not make the image: '+e.message; }
   finally{ if(btn){ btn.disabled=false; btn.textContent=lab; } }
 }
-Object.assign(window, {pdsData, pdsCanvas, pdsDownload, pdsBarCols, pdsNice, pdsFileName, PDS_MIN_LOC});
+Object.assign(window, {pdsData, pdsCanvas, pdsDownload, pdsBarCols, pdsNice, pdsFileName, PDS_MIN_LOC, pdsMapImage});   // pdsMapImage: also the Match Reports player card's shot map
 })();

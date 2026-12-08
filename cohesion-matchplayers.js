@@ -54,7 +54,7 @@
       var out={side:sd, team:teamName, hasSheet:rows.length>0, hasGI:false, shotsFrom:'', assistsFrom:'', players:[], layout:null, minutesOk:false, minutesWhy:'', totals:null};
       var P=new Map();
       var get=function(name){ var k=nk(name); if(!k) return null; var p=P.get(k);
-        if(!p){ p={key:k, name:tidy(name), no:'', started:false, onSheet:false, role:'', min:null, on:[], off:[], goals:0, twos:0, ones:0, pts:0, scores:0, shots:0, open:0, dead:0,
+        if(!p){ p={key:k, name:tidy(name), no:'', started:false, onSheet:false, role:'', min:null, on:[], off:[], goals:0, twos:0, ones:0, pts:0, scores:0, shots:0, open:0, dead:0, openSc:null, deadSc:null, tko:null,
           shotAst:0, scoreAst:0, cards:[], gi:{}, giRows:0, tagged:false}; P.set(k, p); out.players.push(p); } return p; };
       rows.forEach(function(r){ var p=get(r.name); if(!p) return; if(!p.onSheet){ p.onSheet=true; p.no=r.no===''||r.no==null?'':String(r.no); p.role=r.role||''; p.started=r.role==='start'; } });
       var mine=events.filter(function(e){ return e&&UP(e.playerTeam||e.team)===T; });
@@ -66,8 +66,8 @@
       var shotRows=mine.filter(function(e){ return !e.playerRow&&isShot&&isShot(e); }), named=shotRows.filter(function(e){ return !!who(e); });
       var addScore=function(p, out0){ if(out0==='GOAL'){ p.goals++; p.pts+=3; p.scores++; } else if(out0==='2 POINT'){ p.twos++; p.pts+=2; p.scores++; } else if(out0==='1 POINT'||out0==='POINT'){ p.ones++; p.pts+=1; p.scores++; } };
       if(named.length){ out.shotsFrom='team';
-        named.forEach(function(e){ var p=get(who(e)); if(!p) return; p.tagged=true; p.shots++; if(/DEAD/i.test(e.code)) p.dead++; else p.open++;
-          addScore(p, UP((lval&&lval(e,'Shot Outcomes'))||e.outcome)); });
+        named.forEach(function(e){ var p=get(who(e)); if(!p) return; p.tagged=true; p.shots++; var dd=/DEAD/i.test(e.code), was=p.scores; if(dd) p.dead++; else p.open++;
+          addScore(p, UP((lval&&lval(e,'Shot Outcomes'))||e.outcome)); if(p.openSc==null){ p.openSc=0; p.deadSc=0; } if(p.scores>was){ if(dd) p.deadSc++; else p.openSc++; } });
       } else if(out.hasGI){ var any=false;
         out.players.forEach(function(p){ var g=p.gi, op=g['Shot Open Play']||0, dd=g['Shot Deadball']||0; if(op||dd||g['1 Point']||g['2 Point']||g['Goal']) any=true;
           p.open=op; p.dead=dd; p.shots=op+dd; p.ones=g['1 Point']||0; p.twos=g['2 Point']||0; p.goals=g['Goal']||0; p.scores=p.ones+p.twos+p.goals; p.pts=p.ones+2*p.twos+3*p.goals; });
@@ -81,6 +81,10 @@
           var dup=astRows.find(function(x){ return astUsed.indexOf(x)<0&&/SCORE/i.test(x.code)===sc&&nk(who(x))===p.key&&tOf(x)>=s0&&tOf(x)<=e0; });
           if(dup){ astUsed.push(dup); return; } if(sc) p.scoreAst++; else p.shotAst++; }); });
       out.assistsFrom=(astRows.length||out.hasGI)?'both':'';   // the assist boxes show when the team has assist rows or player tags
+      // ── the outcomes on the team TACKLE rows that name him (the card's extra row; his tackle NUMBERS stay his own tags) ──
+      var isTk=F('cohIsTackleTeamRow'), tkVals=F('cohTackleVals'); out.hasTko=false;
+      if(isTk&&tkVals) mine.forEach(function(e){ if(!isTk(e)||!who(e)) return; var p=get(who(e)); if(!p) return; p.tagged=true; out.hasTko=true;
+        p.tko=p.tko||{rows:0,'CONTACT':0,'CHANGE OF DIRECTION':0,'FOUL CONCEDED':0,'MISSED TACKLE':0}; p.tko.rows++; tkVals(e).forEach(function(v){ if(p.tko[v]!=null) p.tko[v]++; }); });
       // ── cards ──
       var cardRows=mine.filter(function(e){ return !e.playerRow&&/(^|\s)CARDS?\s*$/i.test(String(e.code||''))&&!!who(e); });
       cardRows.forEach(function(e){ var p=get(who(e)); if(!p) return; p.tagged=true; var kd=UP((lval&&(lval(e,'Card Outcomes')||lval(e,'Card Outcome')))||e.outcome);
@@ -204,29 +208,38 @@
   }
 
   // ── PLAYER CARD ──
+  function pct(a, b){ return b>0?Math.round(100*a/b)+'%':''; }
   function cardBoxes(S, p){
-    var s=p.s, gi=S.hasGI, L=[], R=[];
-    if(S.shotsFrom){ L.push(['Goals', p.goals], ['2 Points', p.twos], ['1 Points', p.ones], ['Total Shots', p.shots], ['Open Play', p.open], ['Dead Ball', p.dead]); }
+    var s=p.s, gi=S.hasGI, L=[], R=[], of=function(a, b){ return (a+b)>0?a+' of '+(a+b)+' · '+pct(a, a+b):''; };
+    if(S.shotsFrom){ L.push(['Score', (scoreTxt(p)||'0-0')+'  ('+p.pts+' pt'+(p.pts===1?'':'s')+')']);
+      L.push(['Shots', p.scores+' from '+p.shots+(p.shots?'  ·  '+pct(p.scores, p.shots):'')]);
+      if(p.openSc!=null){ L.push(['Open play', p.openSc+' from '+p.open+(p.open?'  ·  '+pct(p.openSc, p.open):'')]); L.push(['Dead ball', p.deadSc+' from '+p.dead+(p.dead?'  ·  '+pct(p.deadSc, p.dead):'')]); }
+      else { L.push(['Open play', p.open+' shot'+(p.open===1?'':'s')]); L.push(['Dead ball', p.dead+' shot'+(p.dead===1?'':'s')]); }
+      L.push(['Goals / 2s / 1s', p.goals+' / '+p.twos+' / '+p.ones]); }
     if(gi) R.push({t:'row', items:[['Possessions', s.poss], ['Defensive Involvements', s.defInv]]});
     if(S.assistsFrom) R.push({t:'row', items:[['Shot Assist', p.shotAst], ['Score Assist', p.scoreAst]]});
     if(gi){ R.push({t:'row', items:[['Attack Involvements', s.attInv], ['Attacking Runs', s.attRun], ['Solo & Go', s.solo]]});
       R.push({t:'head', text:'Tackling'});
       R.push({t:'row', items:[['Tackle', s.tck], ['Change of Dir.', s.tckD], ['Tackle Missed', s.tckM]]});
       R.push({t:'row', items:[['Hits', s.hits], ['Block', s.blocks], ['Def. Shadowing', s.defTrk]]});
-      R.push({t:'row', items:[['Fouls', s.fouls], ['Free Won', s.freeWon], ['Free Lost', s.freeLost]]});
-      R.push({t:'head', text:'On the ball'});
-      R.push({t:'pm', items:[['Kick Pass', s.kpP, s.kpM], ['Hand Pass', s.hpP, s.hpM]]});
-      R.push({t:'pm', items:[['Contest', s.conP, s.conM], ['Kickouts', s.koP, s.koM]]});
-      R.push({t:'pm', items:[['Turnovers', s.toP, s.toM], ['Break-Ball', s.brkW, null]]});
+      R.push({t:'row', items:[['Fouls', s.fouls], ['Free Won', s.freeWon], ['Free Lost', s.freeLost]]}); }
+    if(S.hasTko){ var k=p.tko||{rows:0,'CONTACT':0,'CHANGE OF DIRECTION':0,'FOUL CONCEDED':0,'MISSED TACKLE':0};
+      R.push({t:'cap', text:'Outcomes on the team TACKLE rows that name him ('+k.rows+' row'+(k.rows===1?'':'s')+'):'});
+      R.push({t:'row', items:[['Contact', k['CONTACT']], ['Chg of Dir.', k['CHANGE OF DIRECTION']], ['Foul Conc.', k['FOUL CONCEDED']], ['Missed', k['MISSED TACKLE']]]}); }
+    if(gi){ R.push({t:'head', text:'On the ball'});
+      R.push({t:'pm', items:[['Kick Pass', s.kpP, s.kpM, of(s.kpP, s.kpM)], ['Hand Pass', s.hpP, s.hpM, of(s.hpP, s.hpM)]]});
+      R.push({t:'pm', items:[['Contest', s.conP, s.conM, of(s.conP, s.conM)], ['Kickouts', s.koP, s.koM, of(s.koP, s.koM)]]});
+      R.push({t:'pm', items:[['Turnovers', s.toP, s.toM, ''], ['Break-Ball', s.brkW, null, '']]});
       if(s.gkP+s.gkM+s.gkSave+s.gkConc+s.gkFieldP+s.gkFieldM>0){ R.push({t:'head', text:'Goalkeeping'});
-        R.push({t:'pm', items:[['Goalkeeper', s.gkP, s.gkM], ['GK Fielding', s.gkFieldP, s.gkFieldM]]}); R.push({t:'row', items:[['Shots Saved', s.gkSave], ['Shots Conceded', s.gkConc]]}); } }
+        R.push({t:'pm', items:[['Goalkeeper', s.gkP, s.gkM, of(s.gkP, s.gkM)], ['GK Fielding', s.gkFieldP, s.gkFieldM, of(s.gkFieldP, s.gkFieldM)]]}); R.push({t:'row', items:[['Shots Saved', s.gkSave], ['Shots Conceded', s.gkConc]]}); } }
     return {L:L, R:R};
   }
   function drawCard(model, sd, key, o){
     o=o||{}; var S=model[sd], p=S.players.find(function(x){ return x.key===key; });
     if(!p) return Promise.reject(new Error('That player is not in this game.'));
     return Promise.all([fontsReady(), o.noPhotos||!F('cohPhotoSrc')?null:Promise.resolve(F('cohPhotosReady')?root.cohPhotosReady([S.team]):true).catch(function(){}).then(function(){ var src=null; try{ src=root.cohPhotoSrc(S.team, p.name); }catch(_){ } return loadImg(src, true); })]).then(function(r){
-      var img=r[1], B=cardBoxes(S, p), W=1600, LINE=62, rowsR=B.R.length, H=Math.max(760, 150+Math.max(rowsR*LINE+30, 560)+70), col=o.teamCol||'#1f8a4c';
+      var img=r[1], B=cardBoxes(S, p), W=1600, LINE=64, lh=function(row){ return row.t==='cap'?40:LINE; }, hR=B.R.reduce(function(a,row){ return a+lh(row); }, 0), SM=o.shotMap&&o.shotMap.img?o.shotMap:null;
+      var px=470, pw=290, phh=366, py=40, mapY=py+phh+26+36+124, mapW=380, mapH=SM?Math.round(mapW*SM.ratio):0, H=Math.max(760, 110+hR+70, SM?mapY+30+mapH+64:0), col=o.teamCol||'#1f8a4c';
       var cv=document.createElement('canvas'); cv.width=W; cv.height=H; var ctx=cv.getContext('2d');
       var g=ctx.createLinearGradient(0,0,0,H); g.addColorStop(0,'#111a33'); g.addColorStop(1,'#0a1022'); ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
       ctx.fillStyle=col; ctx.fillRect(0,0,W,10);
@@ -242,22 +255,26 @@
       info.push(['Started', p.started?'Yes':'No']); if(p.on.length) info.push(['Came on', p.on.filter(Boolean).join(', ')||'Yes']); if(p.off.length) info.push(['Went off', p.off.filter(Boolean).join(', ')||'Yes']);
       if(p.cards.length) info.push(['Card', p.cards.map(function(k){ return k==='card'?'Yes':k[0].toUpperCase()+k.slice(1); }).join(', ')]);
       info.forEach(function(a){ ctx.fillStyle='#b6c2d9'; ctx.font='700 22px '+FONT2; ctx.fillText(a[0], x0, y); ctx.fillStyle='#fff'; ctx.font='800 26px '+FONT; ctx.fillText(String(a[1]), x0+140, y); y+=36; });
-      y+=18; B.L.forEach(function(a){ ctx.fillStyle='#fff'; ctx.font='600 27px '+FONT2; ctx.fillText(a[0], x0, y); box(x0+230, y, a[1]); y+=52; });
+      y+=14; if(B.L.length){ ctx.fillStyle='#fff'; ctx.font='800 28px '+FONT2; ctx.fillText('Shooting:', x0, y); ctx.fillRect(x0, y+5, ctx.measureText('Shooting:').width, 2.5); y+=46; }
+      B.L.forEach(function(a, i){ ctx.fillStyle='#b6c2d9'; ctx.font='700 21px '+FONT2; ctx.fillText(a[0], x0, y); ctx.fillStyle='#fff'; ctx.font='800 '+(i===0?34:27)+'px '+FONT; ctx.fillText(a[1], x0+170, y+(i===0?2:0)); y+=i===0?48:40; });
       // middle: his photo (or initials), the crests underneath
-      var px=470, pw=290, phh=366, py=40; ctx.save(); rr(ctx, px, py, pw, phh, 10); ctx.fillStyle='#e8ecf3'; ctx.fill(); ctx.clip();
+      ctx.save(); rr(ctx, px, py, pw, phh, 10); ctx.fillStyle='#e8ecf3'; ctx.fill(); ctx.clip();
       if(img){ var sc=Math.max(pw/img.width, phh/img.height), iw=img.width*sc, ih=img.height*sc; ctx.drawImage(img, px+(pw-iw)/2, py, iw, ih); }
       else { ctx.fillStyle=col; ctx.fillRect(px, py, pw, phh); ctx.fillStyle=lum(col)>150?'#111':'#fff'; ctx.textAlign='center'; ctx.font='900 130px '+FONT; ctx.fillText(initials(p.name), px+pw/2, py+phh/2+44); }
       ctx.restore(); ctx.textAlign='center';
       var crests=[[o.crestH, model.meta.homeTeam, o.hexH], [o.crestA, model.meta.awayTeam, o.hexA]], cy=py+phh+26;
       crests.forEach(function(c, i){ var cx=px+pw*(i?0.75:0.25); ctx.fillStyle=c[2]||'#334155'; rr(ctx, cx-66, cy, 132, 26, 3); ctx.fill(); ctx.fillStyle=lum(c[2]||'#334155')>150?'#111':'#fff'; ctx.font='800 17px '+FONT; ctx.fillText(UP(c[1]), cx, cy+19);
-        if(c[0]){ var hh=Math.min(120, H-cy-110), ww=c[0].width*(hh/c[0].height); ctx.drawImage(c[0], cx-ww/2, cy+36, ww, hh); } });
+        if(c[0]){ var hh=110, ww=c[0].width*(hh/c[0].height); ctx.drawImage(c[0], cx-ww/2, cy+36, ww, hh); } });
+      if(SM){ ctx.textAlign='left'; ctx.fillStyle='#b6c2d9'; ctx.font='700 20px '+FONT2; var mx=px+(pw-mapW)/2; ctx.fillText('His shots ('+SM.n+')  ·  goal at the top', mx, mapY+16); ctx.drawImage(SM.img, mx, mapY+30, mapW, mapH); }
       // right: the boxes
       var rx=850, rw=W-rx-40, ry=78; ctx.textAlign='left';
       B.R.forEach(function(row){
         if(row.t==='head'){ ctx.fillStyle='#fff'; ctx.font='800 30px '+FONT2; ctx.fillText(row.text+':', rx, ry); var w=ctx.measureText(row.text+':').width; ctx.fillRect(rx, ry+5, w, 2.5); ry+=LINE; return; }
+        if(row.t==='cap'){ ctx.fillStyle='#b6c2d9'; ctx.font='600 19px '+FONT2; ctx.fillText(row.text, rx, ry-10); ry+=40; return; }
         var n=row.items.length, cw=rw/n;
         row.items.forEach(function(it, i){ var x=rx+i*cw; ctx.fillStyle='#fff'; var lab=it[0];
-          if(row.t==='pm'){ var s2=fit(ctx, lab, cw-230, '600', 27, FONT2, 16); ctx.font='600 '+s2+'px '+FONT2; ctx.fillText(lab, x, ry);
+          if(row.t==='pm'){ var s2=fit(ctx, lab, cw-230, '600', 27, FONT2, 16); ctx.font='600 '+s2+'px '+FONT2; ctx.fillText(lab, x, ry-(it[3]?8:0));
+            if(it[3]){ ctx.fillStyle='#8fd3ff'; ctx.font='700 17px '+FONT2; ctx.fillText(it[3], x, ry+15); ctx.fillStyle='#fff'; }
             if(it[2]==null){ box(x+cw-190, ry, it[1]); }
             else { ctx.font='800 26px '+FONT; ctx.fillText('+', x+cw-212, ry); box(x+cw-190, ry, it[1]); ctx.fillStyle='#fff'; ctx.font='800 26px '+FONT; ctx.fillText('−', x+cw-118, ry); box(x+cw-96, ry, it[2]); } }
           else { var s3=fit(ctx, lab, cw-90, '600', 27, FONT2, 15); ctx.font='600 '+s3+'px '+FONT2; ctx.fillText(lab, x, ry); box(x+Math.min(cw-74, ctx.measureText(lab).width+16), ry, it[1]); } });

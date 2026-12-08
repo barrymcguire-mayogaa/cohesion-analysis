@@ -6864,6 +6864,13 @@ async function mrOpenPlayers(view, id, opener){
     const w=el.querySelector('#mpWrap'); w.innerHTML='<div class="mr-mload err"><div class="mr-mlt"></div></div>'; w.querySelector('.mr-mlt').textContent='Could not build this: '+((e&&e.message)||e);
   }
 }
+// the player's shots of this game on the page's own shot map (Team Trends' ttMapSVG, as an image) — null when none has a location
+async function mpShotMap(m){
+  try{ const b=BUNDLES.get(m.id), S=m.model[m.side]; if(!b||typeof pdsMapImage!=='function') return null;
+    const T=ssUC(S.team), list=ttGameShots(b.meta, b.events).filter(s=>s.team===T&&s.x!=null&&s.y!=null&&cohMP.nk(s.player)===m.card);
+    if(!list.length) return null; const M=await pdsMapImage(list); return M?{img:M.img, ratio:M.ratio, n:list.length}:null;
+  }catch(_){ return null; }
+}
 function mpOpts(m){ const h=m.side==='home', d=m.deco; return {teamCol:h?d.hexH:d.hexA, crest:h?d.crestH:d.crestA, crestH:d.crestH, crestA:d.crestA, hexH:d.hexH, hexA:d.hexA, dateTxt:d.dateTxt, light:m.light}; }
 async function mpRender(m){
   const my=++m.seq, el=m.el, bar=el.querySelector('#mpBar'), wrap=el.querySelector('#mpWrap'), M=m.model; if(!M) return;
@@ -6876,7 +6883,7 @@ async function mpRender(m){
   let cv, hits=null;
   try{
     if(m.view==='ptable') cv=cohMP.drawTable(M, m.side, mpOpts(m));
-    else if(m.card) cv=await cohMP.drawCard(M, m.side, m.card, mpOpts(m));
+    else if(m.card) cv=await cohMP.drawCard(M, m.side, m.card, Object.assign(mpOpts(m), {shotMap:await mpShotMap(m)}));
     else { const r=await cohMP.drawSheet(M, m.side, mpOpts(m)); cv=r.canvas; hits=r.hits; }
   }catch(e){ if(MR_M!==m||my!==m.seq) return; wrap.innerHTML='<div class="mr-mload err"><div class="mr-mlt"></div></div>'; wrap.querySelector('.mr-mlt').textContent=(e&&e.message)||String(e); return; }
   if(MR_M!==m||my!==m.seq) return;
