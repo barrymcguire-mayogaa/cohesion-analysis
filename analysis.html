@@ -6904,8 +6904,8 @@ async function mpKoMap(m){
 let MP_R=null;
 function mpHasVideo(m){ const b=BUNDLES.get(m.id); return !!(b&&b.meta&&((b.meta.angles&&b.meta.angles[0]&&b.meta.angles[0].youtubeId)||b.meta.youtubeId)); }
 function mpWatch(m, h, opener){
-  const b=BUNDLES.get(m.id), S=m.model[m.side], pl=S.players.find(p=>p.key===m.card); if(!b||!pl) return;
-  const seen=new Set(), items=h.ev.filter(e=>e&&!seen.has(e)&&seen.add(e)).map(e=>({gid:m.id, e, mp:{who:pl.name, what:h.label||''}}));
+  const b=BUNDLES.get(m.id), S=m.model[m.side], pl=S.players.find(p=>p.key===m.card), who=h.who||(pl&&pl.name); if(!b||!who) return;
+  const seen=new Set(), items=h.ev.filter(e=>e&&!seen.has(e)&&seen.add(e)).map(e=>({gid:m.id, e, mp:{who, what:h.label||''}}));
   MP_R={team:ssUC(S.team), gameOf:new Map([[m.id, {opp:m.side==='home'?b.meta.awayTeam:b.meta.homeTeam, date:b.meta.date||(m.g&&m.g.date)||''}]])};
   const hint=m.el.querySelector('#mpHint');
   if(!items.length||!cpOpen('mp', items.find(s=>cpClip(s)), opener, items)){ if(hint) hint.textContent='No clip to play for that one.'; }
@@ -6918,6 +6918,7 @@ async function mpRender(m){
     +seg('side', [['home', M.home.team||'Home'], ['away', M.away.team||'Away']], m.side)
     +(m.view==='ptable'?seg('look', [['dark','Dark'], ['light','Light']], m.light?'light':'dark'):'')
     +(m.view==='sheet'&&!m.card?'<span class="mp-hint">Click a player for his card.</span>':'')
+    +(m.view==='ptable'?`<span class="mp-hint" id="mpHint">${mpHasVideo(m)?'Click a number to watch its clips.':'No video linked to this game, so there are no clips to watch.'}</span>`:'')
     +(m.view==='sheet'&&m.card?`<span class="mp-hint" id="mpHint">${mpHasVideo(m)?'Click a number, a bar or a dot on the map to watch its clips.':'No video linked to this game, so there are no clips to watch.'}</span>`:'');
   el.querySelectorAll('.mr-mft button').forEach(x=>{ x.disabled=true; });
   let cv, hits=null;
@@ -6931,9 +6932,9 @@ async function mpRender(m){
   if(m.view==='ptable'){ cv.classList.add('wide'); cv.style.height=Math.round(cv.height*0.62)+'px'; cv.style.width=Math.round(cv.width*0.62)+'px'; }   // the table keeps a readable size and scrolls sideways on a small screen
   if(hits){ cv.classList.add('click'); cv.setAttribute('role','img'); cv.setAttribute('aria-label','Team sheet. Click a player for his card.');
     cv.addEventListener('click', ev=>{ const r=cv.getBoundingClientRect(), x=(ev.clientX-r.left)*cv.width/r.width, y=(ev.clientY-r.top)*cv.height/r.height, h=hits.find(q=>x>=q.x&&x<=q.x+q.w&&y>=q.y&&y<=q.y+q.h); if(h){ m.card=h.key; mpRender(m); } }); }
-  if(!hits&&m.card&&cv.__hits&&cv.__hits.length&&mpHasVideo(m)){ const H=cv.__hits, at=ev=>{ const r=cv.getBoundingClientRect(), x=(ev.clientX-r.left)*cv.width/r.width, y=(ev.clientY-r.top)*cv.height/r.height; let h=null; for(let i=H.length-1;i>=0;i--){ const q=H[i]; if(x>=q.x&&x<=q.x+q.w&&y>=q.y&&y<=q.y+q.h){ h=q; break; } } return h; };
-    cv.setAttribute('role','img'); cv.setAttribute('aria-label','Player card. Click a number, a bar or a dot on the map to watch its clips.');
-    cv.addEventListener('mousemove', ev=>{ const h=at(ev); cv.style.cursor=h?'pointer':''; cv.title=h?'▶ Watch '+h.ev.length+' clip'+(h.ev.length===1?'':'s')+(h.label?': '+h.label:''):''; });
+  if(!hits&&(m.card||m.view==='ptable')&&cv.__hits&&cv.__hits.length&&mpHasVideo(m)){ const H=cv.__hits, at=ev=>{ const r=cv.getBoundingClientRect(), x=(ev.clientX-r.left)*cv.width/r.width, y=(ev.clientY-r.top)*cv.height/r.height; let h=null; for(let i=H.length-1;i>=0;i--){ const q=H[i]; if(x>=q.x&&x<=q.x+q.w&&y>=q.y&&y<=q.y+q.h){ h=q; break; } } return h; };
+    cv.setAttribute('role','img'); cv.setAttribute('aria-label', m.view==='ptable'?'Player table. Click a number to watch its clips.':'Player card. Click a number, a bar or a dot on the map to watch its clips.');
+    cv.addEventListener('mousemove', ev=>{ const h=at(ev); cv.style.cursor=h?'pointer':''; cv.title=h?'▶ Watch '+h.ev.length+' clip'+(h.ev.length===1?'':'s')+(h.label?': '+(m.view==='ptable'&&h.who?h.who+' · ':'')+h.label:''):''; });
     cv.addEventListener('click', ev=>{ const h=at(ev); if(h) mpWatch(m, h, cv); }); }
   wrap.innerHTML=''; wrap.appendChild(cv); wrap.scrollTop=0;
   el.querySelectorAll('.mr-mft button').forEach(x=>{ x.disabled=false; });

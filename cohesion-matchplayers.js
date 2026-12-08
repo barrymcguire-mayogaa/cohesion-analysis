@@ -67,12 +67,12 @@
       var shotRows=mine.filter(function(e){ return !e.playerRow&&isShot&&isShot(e); }), named=shotRows.filter(function(e){ return !!who(e); });
       var addScore=function(p, out0){ if(out0==='GOAL'){ p.goals++; p.pts+=3; p.scores++; } else if(out0==='2 POINT'){ p.twos++; p.pts+=2; p.scores++; } else if(out0==='1 POINT'||out0==='POINT'){ p.ones++; p.pts+=1; p.scores++; } };
       if(named.length){ out.shotsFrom='team';
-        named.forEach(function(e){ var p=get(who(e)); if(!p) return; p.tagged=true; p.shots++; var dd=/DEAD/i.test(e.code), was=p.scores; if(dd) p.dead++; else p.open++; note(p, 'shots', e); note(p, dd?'dead':'open', e);
-          addScore(p, UP((lval&&lval(e,'Shot Outcomes'))||e.outcome)); if(p.openSc==null){ p.openSc=0; p.deadSc=0; } if(p.scores>was){ if(dd) p.deadSc++; else p.openSc++; note(p, 'scores', e); } });
+        named.forEach(function(e){ var p=get(who(e)); if(!p) return; p.tagged=true; p.shots++; var dd=/DEAD/i.test(e.code), was=p.scores, g0=p.goals, t0=p.twos; if(dd) p.dead++; else p.open++; note(p, 'shots', e); note(p, dd?'dead':'open', e);
+          addScore(p, UP((lval&&lval(e,'Shot Outcomes'))||e.outcome)); if(p.openSc==null){ p.openSc=0; p.deadSc=0; } if(p.scores>was){ if(dd) p.deadSc++; else p.openSc++; note(p, 'scores', e); note(p, p.goals>g0?'goals':p.twos>t0?'twos':'ones', e); } });
       } else if(out.hasGI){ var any=false;
         out.players.forEach(function(p){ var g=p.gi, op=g['Shot Open Play']||0, dd=g['Shot Deadball']||0; if(op||dd||g['1 Point']||g['2 Point']||g['Goal']) any=true;
           p.open=op; p.dead=dd; p.shots=op+dd; p.ones=g['1 Point']||0; p.twos=g['2 Point']||0; p.goals=g['Goal']||0; p.scores=p.ones+p.twos+p.goals; p.pts=p.ones+2*p.twos+3*p.goals;
-          var E=p.ev, c=function(ks){ return ks.reduce(function(a, k){ return a.concat(E['gi:'+k]||[]); }, []); }; E.open=c(['Shot Open Play']); E.dead=c(['Shot Deadball']); E.shots=E.open.concat(E.dead); E.scores=c(['1 Point','2 Point','Goal']); });
+          var E=p.ev, c=function(ks){ return ks.reduce(function(a, k){ return a.concat(E['gi:'+k]||[]); }, []); }; E.open=c(['Shot Open Play']); E.dead=c(['Shot Deadball']); E.shots=E.open.concat(E.dead); E.scores=c(['1 Point','2 Point','Goal']); E.ones=c(['1 Point']); E.twos=c(['2 Point']); E.goals=c(['Goal']); });
         if(any) out.shotsFrom='own'; }
       // ── assists ── the team SHOT ASSIST / SCORE ASSIST rows that name him AND his own Shot Assist / Score Assist tags
       // (Barry, 8 Dec 2026). The same assist tagged both ways — a team row inside his own row's clip — counts ONCE.
@@ -115,7 +115,9 @@
   function scoreTxt(p){ return (p.goals||p.ones||p.twos)?p.goals+'-'+(p.ones+2*p.twos):''; }
   // the whole-team table's columns for this side: [group, key, label, value(p)] — columns the game cannot fill are left out
   function tableCols(S){
-    var c=[], gi=S.hasGI, sh=!!S.shotsFrom, as=!!S.assistsFrom, add=function(g,k,l,f){ c.push({g:g, k:k, l:l, v:f}); }, s=function(k){ return function(p){ return p.s[k]; }; };
+    var c=[], gi=S.hasGI, sh=!!S.shotsFrom, as=!!S.assistsFrom, EK={shots:'shots', scores:'scores', ones:'ones', twos:'twos', goals:'goals', atk:'gi:Attack', sa:'shotAst', sca:'scoreAst', blk:'gi:Block', tc:'gi:Tackle Made', td:'gi:Change of Direction', tm:'gi:Tackle Missed', hit:'gi:Hit', brk:'gi:Break-Ball', top:'gi:Turnover For', tom:'gi:Turnover Against', card:'cards',
+      cp:'gi:Contest Won', cm:'gi:Contest Lost', poss:'gi:Possession', run:'gi:Attacking Run', dt:'gi:Defensive Shadowing', kpp:'gi:Kickpass Made', kpm:'gi:Kickpass Lost', hpp:'gi:Handpass Made', hpm:'gi:Handpass Lost', ko:'gi:Kickout Won'},   // ek: the p.ev list behind the column (the page plays its clips)
+      add=function(g,k,l,f){ c.push({g:g, k:k, l:l, v:f, ek:EK[k]||''}); }, s=function(k){ return function(p){ return p.s[k]; }; };
     if(sh){ add('ATTACKING','shots','Shots',function(p){ return p.shots; }); add('ATTACKING','scores','Scores',function(p){ return p.scores; }); add('ATTACKING','ones','1 Pt',function(p){ return p.ones; });
       add('ATTACKING','twos','2 Pt',function(p){ return p.twos; }); add('ATTACKING','goals','Goals',function(p){ return p.goals; }); }
     if(gi) add('ATTACKING','atk','Atks',s('attInv'));
@@ -370,19 +372,21 @@
     y+=HEADH; var tot=cols.map(function(){ return 0; });
     // o.keepers = this game's goalkeepers (they took a kickout): a keeper's KO Won is the same kickout as the outfield player's win,
     // so his row keeps his number and the SQUAD TOTAL leaves it out
-    var gk=o.keepers||[], gkOut=[];
+    var gk=o.keepers||[], gkOut=[], hits=[], totEv=cols.map(function(){ return []; });
     rows.forEach(function(p, r){
       if(r%2){ ctx.fillStyle=C.alt; ctx.globalAlpha=light?1:0.55; ctx.fillRect(x0, y, NAMEW, RH); ctx.globalAlpha=1; }
       ctx.strokeStyle=C.line; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(x0, y+RH+0.5); ctx.lineTo(W-40, y+RH+0.5); ctx.stroke();
       ctx.textAlign='left'; ctx.fillStyle=C.t; var nm=(p.no!==''?'#'+p.no+'  ':'')+p.name; var s=fit(ctx, nm, NAMEW-24, '700', 23, FONT, 15); ctx.font='700 '+s+'px '+FONT; ctx.fillText(nm, x0+14, y+31);
-      cols.forEach(function(c, k){ var v=+c.v(p)||0; if(c.k==='ko'&&gk.indexOf(p.key)>=0){ if(v) gkOut.push((p.no!==''?'#'+p.no:p.name)+' '+v); } else tot[k]+=v; ctx.textAlign='center'; ctx.fillStyle=v?C.t:C.faint; ctx.font=(v?'800 ':'500 ')+'24px '+FONT; ctx.fillText(String(v), gx+k*CW+CW/2, y+32); });
+      cols.forEach(function(c, k){ var v=+c.v(p)||0, E=(v&&c.ek&&p.ev&&p.ev[c.ek])||[]; if(E.length) hits.push({x:gx+k*CW, y:y, w:CW, h:RH, who:p.name, label:c.l, ev:E.slice().sort(function(a, b){ return tOf(a)-tOf(b); })});
+        if(c.k==='ko'&&gk.indexOf(p.key)>=0){ if(v) gkOut.push((p.no!==''?'#'+p.no:p.name)+' '+v); } else { tot[k]+=v; E.forEach(function(e){ if(totEv[k].indexOf(e)<0) totEv[k].push(e); }); } ctx.textAlign='center'; ctx.fillStyle=v?C.t:C.faint; ctx.font=(v?'800 ':'500 ')+'24px '+FONT; ctx.fillText(String(v), gx+k*CW+CW/2, y+32); });
       y+=RH; });
     ctx.fillStyle=C.tot; ctx.fillRect(x0, y, W-80, RH); ctx.textAlign='left'; ctx.fillStyle=C.t; ctx.font='900 23px '+FONT; ctx.fillText('SQUAD TOTAL', x0+14, y+31);
-    cols.forEach(function(c, k){ ctx.textAlign='center'; ctx.fillStyle=GC[c.g]; ctx.font='900 25px '+FONT; ctx.fillText(String(tot[k]), gx+k*CW+CW/2, y+32); });
+    cols.forEach(function(c, k){ ctx.textAlign='center'; ctx.fillStyle=GC[c.g]; ctx.font='900 25px '+FONT; ctx.fillText(String(tot[k]), gx+k*CW+CW/2, y+32);
+      if(totEv[k].length) hits.push({x:gx+k*CW, y:y, w:CW, h:RH, who:S.team, label:c.l+' (squad)', ev:totEv[k].sort(function(a, b){ return tOf(a)-tOf(b); })}); });
     var note=['Sheet order: starters, then the rest'];
     if(S.hasGI) note.push('Tck(C) Tackle Made · Tck(D) Change of Direction · Tck(M) Tackle Missed, from each player’s own tags');
     if(S.shotsFrom) note.push('scores from '+(S.shotsFrom==='team'?'the team shot rows':'the players’ own tags'));
-    cv.__tot={}; cols.forEach(function(c, k){ cv.__tot[c.k]=tot[k]; }); cv.__gkOut=gkOut;   // for the tests
+    cv.__tot={}; cols.forEach(function(c, k){ cv.__tot[c.k]=tot[k]; }); cv.__gkOut=gkOut; cv.__hits=hits;   // for the tests
     if(gkOut.length) note.push('KO Won total leaves out the goalkeeper'+(gkOut.length>1?'s':'')+' ('+gkOut.join(', ')+'): each is the same kickout as an outfield player’s win');
     if(!S.hasGI) note.push('no player tags for '+S.team+' in this game: the columns that need them are left out');
     footer(ctx, W, H, note.join('  ·  '), light);
