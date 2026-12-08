@@ -108,10 +108,11 @@ async function pdsSvgImage(html){
     host.innerHTML=html; const svg=host.querySelector('svg'); if(!svg) return null;
     const P=['fill','fill-opacity','stroke','stroke-width','stroke-opacity','stroke-dasharray','stroke-linecap','stroke-linejoin','opacity','display','visibility'];
     [svg].concat([...svg.querySelectorAll('*')]).forEach(el=>{ const cs=getComputedStyle(el); el.setAttribute('style', P.map(p=>p+':'+cs.getPropertyValue(p)).join(';')); });
+    const vb0=svg.viewBox.baseVal, marks=[...svg.querySelectorAll('.tt-mk')].map(g=>{ const c=g.querySelector('.tt-mx'), t=String(g.getAttribute('data-tip')||'').split(':'); return c?{i:+t[1], fx:(+c.getAttribute('cx')-vb0.x)/vb0.width, fy:(+c.getAttribute('cy')-vb0.y)/vb0.height}:null; }).filter(Boolean);   // where each marker sits (0…1), by its place in the list given
     svg.querySelectorAll('.tt-mx').forEach(x=>x.remove());   // the transparent touch targets
     const vb=svg.viewBox.baseVal; svg.setAttribute('xmlns','http://www.w3.org/2000/svg'); svg.setAttribute('width', 1000); svg.setAttribute('height', Math.round(1000*vb.height/vb.width));
     const img=await loadImg('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(svg)));
-    return img?{img, ratio:vb.height/vb.width}:null;
+    return img?{img, ratio:vb.height/vb.width, marks}:null;
   } finally { host.remove(); }
 }
 

@@ -55,41 +55,43 @@
       var P=new Map();
       var get=function(name){ var k=nk(name); if(!k) return null; var p=P.get(k);
         if(!p){ p={key:k, name:tidy(name), no:'', started:false, onSheet:false, role:'', min:null, on:[], off:[], goals:0, twos:0, ones:0, pts:0, scores:0, shots:0, open:0, dead:0, openSc:null, deadSc:null, tko:null,
-          shotAst:0, scoreAst:0, cards:[], gi:{}, giRows:0, tagged:false}; P.set(k, p); out.players.push(p); } return p; };
+          shotAst:0, scoreAst:0, cards:[], gi:{}, giRows:0, tagged:false, ev:{}}; P.set(k, p); out.players.push(p); } return p; };
       rows.forEach(function(r){ var p=get(r.name); if(!p) return; if(!p.onSheet){ p.onSheet=true; p.no=r.no===''||r.no==null?'':String(r.no); p.role=r.role||''; p.started=r.role==='start'; } });
       var mine=events.filter(function(e){ return e&&UP(e.playerTeam||e.team)===T; });
+      var note=function(p, k, e){ (p.ev[k]=p.ev[k]||[]).push(e); };   // p.ev: the tagged rows behind each number (the card plays their clips)
       var who=function(e){ var n=rowPl?rowPl(e, T, meta):''; return tidy(n||e.player||''); };
       // ── his own tags ──
       mine.forEach(function(e){ if(!e.playerRow) return; var v=giOf(e); if(!v.length) return; var p=get(e.player||e.code); if(!p) return;
-        p.giRows++; p.tagged=true; out.hasGI=true; v.forEach(function(x){ x=tidy(x); p.gi[x]=(p.gi[x]||0)+1; }); });
+        p.giRows++; p.tagged=true; out.hasGI=true; v.forEach(function(x){ x=tidy(x); p.gi[x]=(p.gi[x]||0)+1; note(p, 'gi:'+x, e); }); });
       // ── shots / scores ──
       var shotRows=mine.filter(function(e){ return !e.playerRow&&isShot&&isShot(e); }), named=shotRows.filter(function(e){ return !!who(e); });
       var addScore=function(p, out0){ if(out0==='GOAL'){ p.goals++; p.pts+=3; p.scores++; } else if(out0==='2 POINT'){ p.twos++; p.pts+=2; p.scores++; } else if(out0==='1 POINT'||out0==='POINT'){ p.ones++; p.pts+=1; p.scores++; } };
       if(named.length){ out.shotsFrom='team';
-        named.forEach(function(e){ var p=get(who(e)); if(!p) return; p.tagged=true; p.shots++; var dd=/DEAD/i.test(e.code), was=p.scores; if(dd) p.dead++; else p.open++;
-          addScore(p, UP((lval&&lval(e,'Shot Outcomes'))||e.outcome)); if(p.openSc==null){ p.openSc=0; p.deadSc=0; } if(p.scores>was){ if(dd) p.deadSc++; else p.openSc++; } });
+        named.forEach(function(e){ var p=get(who(e)); if(!p) return; p.tagged=true; p.shots++; var dd=/DEAD/i.test(e.code), was=p.scores; if(dd) p.dead++; else p.open++; note(p, 'shots', e); note(p, dd?'dead':'open', e);
+          addScore(p, UP((lval&&lval(e,'Shot Outcomes'))||e.outcome)); if(p.openSc==null){ p.openSc=0; p.deadSc=0; } if(p.scores>was){ if(dd) p.deadSc++; else p.openSc++; note(p, 'scores', e); } });
       } else if(out.hasGI){ var any=false;
         out.players.forEach(function(p){ var g=p.gi, op=g['Shot Open Play']||0, dd=g['Shot Deadball']||0; if(op||dd||g['1 Point']||g['2 Point']||g['Goal']) any=true;
-          p.open=op; p.dead=dd; p.shots=op+dd; p.ones=g['1 Point']||0; p.twos=g['2 Point']||0; p.goals=g['Goal']||0; p.scores=p.ones+p.twos+p.goals; p.pts=p.ones+2*p.twos+3*p.goals; });
+          p.open=op; p.dead=dd; p.shots=op+dd; p.ones=g['1 Point']||0; p.twos=g['2 Point']||0; p.goals=g['Goal']||0; p.scores=p.ones+p.twos+p.goals; p.pts=p.ones+2*p.twos+3*p.goals;
+          var E=p.ev, c=function(ks){ return ks.reduce(function(a, k){ return a.concat(E['gi:'+k]||[]); }, []); }; E.open=c(['Shot Open Play']); E.dead=c(['Shot Deadball']); E.shots=E.open.concat(E.dead); E.scores=c(['1 Point','2 Point','Goal']); });
         if(any) out.shotsFrom='own'; }
       // ── assists ── the team SHOT ASSIST / SCORE ASSIST rows that name him AND his own Shot Assist / Score Assist tags
       // (Barry, 8 Dec 2026). The same assist tagged both ways — a team row inside his own row's clip — counts ONCE.
       var astRows=mine.filter(function(e){ return !e.playerRow&&isAssist&&isAssist(e)&&!!who(e); }), astUsed=[];
-      astRows.forEach(function(e){ var p=get(who(e)); if(!p) return; p.tagged=true; if(/SCORE/i.test(e.code)) p.scoreAst++; else p.shotAst++; });
+      astRows.forEach(function(e){ var p=get(who(e)); if(!p) return; p.tagged=true; if(/SCORE/i.test(e.code)){ p.scoreAst++; note(p, 'scoreAst', e); } else { p.shotAst++; note(p, 'shotAst', e); } });
       mine.forEach(function(e){ if(!e.playerRow) return; var p=get(e.player||e.code); if(!p) return; var s0=(+e.start||0)-1, e0=(e.end!=null?+e.end:(+e.start||0))+1;
         giOf(e).forEach(function(v){ v=tidy(v); if(v!=='Shot Assist'&&v!=='Score Assist') return; var sc=v==='Score Assist';
           var dup=astRows.find(function(x){ return astUsed.indexOf(x)<0&&/SCORE/i.test(x.code)===sc&&nk(who(x))===p.key&&tOf(x)>=s0&&tOf(x)<=e0; });
-          if(dup){ astUsed.push(dup); return; } if(sc) p.scoreAst++; else p.shotAst++; }); });
+          if(dup){ astUsed.push(dup); return; } if(sc){ p.scoreAst++; note(p, 'scoreAst', e); } else { p.shotAst++; note(p, 'shotAst', e); } }); });
       out.assistsFrom=(astRows.length||out.hasGI)?'both':'';   // the assist boxes show when the team has assist rows or player tags
       // ── the outcomes on the team TACKLE rows that name him (the card's extra row; his tackle NUMBERS stay his own tags) ──
       var isTk=F('cohIsTackleTeamRow'), tkVals=F('cohTackleVals'); out.hasTko=false;
       if(isTk&&tkVals) mine.forEach(function(e){ if(!isTk(e)||!who(e)) return; var p=get(who(e)); if(!p) return; p.tagged=true; out.hasTko=true;
-        p.tko=p.tko||{rows:0,'CONTACT':0,'CHANGE OF DIRECTION':0,'FOUL CONCEDED':0,'MISSED TACKLE':0}; p.tko.rows++; tkVals(e).forEach(function(v){ if(p.tko[v]!=null) p.tko[v]++; }); });
+        p.tko=p.tko||{rows:0,'CONTACT':0,'CHANGE OF DIRECTION':0,'FOUL CONCEDED':0,'MISSED TACKLE':0}; p.tko.rows++; tkVals(e).forEach(function(v){ if(p.tko[v]!=null){ p.tko[v]++; note(p, 'tko:'+v, e); } }); });
       // ── cards ──
       var cardRows=mine.filter(function(e){ return !e.playerRow&&/(^|\s)CARDS?\s*$/i.test(String(e.code||''))&&!!who(e); });
       cardRows.forEach(function(e){ var p=get(who(e)); if(!p) return; p.tagged=true; var kd=UP((lval&&(lval(e,'Card Outcomes')||lval(e,'Card Outcome')))||e.outcome);
-        p.cards.push(/RED/.test(kd)?'red':/BLACK/.test(kd)?'black':/YELLOW/.test(kd)?'yellow':'card'); });
-      if(!cardRows.length) out.players.forEach(function(p){ for(var i=0;i<(p.gi['Card']||0);i++) p.cards.push('card'); });
+        p.cards.push(/RED/.test(kd)?'red':/BLACK/.test(kd)?'black':/YELLOW/.test(kd)?'yellow':'card'); note(p, 'cards', e); });
+      if(!cardRows.length) out.players.forEach(function(p){ for(var i=0;i<(p.gi['Card']||0);i++) p.cards.push('card'); p.ev.cards=(p.ev['gi:Card']||[]).slice(); });
       // ── anyone else named on the team's tags (a game with no sheet lists them) ──
       if(evPl) mine.forEach(function(e){ if(e.playerRow||(isSub&&isSub(e))) return; evPl(e, meta).forEach(function(q){ if(UP(q.team||e.team)===T&&q.name){ var p=get(q.name); if(p) p.tagged=true; } }); });
       // ── subs and minutes ──
@@ -213,44 +215,48 @@
   // (the page works it out) — a player with any is that game's goalkeeper and gets the kickout map, not the shot map.
   function cardPanels(S, p, o){
     o=o||{}; var s=p.s, gi=S.hasGI, KO=o.koMap&&o.koMap.total>0?o.koMap:null, SM=o.shotMap&&o.shotMap.img?o.shotMap:null;
-    var T=function(l, v, sub, hi){ return {l:l, v:v, sub:sub||'', hi:!!hi}; }, frac=function(a, n){ return T('', a+'/'+n, pct(a, n)); };
+    var EV=p.ev||{}, KE=(KO&&KO.ev)||{};
+    // ev(...keys): the rows behind a number, each once, in game order ('Label' = his own tag of that name)
+    var ev=function(){ var out=[]; [].slice.call(arguments).forEach(function(k){ (EV[k]||EV['gi:'+k]||[]).forEach(function(e){ if(out.indexOf(e)<0) out.push(e); }); }); return out.sort(function(a, b){ return tOf(a)-tOf(b); }); };
+    var T=function(l, v, sub, hi, e){ if(Array.isArray(sub)){ e=sub; sub=''; } else if(Array.isArray(hi)){ e=hi; hi=false; } return {l:l, v:v, sub:sub||'', hi:!!hi, ev:e||[]}; }, frac=function(a, n, e){ return T('', a+'/'+n, pct(a, n), false, e); };
+    var B=function(l, a, b, ka, kb){ return {l:l, a:a, b:b, evA:ev(ka), evB:ev(kb)}; };
     var tiles=function(n, items){ return {t:'tiles', n:n, items:items}; }, lab=function(l, t){ t.l=l; return t; };
     var left=[], mid=[], right=[], head=[];
     // left: when he played, his discipline
     left.push({title:'Game time', blocks:[tiles(2, [T('Minutes', S.minutesOk&&p.min!=null?Math.round(p.min):'–'), T('Started', p.started?'Yes':'No'), T('Came on', p.on.length?(p.on.filter(Boolean).join(', ')||'Yes'):'–'), T('Went off', p.off.length?(p.off.filter(Boolean).join(', ')||'Yes'):'–')])]});
     var cards=p.cards.length?p.cards.map(function(k){ return k==='card'?'Yes':k[0].toUpperCase()+k.slice(1); }).join(', '):0;
-    left.push({title:'Discipline', blocks:[gi?tiles(3, [T('Fouls', s.fouls), T('Frees lost', s.freeLost), T('Cards', cards)]):tiles(1, [T('Cards', cards)])]});
+    left.push({title:'Discipline', blocks:[gi?tiles(3, [T('Fouls', s.fouls, ev('Foul')), T('Frees lost', s.freeLost, ev('Free Conceded')), T('Cards', cards, ev('cards'))]):tiles(1, [T('Cards', cards, ev('cards'))])]});
     // the headline row
-    if(S.shotsFrom) head.push(T('Score', scoreTxt(p)||'0-0', p.pts+' pt'+(p.pts===1?'':'s'), true));
-    if(KO) head.push(lab('Kickouts won', frac(KO.won, KO.total)));
-    if(gi){ if(KO) head.push(T('Shots saved', s.gkSave)); head.push(T('Possessions', s.poss)); if(!KO){ head.push(T('Def. involvements', s.defInv)); head.push(T('Attack involvements', s.attInv)); } }
+    if(S.shotsFrom) head.push(T('Score', scoreTxt(p)||'0-0', p.pts+' pt'+(p.pts===1?'':'s'), true, ev('scores')));
+    if(KO) head.push(lab('Kickouts won', frac(KO.won, KO.total, KE.won)));
+    if(gi){ if(KO) head.push(T('Shots saved', s.gkSave, ev('GK Shot Saved'))); head.push(T('Possessions', s.poss, ev('Possession'))); if(!KO){ head.push(T('Def. involvements', s.defInv, ev('Defensive Shadowing','Tackle Made','Change of Direction','Block','Hit','Turnover For'))); head.push(T('Attack involvements', s.attInv, ev('Attack'))); } }
     if(head.length) mid.push({title:'Headline', blocks:[tiles(head.length, head)]});
     // shooting (the map goes with it for an outfield player)
     var shooting=null;
     if(S.shotsFrom){ var st=[];
-      if(p.openSc!=null){ st.push(lab('Open play', frac(p.openSc, p.open))); st.push(lab('Dead ball', frac(p.deadSc, p.dead))); } else { st.push(T('Open play', p.open, 'shots')); st.push(T('Dead ball', p.dead, 'shots')); }
-      if(S.assistsFrom){ st.push(T('Shot assists', p.shotAst)); st.push(T('Score assists', p.scoreAst)); }
+      if(p.openSc!=null){ st.push(lab('Open play', frac(p.openSc, p.open, ev('open')))); st.push(lab('Dead ball', frac(p.deadSc, p.dead, ev('dead')))); } else { st.push(T('Open play', p.open, 'shots', false, ev('open'))); st.push(T('Dead ball', p.dead, 'shots', false, ev('dead'))); }
+      if(S.assistsFrom){ st.push(T('Shot assists', p.shotAst, ev('shotAst'))); st.push(T('Score assists', p.scoreAst, ev('scoreAst'))); }
       shooting={title:'Shooting', small:p.scores+' from '+p.shots+(p.shots?' · '+pct(p.scores, p.shots):'')+'  ·  goals '+p.goals+' · 2-pt '+p.twos+' · 1-pt '+p.ones, blocks:[tiles(st.length, st)]};
-      if(!KO&&SM) shooting.blocks.push({t:'map', img:SM.img, ratio:SM.ratio, key:SM.key||[], cap:'His shots ('+SM.n+') · goal at the top'});
-    } else if(S.assistsFrom) shooting={title:'Assists', blocks:[tiles(2, [T('Shot assists', p.shotAst), T('Score assists', p.scoreAst)])]};
-    if(KO){ var kb=[tiles(4, [T('Won clean', KO.wonClean), T('Break won', KO.breakWon), T('Break lost', KO.breakLost), T('Lost clean', KO.lostClean)])];
-      if(KO.img) kb.push({t:'map', img:KO.img, ratio:KO.ratio, key:KO.key||[], cap:'Where his kickouts landed ('+KO.located+' of '+KO.total+' located) · his 20m line at the top'});
+      if(!KO&&SM) shooting.blocks.push({t:'map', img:SM.img, ratio:SM.ratio, key:SM.key||[], dots:SM.dots||[], cap:'His shots ('+SM.n+') · goal at the top'});
+    } else if(S.assistsFrom) shooting={title:'Assists', blocks:[tiles(2, [T('Shot assists', p.shotAst, ev('shotAst')), T('Score assists', p.scoreAst, ev('scoreAst'))])]};
+    if(KO){ var kb=[tiles(4, [T('Won clean', KO.wonClean, KE.wonClean), T('Break won', KO.breakWon, KE.breakWon), T('Break lost', KO.breakLost, KE.breakLost), T('Lost clean', KO.lostClean, KE.lostClean)])];
+      if(KO.img) kb.push({t:'map', img:KO.img, ratio:KO.ratio, key:KO.key||[], dots:KO.dots||[], cap:'Where his kickouts landed ('+KO.located+' of '+KO.total+' located) · his 20m line at the top'});
       else kb.push({t:'cap', text:'No landing spots tagged on his kickouts in this game, so there is no map.'});
       mid.push({title:'Kickouts taken', small:KO.won+' won · '+KO.lost+' lost · '+pct(KO.won, KO.total)+(KO.other?'  ·  '+KO.other+' free / sideline / untyped':''), blocks:kb}); }
     else if(shooting) mid.push(shooting);
     // right
     var gkAny=gi&&(s.gkP+s.gkM+s.gkSave+s.gkConc+s.gkFieldP+s.gkFieldM>0);
-    if(gi&&(KO||gkAny)) right.push({title:'Goalkeeping', blocks:[tiles(3, [T('Shots saved', s.gkSave), T('Shots conceded', s.gkConc), T('Fielding', s.gkFieldP, s.gkFieldM+' lost')]), {t:'bars', items:[{l:'Goalkeeper +/−', a:s.gkP, b:s.gkM}]}]});
+    if(gi&&(KO||gkAny)) right.push({title:'Goalkeeping', blocks:[tiles(3, [T('Shots saved', s.gkSave, ev('GK Shot Saved')), T('Shots conceded', s.gkConc, ev('GK Shot Conceded')), T('Fielding', s.gkFieldP, s.gkFieldM+' lost', false, ev('GK Fielding +'))]), {t:'bars', items:[B('Goalkeeper +/−', s.gkP, s.gkM, 'Goalkeeper +', 'Goalkeeper -')]}]});
     if(KO&&shooting) right.push(shooting);
     var tackling=null, carrying=null;
-    if(gi){ tackling={title:'Tackling', small:'his own tags', blocks:[tiles(3, [T('Tackles', s.tck), T('Change of dir.', s.tckD), T('Missed', s.tckM), T('Hits', s.hits), T('Blocks', s.blocks), T('Def. shadowing', s.defTrk)])]};
-      carrying={title:'Carrying', blocks:[tiles(4, [T('Attacking runs', s.attRun), T('Solo & go', s.solo), T('Break-ball', s.brkW), T('Frees won', s.freeWon)])]}; }
+    if(gi){ tackling={title:'Tackling', small:'his own tags', blocks:[tiles(3, [T('Tackles', s.tck, ev('Tackle Made')), T('Change of dir.', s.tckD, ev('Change of Direction')), T('Missed', s.tckM, ev('Tackle Missed')), T('Hits', s.hits, ev('Hit')), T('Blocks', s.blocks, ev('Block')), T('Def. shadowing', s.defTrk, ev('Defensive Shadowing'))])]};
+      carrying={title:'Carrying', blocks:[tiles(4, [T('Attacking runs', s.attRun, ev('Attacking Run')), T('Solo & go', s.solo, ev('Solo & Go')), T('Break-ball', s.brkW, ev('Break-Ball')), T('Frees won', s.freeWon, ev('Free Won'))])]}; }
     if(S.hasTko){ var k=p.tko||{rows:0,'CONTACT':0,'CHANGE OF DIRECTION':0,'FOUL CONCEDED':0,'MISSED TACKLE':0};
-      var tb=[{t:'cap', text:'Outcomes on the team TACKLE rows that name him ('+k.rows+' row'+(k.rows===1?'':'s')+'):'}, tiles(4, [T('Contact', k['CONTACT']), T('Chg of dir.', k['CHANGE OF DIRECTION']), T('Foul conc.', k['FOUL CONCEDED']), T('Missed', k['MISSED TACKLE'])])];
+      var tb=[{t:'cap', text:'Outcomes on the team TACKLE rows that name him ('+k.rows+' row'+(k.rows===1?'':'s')+'):'}, tiles(4, [T('Contact', k['CONTACT'], ev('tko:CONTACT')), T('Chg of dir.', k['CHANGE OF DIRECTION'], ev('tko:CHANGE OF DIRECTION')), T('Foul conc.', k['FOUL CONCEDED'], ev('tko:FOUL CONCEDED')), T('Missed', k['MISSED TACKLE'], ev('tko:MISSED TACKLE'))])];
       if(tackling) tackling.blocks=tackling.blocks.concat(tb); else tackling={title:'Tackling', blocks:tb}; }
     var any=function(P){ return P.blocks.some(function(b){ return b.t==='tiles'&&b.items.some(function(i){ return +i.v>0; }); }); };
     if(tackling&&(!KO||any(tackling))) right.push(tackling);   // a goalkeeper's card keeps these two only when he has something in them
-    if(gi){ var bars=[{l:'Kick pass', a:s.kpP, b:s.kpM}, {l:'Hand pass', a:s.hpP, b:s.hpM}, {l:'Contests', a:s.conP, b:s.conM}]; if(!KO) bars.push({l:'Kickouts', a:s.koP, b:s.koM}); bars.push({l:'Turnovers', a:s.toP, b:s.toM, nopct:true});
+    if(gi){ var bars=[B('Kick pass', s.kpP, s.kpM, 'Kickpass Made', 'Kickpass Lost'), B('Hand pass', s.hpP, s.hpM, 'Handpass Made', 'Handpass Lost'), B('Contests', s.conP, s.conM, 'Contest Won', 'Contest Lost')]; if(!KO) bars.push(B('Kickouts', s.koP, s.koM, 'Kickout Won', 'Kickout Lost')); var tb2=B('Turnovers', s.toP, s.toM, 'Turnover For', 'Turnover Against'); tb2.nopct=true; bars.push(tb2);
       right.push({title:'On the ball', small:'won / lost', blocks:[{t:'bars', items:bars}]}); }
     if(carrying&&(!KO||any(carrying))) right.push(carrying);
     if(!gi) right.push({title:'Player tags', blocks:[{t:'cap', text:'No player tags for '+S.team+' in this game: only what the team rows give is shown.'}]});
@@ -275,6 +281,8 @@
       var WHO=330, colH=function(list, w, extra){ return list.reduce(function(a, pn){ return a+panelH(pn, w)+GAP; }, extra||0)-GAP; };
       var bodyH=Math.max(colH(P.left, LW, WHO+GAP), colH(P.mid, CW), colH(P.right, CW), 400), H=HEAD+GAP+bodyH+GAP+38;
       var cv=document.createElement('canvas'); cv.width=W*K; cv.height=Math.round(H*K); var ctx=cv.getContext('2d'); ctx.scale(K, K);
+      // what a click plays: {x,y,w,h (canvas pixels), label, ev (the tagged rows)} — the page turns a click into a clip queue
+      var hits=[], hit=function(x, y, w, h, label, e){ if(e&&e.length) hits.push({x:x*K, y:y*K, w:w*K, h:h*K, label:label, ev:e}); }; cv.__hits=hits;
       ctx.fillStyle=BR.bg; ctx.fillRect(0,0,W,H);
       // the two teams' colours along the top, then the brand bar
       ctx.fillStyle=o.hexH||col; ctx.fillRect(0,0,W/2,8); ctx.fillStyle=o.hexA||col; ctx.fillRect(W/2,0,W/2,8);
@@ -291,14 +299,20 @@
           ctx.fillStyle=BR.card; rr(ctx, tx, ty, cw, th, 10); ctx.fill(); ctx.strokeStyle=it.hi?BR.acc:BR.line; ctx.lineWidth=1; ctx.stroke();
           ctx.textAlign='left'; ctx.fillStyle=BR.t2; sp(ctx, 0.9); var lab=UP(it.l), ls=fit(ctx, lab, cw-22, '600', 11.5, FONT2, 8); ctx.font='600 '+ls+'px '+FONT2; ctx.fillText(lab, tx+12, ty+22);
           sp(ctx, 0); ctx.fillStyle=it.hi?BR.acc:BR.t1; var v=String(it.v), vs=fit(ctx, v, cw-22, '800', 34, FONT, 16); ctx.font='800 '+vs+'px '+FONT; ctx.fillText(v, tx+12, ty+56);
-          if(it.sub){ ctx.fillStyle=BR.t3; ctx.font='500 12px '+FONT2; ctx.fillText(it.sub, tx+12, ty+74); } });
+          if(it.sub){ ctx.fillStyle=BR.t3; ctx.font='500 12px '+FONT2; ctx.fillText(it.sub, tx+12, ty+74); }
+          hit(tx, ty, cw, th, it.l, it.ev); });
         return Math.ceil(b.items.length/b.n)*(th+10)-10; };
       var drawBars=function(b, x, y, w){ b.items.forEach(function(it, i){ var yy=y+i*32, n=it.a+it.b, bx=x+124, bw=w-124-140;
           ctx.textAlign='left'; ctx.fillStyle=BR.t1; ctx.font='600 16px '+FONT2; ctx.fillText(it.l, x, yy+19);
           ctx.fillStyle=n?'rgba(239,68,68,.55)':BR.line; rr(ctx, bx, yy+8, bw, 12, 6); ctx.fill();
           if(it.a>0){ ctx.save(); rr(ctx, bx, yy+8, bw, 12, 6); ctx.clip(); ctx.fillStyle=BR.g; ctx.fillRect(bx, yy+8, bw*it.a/n, 12); ctx.restore(); }
           ctx.font='800 20px '+FONT; ctx.textAlign='right'; var nx=x+w-56; ctx.fillStyle=BR.r; ctx.fillText(String(it.b), nx, yy+21); nx-=ctx.measureText(String(it.b)).width+4; ctx.fillStyle=BR.t3; ctx.fillText('/', nx, yy+21); nx-=ctx.measureText('/').width+4; ctx.fillStyle=BR.g; ctx.fillText(String(it.a), nx, yy+21);
-          ctx.fillStyle=BR.t2; ctx.font='700 17px '+FONT; ctx.fillText(n&&!it.nopct?pct(it.a, n):'–', x+w, yy+20); });
+          ctx.fillStyle=BR.t2; ctx.font='700 17px '+FONT; ctx.fillText(n&&!it.nopct?pct(it.a, n):'–', x+w, yy+20);
+          // won = the green part of the bar and the green number; lost = the red part and the red number
+          var split=n?bw*it.a/n:0, numL, slash;
+          hit(bx, yy+2, split, 26, it.l+' won', it.evA); hit(bx+split, yy+2, bw-split, 26, it.l+' lost', it.evB);
+          ctx.font='800 20px '+FONT; numL=x+w-56-ctx.measureText(it.b+'/'+it.a).width-22; slash=x+w-56-ctx.measureText(String(it.b)).width-8;
+          hit(numL, yy+2, slash-numL, 26, it.l+' won', it.evA); hit(slash, yy+2, x+w-52-slash, 26, it.l+' lost', it.evB); });
         return b.items.length*32-4; };
       var drawMap=function(b, x, y, w){ var mh=Math.round(w*b.ratio); ctx.save(); rr(ctx, x, y, w, mh, 8); ctx.clip(); ctx.drawImage(b.img, x, y, w, mh); ctx.restore();
         var kx=x, ky=y+mh+22; ctx.font='500 12.5px '+FONT2; ctx.textAlign='left';
@@ -306,6 +320,7 @@
           if(k.shape==='ring'){ ctx.strokeStyle=k.c; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(kx+6, ky-4, 4.5, 0, Math.PI*2); ctx.stroke(); }
           else { ctx.fillStyle=k.c; if(k.shape==='sq') ctx.fillRect(kx+1, ky-9, 10, 10); else { ctx.beginPath(); ctx.arc(kx+6, ky-4, 5.5, 0, Math.PI*2); ctx.fill(); } }
           ctx.fillStyle=BR.t2; ctx.fillText(k.l, kx+18, ky); kx+=ww; });
+        (b.dots||[]).forEach(function(d){ hit(x+d.fx*w-9, y+d.fy*mh-9, 18, 18, d.label||'', [d.e]); });
         var kl=keyLines(b, w); ky=y+mh+8+kl*20+16; ctx.fillStyle=BR.t3; ctx.font='500 12.5px '+FONT2; ctx.fillText(b.cap||'', x, ky);
         return mh+8+kl*20+22; };
       var drawPanel=function(pn, x, y, w){ var h=panelH(pn, w); panel(x, y, w, h);

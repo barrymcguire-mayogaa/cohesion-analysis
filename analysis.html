@@ -5633,10 +5633,12 @@ function cpList(items, gameOf, clipOf){   // items with no video are left out, s
 // the Players-tab cards (pshot / pko) read the Players tab's view — or, on PLAYER DASHBOARD, its shot maps' view (cohesion-playerdash.js)
 function pyTipState(){ return TAB==='player-dash'&&typeof pdTipState==='function'?pdTipState():{R:PY_LAST, V:PY_VIEW}; }
 function cpViewOf(kind){ return kind==='pshot'||kind==='pko'?pyTipState().V:kind==='ko'?TK_VIEW:kind==='to'?TV_VIEW:kind==='ms'?MM_VIEW:TT_VIEW; }   // 'ms' = a shot of Momentum's scoring log
-function cpResOf(kind){ return kind==='pshot'||kind==='pko'?pyTipState().R:kind==='ko'?TK_LAST:kind==='to'?TV_LAST:kind==='ms'?MM_LAST:TT_LAST; }   // pshot / pko = a shot / kickout of the Players tab
-function cpItemsOf(kind){ const v=cpViewOf(kind); return v?(kind==='ko'||kind==='pko'?v.mapKos:(kind==='to'||kind==='ms')?v.rows:v.mapShots):null; }
+function cpResOf(kind){ return kind==='mp'?MP_R:kind==='pshot'||kind==='pko'?pyTipState().R:kind==='ko'?TK_LAST:kind==='to'?TV_LAST:kind==='ms'?MM_LAST:TT_LAST; }   // pshot / pko = a shot / kickout of the Players tab
+function cpItemsOf(kind){ if(kind==='mp') return null; const v=cpViewOf(kind); return v?(kind==='ko'||kind==='pko'?v.mapKos:(kind==='to'||kind==='ms')?v.rows:v.mapShots):null; }
 function cpInfo(kind, s, R){
   const m=R&&R.gameOf&&R.gameOf.get(s.gid), clock=ttClockTxt(s.e), when=clock==='n/a'?[]:[clock], date=m?(ovShortDate(m.date)||'date n/a'):'';
+  if(kind==='mp'){ const e=s.e||{}, labs=(e.labelsAll&&e.labelsAll['Game Involvement Outcomes'])||[];   // his name, the game, then what was clicked and what the row is
+    return {title:(s.mp&&s.mp.who)||e.player||'Player', sub:m?'v '+m.opp+' · '+date:'', sum:[s.mp&&s.mp.what, e.playerRow?(labs.length?labs.join(', '):''):(e.code||'')].filter(Boolean).concat(when).join(' · ')}; }
   if(kind==='to'){ const T=R?R.team:s.winner;   // a turnover (or the foul behind a Tracker free against), from the selected team's side
     return {title:'Turnover '+(s.won?'won':'lost')+' by '+T, sub:m?'v '+m.opp+' · '+date:'',
       sum:[tvTypeName(s.type)+(s.faFoul?' (foul)':''), tvThirdTxt(s.third)].concat((s.roles||s.player)?[s.roles||s.player]:[]).concat(when).join(' · ')}; }
@@ -5787,7 +5789,7 @@ function cpClick(ev){
 // (e.g. the clips skipped for no video), queue:n → "Save all n as playlist"}
 function cpOpen(kind, item, opener, items, o){
   cpClose();
-  kind=kind==='ko'?'ko':kind==='to'?'to':kind==='ms'?'ms':kind==='pshot'?'pshot':kind==='pko'?'pko':'shot';
+  kind=kind==='ko'?'ko':kind==='to'?'to':kind==='ms'?'ms':kind==='pshot'?'pshot':kind==='pko'?'pko':kind==='mp'?'mp':'shot';   // 'mp' = a number on a Match Reports player card
   const R=cpResOf(kind);
   const list=cpList(items||cpItemsOf(kind), R&&R.gameOf, cpClip), i=list.findIndex(x=>x.s===item);
   if(i<0) return false;                                 // no video for this one: nothing to play
@@ -6836,7 +6838,8 @@ async function mrOpenPlayers(view, id, opener){
   el.querySelector('.mr-mt span').textContent=[g.title||((g.homeTeam||'?')+' v '+(g.awayTeam||'?')), ovFmtDate(g.date)].filter(Boolean).join(' · ');
   const sel=ssEl('fTeamO'), T=ssUC(sel&&sel.value||'');
   const m=MR_M={el, kind:'players', view, id, opener:opener||null, canvas:null, side:T&&T===ssUC(g.awayTeam)?'away':'home', light:document.documentElement.getAttribute('data-theme')==='light', card:null, model:null, deco:null, seq:0, g};
-  m.onKey=ev=>{ if(ev.key==='Escape'){ ev.preventDefault(); ev.stopPropagation(); if(m.card){ m.card=null; mpRender(m); } else mrCloseModal(); } };
+  m.onKey=ev=>{ if(CP) return;   // the clip window is open over the card: Esc is its own
+    if(ev.key==='Escape'){ ev.preventDefault(); ev.stopPropagation(); if(m.card){ m.card=null; mpRender(m); } else mrCloseModal(); } };
   document.addEventListener('keydown', m.onKey, true);
   el.addEventListener('click', ev=>{
     if(ev.target===el){ mrCloseModal(); return; }
@@ -6870,7 +6873,7 @@ async function mpShotMap(m){
   try{ const b=BUNDLES.get(m.id), S=m.model[m.side]; if(!b||typeof pdsMapImage!=='function') return null;
     const T=ssUC(S.team), list=ttGameShots(b.meta, b.events).filter(s=>s.team===T&&s.x!=null&&s.y!=null&&cohMP.nk(s.player)===m.card);
     if(!list.length) return null; const M=await pdsMapImage(list), k='#d7dbe0'; if(!M) return null;
-    return {img:M.img, ratio:M.ratio, n:list.length, key:['1','2','G','P'].map(t=>({c:TT_MK_COL[t], l:TT_MK_LABEL[t]})).concat([{c:k, l:'From play'}, {c:k, l:'Dead ball', shape:'sq'}, {c:k, l:'Scored'}, {c:k, l:'Missed', shape:'ring'}])};
+    return {img:M.img, ratio:M.ratio, n:list.length, dots:(M.marks||[]).filter(d=>list[d.i]&&list[d.i].e).map(d=>({fx:d.fx, fy:d.fy, e:list[d.i].e, label:'Shot'})), key:['1','2','G','P'].map(t=>({c:TT_MK_COL[t], l:TT_MK_LABEL[t]})).concat([{c:k, l:'From play'}, {c:k, l:'Dead ball', shape:'sq'}, {c:k, l:'Scored'}, {c:k, l:'Missed', shape:'ring'}])};
   }catch(_){ return null; }
 }
 // the kickouts he took in this game (Kickout Taken By; in a Sportscode game the first player on the kickout row), on the
@@ -6881,11 +6884,22 @@ async function mpKoMap(m){
     const kos=(K?K.kos:[]).filter(k=>{ if(k.team!==T) return false; const info=KI&&k.e?KI.get(k.e):null; return cohMP.nk((k.e&&ssLblCI(k.e,['Kickout Taken By']))||(info&&info.takenBy)||'')===m.card; });
     if(!kos.length) return null;
     const n=(t,w)=>kos.filter(k=>k.type===t&&!!k.won===w).length, won=kos.filter(k=>k.won).length, loc=kos.filter(k=>k.x!=null&&k.dist!=null), k='#d7dbe0';
-    const R={total:kos.length, won, lost:kos.length-won, wonClean:n('clean',true), breakWon:n('break',true), breakLost:n('break',false), lostClean:n('clean',false), other:kos.filter(k=>k.type!=='clean'&&k.type!=='break').length, located:loc.length, img:null, ratio:0,
+    const R={total:kos.length, won, lost:kos.length-won, wonClean:n('clean',true), breakWon:n('break',true), breakLost:n('break',false), lostClean:n('clean',false), other:kos.filter(k=>k.type!=='clean'&&k.type!=='break').length, located:loc.length, img:null, ratio:0, dots:[],
+      ev:{won:kos.filter(k=>k.won).map(k=>k.e), wonClean:kos.filter(k=>k.type==='clean'&&k.won).map(k=>k.e), breakWon:kos.filter(k=>k.type==='break'&&k.won).map(k=>k.e), breakLost:kos.filter(k=>k.type==='break'&&!k.won).map(k=>k.e), lostClean:kos.filter(k=>k.type==='clean'&&!k.won).map(k=>k.e)},
       key:TK_TYPES.filter(t=>kos.some(k=>k.type===t[0])).map(t=>({c:TK_MK_COL[t[0]], l:t[1]})).concat([{c:k, l:'Won'}, {c:k, l:'Lost', shape:'ring'}])};
-    if(loc.length&&typeof pdsSvgImage==='function'){ const M=await pdsSvgImage(tkMapSVG(loc.map(k=>Object.assign({}, k, {check:false})), '')); if(M){ R.img=M.img; R.ratio=M.ratio; } }
+    if(loc.length&&typeof pdsSvgImage==='function'){ const M=await pdsSvgImage(tkMapSVG(loc.map(k=>Object.assign({}, k, {check:false})), '')); if(M){ R.img=M.img; R.ratio=M.ratio; R.dots=(M.marks||[]).filter(d=>loc[d.i]&&loc[d.i].e).map(d=>({fx:d.fx, fy:d.fy, e:loc[d.i].e, label:'Kickout'})); } }
     return R;
   }catch(_){ return null; }
+}
+// ▶ a number on the card → its clips, back to back, in the page's own clip player (kind 'mp')
+let MP_R=null;
+function mpHasVideo(m){ const b=BUNDLES.get(m.id); return !!(b&&b.meta&&((b.meta.angles&&b.meta.angles[0]&&b.meta.angles[0].youtubeId)||b.meta.youtubeId)); }
+function mpWatch(m, h, opener){
+  const b=BUNDLES.get(m.id), S=m.model[m.side], pl=S.players.find(p=>p.key===m.card); if(!b||!pl) return;
+  const seen=new Set(), items=h.ev.filter(e=>e&&!seen.has(e)&&seen.add(e)).map(e=>({gid:m.id, e, mp:{who:pl.name, what:h.label||''}}));
+  MP_R={team:ssUC(S.team), gameOf:new Map([[m.id, {opp:m.side==='home'?b.meta.awayTeam:b.meta.homeTeam, date:b.meta.date||(m.g&&m.g.date)||''}]])};
+  const hint=m.el.querySelector('#mpHint');
+  if(!items.length||!cpOpen('mp', items.find(s=>cpClip(s)), opener, items)){ if(hint) hint.textContent='No clip to play for that one.'; }
 }
 function mpOpts(m){ const h=m.side==='home', d=m.deco; return {teamCol:h?d.hexH:d.hexA, crest:h?d.crestH:d.crestA, crestH:d.crestH, crestA:d.crestA, hexH:d.hexH, hexA:d.hexA, dateTxt:d.dateTxt, scoreTxt:d.scoreTxt, light:m.light}; }
 async function mpRender(m){
@@ -6894,7 +6908,8 @@ async function mpRender(m){
   bar.innerHTML=(m.card?'<button type="button" class="mp-back" data-mp="back:1">← Team sheet</button>':'')
     +seg('side', [['home', M.home.team||'Home'], ['away', M.away.team||'Away']], m.side)
     +(m.view==='ptable'?seg('look', [['dark','Dark'], ['light','Light']], m.light?'light':'dark'):'')
-    +(m.view==='sheet'&&!m.card?'<span class="mp-hint">Click a player for his card.</span>':'');
+    +(m.view==='sheet'&&!m.card?'<span class="mp-hint">Click a player for his card.</span>':'')
+    +(m.view==='sheet'&&m.card?`<span class="mp-hint" id="mpHint">${mpHasVideo(m)?'Click a number, a bar or a dot on the map to watch its clips.':'No video linked to this game, so there are no clips to watch.'}</span>`:'');
   el.querySelectorAll('.mr-mft button').forEach(x=>{ x.disabled=true; });
   let cv, hits=null;
   try{
@@ -6907,6 +6922,10 @@ async function mpRender(m){
   if(m.view==='ptable'){ cv.classList.add('wide'); cv.style.height=Math.round(cv.height*0.62)+'px'; cv.style.width=Math.round(cv.width*0.62)+'px'; }   // the table keeps a readable size and scrolls sideways on a small screen
   if(hits){ cv.classList.add('click'); cv.setAttribute('role','img'); cv.setAttribute('aria-label','Team sheet. Click a player for his card.');
     cv.addEventListener('click', ev=>{ const r=cv.getBoundingClientRect(), x=(ev.clientX-r.left)*cv.width/r.width, y=(ev.clientY-r.top)*cv.height/r.height, h=hits.find(q=>x>=q.x&&x<=q.x+q.w&&y>=q.y&&y<=q.y+q.h); if(h){ m.card=h.key; mpRender(m); } }); }
+  if(!hits&&m.card&&cv.__hits&&cv.__hits.length&&mpHasVideo(m)){ const H=cv.__hits, at=ev=>{ const r=cv.getBoundingClientRect(), x=(ev.clientX-r.left)*cv.width/r.width, y=(ev.clientY-r.top)*cv.height/r.height; let h=null; for(let i=H.length-1;i>=0;i--){ const q=H[i]; if(x>=q.x&&x<=q.x+q.w&&y>=q.y&&y<=q.y+q.h){ h=q; break; } } return h; };
+    cv.setAttribute('role','img'); cv.setAttribute('aria-label','Player card. Click a number, a bar or a dot on the map to watch its clips.');
+    cv.addEventListener('mousemove', ev=>{ const h=at(ev); cv.style.cursor=h?'pointer':''; cv.title=h?'▶ Watch '+h.ev.length+' clip'+(h.ev.length===1?'':'s')+(h.label?': '+h.label:''):''; });
+    cv.addEventListener('click', ev=>{ const h=at(ev); if(h) mpWatch(m, h, cv); }); }
   wrap.innerHTML=''; wrap.appendChild(cv); wrap.scrollTop=0;
   el.querySelectorAll('.mr-mft button').forEach(x=>{ x.disabled=false; });
 }
