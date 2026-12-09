@@ -1020,6 +1020,124 @@ body[data-sub=attacking] #tt-attacking,body[data-sub=defending] #tt-defending,bo
 [data-theme="light"] .mcard.D em,[data-theme="light"] .mr-res.D,[data-theme="light"] .tt-cscore em.D{color:#b45309;}
 [data-theme="light"] .mm-kc.high .mm-kn{color:#0369a1;}
 [data-theme="light"] .ov-h em.tv-em.won{border-color:#15803d;} [data-theme="light"] .ov-h em.tv-em.lost{border-color:#b91c1c;}
+/* ── Team Trends step 1 (9 Dec 2026): channel strip, shot types, game-by-game charts, keeper head-to-head, tackles by period ── */
+.an-fpbox{max-width:max(560px,min(100%,calc((100vh - 230px)*1.6477)));}
+.an-srcf{justify-content:center;}
+.kpi-n{margin-top:7px;padding:5px 4px;border-radius:8px;background:rgba(79,195,247,.1);border:1px solid rgba(79,195,247,.45);font:700 .82rem 'Barlow',sans-serif;color:var(--t1);}
+.tt-chan{display:grid;grid-template-columns:32.1fr 33.4fr 32.1fr;margin:10px 1.2% 0;border:1px solid var(--border);border-radius:10px;overflow:hidden;}
+.tt-chan>div{padding:9px 6px 10px;text-align:center;border-right:1px solid var(--border);min-width:0;}
+.tt-chan>div:last-child{border-right:0;}
+.tt-chan span{display:block;font:800 13px 'Barlow Condensed',sans-serif;letter-spacing:.12em;color:var(--accent);}
+.tt-chan small{display:block;font-size:.7rem;color:var(--t3);margin-bottom:2px;}
+.tt-chan b{display:block;font:800 28px 'Barlow',sans-serif;line-height:1.15;}
+.tt-chan u{display:block;text-decoration:none;font:600 .8rem 'Barlow',sans-serif;color:var(--t2);}
+.tt-chan u i{font-style:normal;font-weight:700;} .tt-chan i.pos{color:var(--green);} .tt-chan i.neg{color:var(--red);} .tt-chan i.na{color:var(--t3);}
+.tt-chan .few b{font-size:19px;font-weight:600;color:var(--t3);}
+.an-read{font:600 15px 'Barlow',sans-serif;color:var(--t1);margin:0 0 12px;padding:9px 12px;border-left:3px solid var(--accent);background:rgba(79,195,247,.07);border-radius:0 8px 8px 0;line-height:1.4;}
+.an-ct{font:700 17px 'Barlow',sans-serif;margin:0 0 10px;color:var(--t1);}
+.an-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start;}
+.an-scroll{overflow-x:auto;}
+.an-sttab{min-width:780px;}
+.an-st{display:grid;grid-template-columns:minmax(150px,1.5fr) 60px minmax(90px,2.2fr) 78px 104px 66px 62px 92px 64px;gap:12px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--border);font:600 15px 'Barlow',sans-serif;font-variant-numeric:tabular-nums;}
+.an-st>div:nth-child(2),.an-st>div:nth-child(n+4){text-align:right;}
+.an-st.st-hd{font:700 11px 'Barlow Condensed',sans-serif;letter-spacing:.1em;color:var(--accent);padding:6px 4px;}
+.an-st.st-grp{display:block;border-bottom:0;padding:14px 4px 2px;font:800 13px 'Barlow Condensed',sans-serif;letter-spacing:.14em;color:var(--t3);}
+.an-st .an-bar{height:16px;background:var(--card);border-radius:4px;overflow:hidden;}
+.an-st .an-bar i{display:block;height:100%;border-radius:4px;background:#8fa3b8;}
+.an-st b{font-size:18px;}
+.an-st .pos{color:var(--green);} .an-st .neg{color:var(--red);} .an-st .na{color:var(--t3);}
+.an-st.st-few{color:var(--t3);} .an-st.st-few b{font-size:15px;font-weight:600;}
+.an-st.st-sub{color:var(--t2);} .an-st.st-sub b{font-size:15px;} .an-st.st-sub>div:first-child{padding-left:14px;}
+.an-st.st-tot{border-bottom:0;border-top:2px solid #3a3a48;font-weight:800;}
+.an-watch{min-height:30px;padding:4px 9px;font-size:12px;}
+.an-chart .an-seg{font:800 13px 'Barlow',sans-serif;fill:#0b0b10;pointer-events:none;}
+.an-chart .an-top{font:800 15px 'Barlow',sans-serif;fill:var(--t1);} .an-chart .an-top.sm{font-size:12px;}
+.an-chart .an-res{font:700 12px 'Barlow',sans-serif;}
+.an-chart .an-lv{font:800 13px 'Barlow',sans-serif;paint-order:stroke;stroke:var(--panel);stroke-width:4px;}
+.an-chart .an-avg{stroke:var(--t1);stroke-width:2;stroke-dasharray:7 6;}
+.an-chart .an-avgt{font:700 12px 'Barlow',sans-serif;fill:var(--t1);paint-order:stroke;stroke:var(--panel);stroke-width:4px;}
+.an-blk{cursor:pointer;outline:none;} .an-blk:hover rect,.an-blk:focus-visible rect{stroke:var(--t1);stroke-width:2;}
+.an-key .an-sw{display:inline-block;width:14px;height:14px;border-radius:3px;}
+.an-key .an-sw.ln{width:22px;height:0;border-top:2px dashed var(--t1);border-radius:0;}
+.an-h2h{display:grid;grid-template-columns:minmax(0,1fr) 170px minmax(0,1fr);gap:7px 14px;align-items:center;}
+.an-h2n{display:flex;align-items:center;gap:12px;padding-bottom:6px;min-width:0;} .an-h2n.l{flex-direction:row-reverse;text-align:right;}
+.an-h2n b{display:block;font:800 21px 'Barlow',sans-serif;overflow-wrap:anywhere;} .an-h2n small{display:block;font-size:.8rem;color:var(--t2);line-height:1.4;}
+.an-h2n .coh-pb{--pbs:64px;width:64px;height:64px;font-size:22px;}
+.an-h2g{grid-column:1/-1;text-align:center;font:800 12px 'Barlow Condensed',sans-serif;letter-spacing:.16em;color:var(--t3);border-top:1px solid var(--border);padding-top:10px;margin-top:6px;}
+.an-h2l{text-align:center;font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.1em;color:var(--accent);}
+.an-h2s{display:flex;align-items:center;gap:10px;min-width:0;} .an-h2s.l{flex-direction:row-reverse;}
+.an-h2s b{font:800 20px 'Barlow',sans-serif;min-width:58px;font-variant-numeric:tabular-nums;} .an-h2s.r b{text-align:right;}
+.an-h2s small{color:var(--t2);font-size:.82rem;min-width:52px;font-variant-numeric:tabular-nums;} .an-h2s.l small{text-align:right;}
+.an-h2s.few b{color:var(--t3);font-size:15px;font-weight:600;}
+.an-h2t{flex:1;height:14px;background:var(--card);border-radius:4px;overflow:hidden;display:flex;min-width:0;} .an-h2s.l .an-h2t{justify-content:flex-end;}
+.an-h2t i{display:block;height:100%;border-radius:4px;} .an-h2sp{flex:1;}
+@media(max-width:900px){ .an-two{grid-template-columns:1fr;} .an-h2h{grid-template-columns:minmax(0,1fr) 96px minmax(0,1fr);gap:7px 8px;} .an-h2t{display:none;} .an-h2n .coh-pb{--pbs:44px;width:44px;height:44px;font-size:16px;} .an-h2n b{font-size:16px;} .tt-chan b{font-size:21px;} .an-sttab{min-width:620px;} .an-st{grid-template-columns:minmax(118px,1.3fr) 44px 0 64px 86px 54px 52px 78px 56px;gap:8px;} .an-st .an-bar{visibility:hidden;} }
+[data-theme="light"] .an-chart .an-seg{fill:#0b0b10;}
+/* ── step 2 (10 Dec 2026): results strip, season profile, season leaders, who played ── */
+.ov-res{margin-top:6px;margin-bottom:16px;padding:16px 18px;}
+.ov-rs{display:grid;grid-template-columns:1fr .9fr .9fr .9fr 1.9fr;}
+.ov-rs>div{padding:4px 20px;border-left:1px solid var(--border);min-width:0;} .ov-rs>div:first-child{border-left:0;padding-left:4px;}
+.ov-rs label{display:block;font:700 11px 'Barlow Condensed',sans-serif;letter-spacing:.14em;color:var(--accent);margin-bottom:6px;}
+.ov-rs b{display:block;font:800 36px 'Barlow',sans-serif;line-height:1;} .ov-rs b.pos{color:#22c55e;} .ov-rs b.neg{color:#ef4444;}
+.ov-rs small{display:block;color:var(--t2);font-size:12.5px;margin-top:6px;}
+.ov-wdl span{font:800 36px 'Barlow',sans-serif;line-height:1;margin-right:12px;} .ov-wdl .w{color:#22c55e;} .ov-wdl .d{color:#f5a623;} .ov-wdl .l{color:#ef4444;}
+.ov-wdl i{font:700 13px 'Barlow Condensed',sans-serif;font-style:normal;letter-spacing:.08em;color:var(--t3);margin-left:3px;}
+.ov-form{display:flex;gap:6px;flex-wrap:wrap;} .ov-form a{width:36px;border-radius:8px;text-align:center;padding:6px 0 5px;font:800 15px 'Barlow',sans-serif;color:#0b0b10;text-decoration:none;}
+.ov-form a small{font:700 9.5px 'Barlow Condensed',sans-serif;letter-spacing:.04em;color:#0b0b10;opacity:.78;margin-top:1px;}
+.ov-form .W{background:#22c55e;} .ov-form .D{background:#f5a623;} .ov-form .L{background:#ef4444;} .ov-form a:hover,.ov-form a:focus-visible{outline:2px solid var(--t1);outline-offset:1px;}
+.sp-card{padding:18px;} .sp-two.sp-one{grid-template-columns:minmax(0,1fr);} .sp-two{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:20px;align-items:center;}
+.sp-svg{width:100%;height:auto;display:block;max-width:640px;margin:0 auto;} .sp-svg text{font-family:'Barlow',sans-serif;}
+.sp-grid{fill:none;stroke:var(--border);} .sp-avg{fill:none;stroke:var(--t2);stroke-width:1.6;stroke-dasharray:5 4;} .sp-team{fill-opacity:.2;stroke-width:2.4;}
+.sp-dot{fill:var(--t2);stroke:var(--panel);stroke-width:1.5;} .sp-dot.pos{fill:#22c55e;} .sp-dot.neg{fill:#ef4444;}
+.sp-l{font-size:13px;font-weight:700;fill:var(--t1);} .sp-v{font-size:14px;font-weight:800;fill:var(--t1);} .sp-v tspan{font-size:12px;font-weight:700;fill:var(--t2);} .sp-v tspan.pos{fill:#22c55e;} .sp-v tspan.neg{fill:#ef4444;}
+.sp-ax{font-size:10px;fill:var(--t3);} .sp-ax.on{fill:var(--t2);}
+.sp-tab{width:100%;border-collapse:collapse;font:400 14.5px 'Barlow',sans-serif;font-variant-numeric:tabular-nums;min-width:420px;}
+.sp-tab thead th{font:700 10.5px 'Barlow Condensed',sans-serif;letter-spacing:.12em;color:var(--accent);text-align:right;padding:6px 8px;border-bottom:1px solid var(--border);} .sp-tab thead th:first-child{text-align:left;}
+.sp-tab td,.sp-tab tbody th{padding:9px 8px;border-bottom:1px solid var(--border);text-align:right;} .sp-tab tbody th{text-align:left;font-weight:600;}
+.sp-tab small{display:block;color:var(--t3);font-weight:400;font-size:11.5px;} .sp-tab td.pos{color:#22c55e;font-weight:700;} .sp-tab td.neg{color:#ef4444;font-weight:700;} .sp-tab tr.few th,.sp-tab tr.few td{color:var(--t3);}
+.sp-kavg{background:none!important;border:2px dashed var(--t2);} .sp-kdot{border-radius:50%!important;} .sp-kdot.pos{background:#22c55e;} .sp-kdot.neg{background:#ef4444;}
+.ld-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;} .ld-card{padding:14px 16px;min-width:0;}
+.ld-card h3{margin:0 0 4px;font:700 13px 'Barlow Condensed',sans-serif;letter-spacing:.14em;color:var(--accent);} .ld-sub{font-size:11.5px;color:var(--t3);margin-bottom:8px;}
+.ld-r{display:grid;grid-template-columns:16px 38px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--border);} .ld-r[data-pyrow]{cursor:pointer;} .ld-r[data-pyrow]:hover .ld-n b{text-decoration:underline;}
+.ld-k{font:800 15px 'Barlow Condensed',sans-serif;color:var(--t3);} .ld-n{min-width:0;} .ld-n b{display:block;font:700 15px 'Barlow',sans-serif;line-height:1.2;} .ld-n small{display:block;color:var(--t3);font-size:11.5px;min-height:14px;}
+.ld-v{font:800 24px 'Barlow',sans-serif;text-align:right;line-height:1.05;} .ld-v small{display:block;font:400 11.5px 'Barlow',sans-serif;color:var(--t3);min-height:14px;} .ld-none{color:var(--t3);font-size:13px;padding:14px 0 6px;border-top:1px solid var(--border);}
+.ld-note{margin:10px 2px 0;}
+.wp-tab{border-collapse:separate;border-spacing:3px;font:400 13px 'Barlow',sans-serif;}
+.wp-tab thead th{font:700 10.5px 'Barlow Condensed',sans-serif;letter-spacing:.06em;color:var(--t2);padding:2px 3px;vertical-align:bottom;text-align:center;min-width:46px;} .wp-tab thead th a{color:inherit;text-decoration:none;display:block;max-width:74px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0 auto;} .wp-tab thead th a:hover{text-decoration:underline;}
+.wp-tab thead th small{display:block;font-weight:600;color:var(--t3);} .wp-tab thead th small.W{color:#22c55e;} .wp-tab thead th small.L{color:#ef4444;} .wp-tab thead th small.D{color:#f5a623;}
+.wp-tab .wp-n{white-space:nowrap;padding:2px 14px 2px 2px;font:600 13px 'Barlow',sans-serif;text-align:left;position:sticky;left:0;background:var(--panel);color:var(--t1);letter-spacing:0;z-index:1;} .wp-tab thead .wp-n{font:700 10.5px 'Barlow Condensed',sans-serif;letter-spacing:.06em;color:var(--t2);}
+.wp-tab tbody .wp-n small{color:var(--t3);font-weight:400;margin-right:8px;display:inline-block;width:18px;text-align:right;}
+.wp-c{width:46px;height:26px;border-radius:5px;text-align:center;font:800 11px 'Barlow Condensed',sans-serif;}
+.wp-c.st,.wp-k.st{background:#22c55e;color:#06270f;} .wp-c.on,.wp-k.on{background:rgba(34,197,94,.22);color:var(--t1);border:1px solid #22c55e;} .wp-c.nu,.wp-k.nu{background:none;border:1px dashed var(--t3);color:var(--t3);} .wp-c.no,.wp-k.no{background:rgba(128,128,140,.09);border:1px solid var(--border);}
+.wp-c.ns{background:repeating-linear-gradient(135deg,rgba(128,128,140,.08) 0 5px,rgba(128,128,140,.2) 5px 10px);}
+.wp-t{text-align:center;font-weight:700;padding:0 10px;} .wp-t.z{color:var(--t3);font-weight:400;}
+@media (max-width:900px){ .ov-rs{grid-template-columns:1fr 1fr;gap:14px 0;} .ov-rs>div{border-left:0;padding-left:4px;} .ov-rs>div:last-child{grid-column:1 / -1;} .sp-two{grid-template-columns:1fr;} .ld-grid{grid-template-columns:1fr 1fr;} }
+@media (max-width:560px){ .ld-grid{grid-template-columns:1fr;} }
+/* ── step 3 (10 Dec 2026): Team Trends › Tempo & Efficiency — the attacks funnel ── */
+body[data-sub=tempo] #tt-tempo{display:block;}
+.tp-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;}
+.tp-fun{padding:16px 18px;min-width:0;} .tp-fun h3{margin:0 0 12px;font:800 17px 'Barlow Condensed',sans-serif;letter-spacing:.08em;color:var(--t1);} .tp-fun h3 small{font:600 12px 'Barlow',sans-serif;letter-spacing:0;color:var(--t3);margin-left:6px;}
+.tp-row{display:grid;grid-template-columns:minmax(128px,1.1fr) minmax(60px,1.5fr) 46px 62px;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--border);}
+.tp-lab b{display:block;font:700 14.5px 'Barlow',sans-serif;color:var(--t1);} .tp-lab small{display:block;font-size:12px;color:var(--t2);margin-top:2px;}
+.tp-bar{height:22px;border-radius:5px;background:rgba(128,128,140,.12);overflow:hidden;} .tp-bar i{display:block;height:100%;border-radius:5px;}
+.tp-n{font:800 24px 'Barlow',sans-serif;text-align:right;font-variant-numeric:tabular-nums;} .tp-w{text-align:right;}
+.tp-row.poss .tp-n{color:var(--t2);}
+.tp-foot{border-top:1px solid var(--border);margin-top:2px;padding-top:6px;} .tp-foot>div{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;font-size:13.5px;color:var(--t1);} .tp-foot .tp-stray{color:var(--t2);}
+.tp-note{margin:10px 2px 0;}
+.tp-sub{margin:4px 2px 2px;font:800 15px 'Barlow Condensed',sans-serif;letter-spacing:.08em;color:var(--t1);}
+.tp-scroll{overflow-x:auto;margin-top:14px;}
+.tp-tab{width:100%;min-width:720px;border-collapse:collapse;font:400 14px 'Barlow',sans-serif;font-variant-numeric:tabular-nums;}
+.tp-tab thead th{font:700 10.5px 'Barlow Condensed',sans-serif;letter-spacing:.1em;color:var(--accent);padding:5px 8px;text-align:right;border-bottom:1px solid var(--border);} .tp-tab thead tr:first-child th{text-align:center;color:var(--t1);font-size:12px;} .tp-tab thead th[rowspan]{text-align:left!important;vertical-align:bottom;}
+.tp-tab td,.tp-tab tbody th{padding:8px;border-bottom:1px solid var(--border);text-align:right;} .tp-tab tbody th{text-align:left;font-weight:600;} .tp-tab tbody th small{display:block;font-weight:400;font-size:11.5px;color:var(--t3);}
+.tp-tab td:nth-child(7),.tp-tab thead tr:nth-child(2) th:nth-child(6){border-left:1px solid var(--border);} .tp-tab .tp-na{text-align:center;color:var(--t3);} .tp-tab tr.tot th,.tp-tab tr.tot td{font-weight:800;border-bottom:0;}
+@media (max-width:900px){ .tp-two{grid-template-columns:1fr;} }
+@media (max-width:560px){ .tp-row{grid-template-columns:minmax(0,1fr) 44px 58px;} .tp-row .tp-bar{grid-column:1 / -1;grid-row:2;height:12px;} }
+/* ── step 4 (10 Dec 2026): Tempo & Efficiency — tempo bands ── */
+.tp-btab{min-width:860px;} .tp-btab tbody th .an-sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px;}
+.tp-btab .tp-wc{white-space:nowrap;} .tp-btab .tp-wc .an-watch{margin-left:10px;}
+.tp-btab td:nth-child(7),.tp-btab thead tr:nth-child(2) th:nth-child(6){border-left:1px solid var(--border);}
+.tp-gtab td:nth-child(7),.tp-gtab thead tr:nth-child(2) th:nth-child(6){border-left:0;} .tp-gtab td:nth-child(6),.tp-gtab thead tr:nth-child(2) th:nth-child(5){border-left:1px solid var(--border);}
+.tp-bcard+.tp-bcard{margin-top:14px;}
 </style>
 </head>
 <body>
@@ -1108,12 +1226,14 @@ body[data-sub=attacking] #tt-attacking,body[data-sub=defending] #tt-defending,bo
       <a href="#team-trends/defending" data-sub="defending">DEFENDING</a>
       <a href="#team-trends/kickouts" data-sub="kickouts">KICKOUTS</a>
       <a href="#team-trends/turnover" data-sub="turnover">TURNOVER</a>
+      <a href="#team-trends/tempo" data-sub="tempo">TEMPO &amp; EFFICIENCY</a>
     </nav>
     <div id="ttStatus" role="status"></div>
     <div class="ttsub" id="tt-attacking"><div id="ttBody"></div></div>
     <div class="ttsub" id="tt-defending"><div id="tdBody"></div></div>
     <div class="ttsub" id="tt-kickouts"><div id="tkBody"></div></div>
     <div class="ttsub" id="tt-turnover"><div id="tvBody"></div></div>
+    <div class="ttsub" id="tt-tempo"><div id="tpBody"></div></div>
     <div id="ttTip" role="tooltip" hidden></div>
   </div>
   <div class="pane" id="pane-momentum"><div id="mmStatus" role="status"></div><div id="mmBody"></div></div>
@@ -2104,13 +2224,15 @@ function ssIsoDate(s){
   return '';
 }
 function ssYearOf(g){ const d=ssIsoDate(g.date); return d?d.slice(0,4):(/^\d{4}/.test(String(g.date||''))?String(g.date).slice(0,4):''); }
+// the SEASON a game belongs to (cohesion-periods.js cohSeasonOf): county and U20 run November to October ("2026/27"), club is the calendar year
+function ssSeasonOf(g){ if(typeof cohSeasonOf!=='function') return ssYearOf(g); let sec=''; try{ sec=typeof cohesionSection==='function'?cohesionSection():''; }catch(_){ sec=''; } return cohSeasonOf(g, sec)||ssYearOf(g); }
 // f = {types:Set|null (null = no type filter), compsOff:Set, year, from, to}
 function ssFilterGames(games, f, typeOf){
   f=f||{};
   return (games||[]).filter(g=>{
     if(f.types&&!f.types.has(typeOf(g))) return false;
     if(f.compsOff&&f.compsOff.has(g.competition||'')) return false;
-    if(f.year&&ssYearOf(g)!==f.year) return false;
+    if(f.year&&ssSeasonOf(g)!==f.year) return false;
     if(f.from||f.to){
       const d=ssIsoDate(g.date);
       if(!d) return false;                          // undated games can't satisfy a date range
@@ -2135,7 +2257,7 @@ function ssEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</
 // ── tabs: the hash selects the tab (#overview … #compare); pure helper ──
 const AN_TABS=['overview','match-reports','team-trends','momentum','players','player-dash','reports','compare'];
 // Team Trends has sub-tabs: #team-trends/attacking … (#team-trends alone keeps the last one)
-const TT_SUBS=['attacking','defending','kickouts','turnover'];
+const TT_SUBS=['attacking','defending','kickouts','turnover','tempo'];   // tempo = TEMPO & EFFICIENCY (Dec 2026)
 // REPORTS is for admins, analysts and coaches (cohesionCan('reports'), Barry Nov 2026): a player / viewer has no Reports tab and #reports opens Overview.
 function anCanReports(){ try{ return typeof cohesionCan==='function'&&!!cohesionCan('reports'); }catch(_){ return false; } }
 function anTabFromHash(h){
@@ -2197,7 +2319,7 @@ async function boot(){
     GAMES=(j.games||[]).map(metaOf).filter(Boolean);
     { const all=GAMES.length; GAMES=GAMES.filter(g=>ssTypeOf(g)!=='training'); N_TRAINING=all-GAMES.length; }
     ALL_COMPS=[...new Set(GAMES.map(g=>g.competition||''))].sort((a,b)=>(a===''?1:b===''?-1:a.localeCompare(b)));
-    const years=[...new Set(GAMES.map(ssYearOf).filter(y=>/^\d{4}$/.test(y)))].sort().reverse();
+    const years=[...new Set(GAMES.map(ssSeasonOf).filter(y=>/^\d{4}(\/\d{2})?$/.test(y)))].sort().reverse();
     ssEl('fYear').innerHTML='<option value="">All</option>'+years.map(y=>`<option>${y}</option>`).join('');
     GAMES_READY=true;
     renderTypeChips(); renderComps();
@@ -2680,7 +2802,7 @@ function ovProductivity(used, T){
 // figure too far (1 point from 4 possessions = 2.50, a goal = 7.50): it is flagged few (drawn small and grey, no bar,
 // left out of the bar scale). The Turnover row carries its parts (SS_PSRC_TO_PARTS), under the same floor.
 // data:false → no table (withheld>0 with it: every game's split is withheld — a one-line message instead).
-const SS_PSRC_FEW=5;
+const SS_PSRC_FEW=10;   // 10 everywhere (Barry, 9 Dec 2026): the same small-sample floor as the Team Trends cards (AN_FEW)
 function ovProdSource(used){
   const prod=(used||[]).filter(r=>r.tT&&r.tO&&r.tT.possCount>0);
   const inS=prod.filter(r=>r.tT.psOk&&(r.tO.possCount===0||r.tO.psOk)), oppS=inS.filter(r=>r.tO.possCount>0);
@@ -2729,6 +2851,7 @@ function ovCompute(T, games, basis, bundleOf){
   return { team:T, basis, nTeamGames:list.length, nBasis:use.length, n, missing:use.length-n,
     from:dates[0]||'', to:dates[dates.length-1]||'',
     recent:list.slice(0,5).map(g=>{ const r=rows.find(x=>x.g===g)||per(g); return ovMatch(g, r.tT, r.tO, T); }),
+    results:ovResults(rows.map(r=>ovMatch(r.g, r.tT, r.tO, T))),
     kpis:ovKpis(aT, n, basis),
     scoreSrc:Object.assign(ovSourceSet(aT,'srcP:',aT.srcPtsTagged), {games:aT.srcScoreGames||0, scores:aT.srcScoresTagged||0, allPts:aT.pts||0, poss:aT.srcPossGames||0}),
     shotSrc:Object.assign(ovSourceSet(aT,'srcH:',aT.srcShotsTagged), {games:aT.srcShotGames||0, allShots:aT.shots||0, poss:aT.srcPossGames||0}),
@@ -2807,6 +2930,202 @@ function ovToPanel(name, s, n, cls, nGames, other){
 }
 // the last-5 match cards (Overview and Match Reports show the same component)
 function ovDashHref(id){ return 'dashboard.html?game='+encodeURIComponent(id); }
+// ═══════════════════════════════════════════════════════════════
+//  STEP 2 (Barry, 10 Dec 2026): RESULTS strip and SEASON PROFILE radar on the Overview; SEASON LEADERS and WHO PLAYED
+//  on Players. Views of figures the page already computes — nothing here is a new counting rule.
+// ═══════════════════════════════════════════════════════════════
+// ── RESULTS: the games the Overview is showing (its GAMES control), from the same scores as the match cards ──
+function ovResults(matches){
+  const M=(matches||[]).filter(m=>m&&m.data), n=M.length, all=(matches||[]).length;
+  const R={n, all, w:0, d:0, l:0, pf:0, pa:0, gf:0, ga:0, best:null, worst:null, form:[]};
+  M.forEach(m=>{ const diff=m.team.t-m.opposition.t; R[m.res==='W'?'w':m.res==='L'?'l':'d']++; R.pf+=m.team.t; R.pa+=m.opposition.t; R.gf+=m.team.g; R.ga+=m.opposition.g;
+    if(diff>0&&(R.best==null||diff>R.best)) R.best=diff; if(diff<0&&(R.worst==null||diff<R.worst)) R.worst=diff; });
+  R.form=M.slice().sort((a,b)=>{ const x=ssIsoDate(a.date)||'', y=ssIsoDate(b.date)||''; return x<y?-1:x>y?1:0; }).map(m=>({id:m.id, res:m.res, diff:m.team.t-m.opposition.t, opp:m.opp, date:m.date}));
+  R.avgF=n?R.pf/n:null; R.avgA=n?R.pa/n:null; R.margin=n?(R.pf-R.pa)/n:null;
+  return R;
+}
+function ovResultsHTML(R, T){
+  if(!R||!R.n) return '';
+  const sg=d=>d>0?'+'+d:d<0?'−'+Math.abs(d):'0', pl=(n,w)=>n+' '+w+(n===1?'':'s');
+  const mc=R.margin>=0.05?'pos':R.margin<=-0.05?'neg':'';
+  return `<div class="tt-card ov-res" id="ovResults" aria-label="${ssEsc('Results of '+T)}"><div class="ov-rs">`
+    +`<div><label>PLAYED ${R.n}</label><div class="ov-wdl"><span class="w">${R.w}<i>W</i></span><span class="d">${R.d}<i>D</i></span><span class="l">${R.l}<i>L</i></span></div><small>${ssEsc('Won '+R.w+' of '+R.n+' · '+Math.round(R.w/R.n*100)+'%')}</small></div>`
+    +`<div><label>SCORED / GAME</label><b>${R.avgF.toFixed(1)}</b><small>${ssEsc(pl(R.pf,'point')+' · '+pl(R.gf,'goal'))}</small></div>`
+    +`<div><label>CONCEDED / GAME</label><b>${R.avgA.toFixed(1)}</b><small>${ssEsc(pl(R.pa,'point')+' · '+pl(R.ga,'goal'))}</small></div>`
+    +`<div><label>AVERAGE MARGIN</label><b class="${mc}">${ssEsc(mrSigned(R.margin))}</b><small>${ssEsc([R.best!=null?'Biggest win +'+R.best:'', R.worst!=null?'heaviest loss −'+Math.abs(R.worst):''].filter(Boolean).join(' · ')||'—')}</small></div>`
+    +`<div><label>FORM · OLDEST → NEWEST</label><div class="ov-form">${R.form.map(f=>`<a class="${f.res}" href="${ovDashHref(f.id)}" title="${ssEsc('v '+f.opp+(ovShortDate(f.date)?' · '+ovShortDate(f.date):'')+' — open this game’s dashboard')}">${f.res}<small>${sg(f.diff)}</small></a>`).join('')}</div></div>`
+    +`</div><div class="dnote">${ssEsc('The '+pl(R.n,'game')+' of '+T+' the Overview is showing (the GAMES control above)'+(R.all>R.n?'; '+pl(R.all-R.n,'game')+' with no score tagged '+(R.all-R.n===1?'is':'are')+' left out':'')+'. Scores are the tagged scores, as on the match cards. Under each letter: the winning or losing margin in points.')}</div></div>`;
+}
+
+// ── SEASON PROFILE: eight figures of the team against the ALL-TEAMS AVERAGE ──
+// The team's figures are the Overview's own (the games of its GAMES control). The average is taken over every team with
+// at least SP_MIN_GAMES competitive games carrying the figure in the current filters (pre-season and challenge games never
+// feed it — as the COMPARE tab's all-teams average), and needs SP_MIN_TEAMS such teams. A spoke is an INDEX, not the
+// figure: 100 = the average, and 20 points = one standard deviation between those teams (the typical gap from team to
+// team), turned round for "lost" / "conceded" figures so further out is always better. Drawn between 60 and 140.
+const SP_MIN_GAMES=3, SP_MIN_TEAMS=6, SP_AUTO=30;
+const SP_SPOKES=[
+  {k:'shot', label:'Shot / score %', hi:true, gk:'shotGames', get:(a,o)=>a.shots>0?a.scores/a.shots*100:null, fmt:v=>Math.round(v)+'%', gap:d=>mrSigned(d)+' pts'},
+  {k:'shots', label:'Shots / game', hi:true, gk:'shotGames', get:(a,o)=>a.shotGames>0?a.shots/a.shotGames:null, fmt:v=>v.toFixed(1), gap:d=>mrSigned(d)},
+  {k:'xp', label:'Points − xP / game', hi:true, gk:'xpGames', get:(a,o)=>a.xpGames>0?(a.xpPts-a.xp)/a.xpGames:null, fmt:v=>mrSigned(v), gap:d=>mrSigned(d)},
+  {k:'ownKo', label:'Own kickout win %', hi:true, gk:'koGames', get:(a,o)=>a.ownKO>0?a.ownKOWon/a.ownKO*100:null, fmt:v=>Math.round(v)+'%', gap:d=>mrSigned(d)+' pts'},
+  {k:'oppKo', label:'Opp kickout won %', hi:true, gk:'koGames', get:(a,o)=>a.oppKO>0?a.oppKOWonByT/a.oppKO*100:null, fmt:v=>Math.round(v)+'%', gap:d=>mrSigned(d)+' pts'},
+  {k:'toWon', label:'Turnovers won / game', hi:true, gk:'toGames', get:(a,o)=>a.toGames>0?(a.toWon||0)/a.toGames:null, fmt:v=>v.toFixed(1), gap:d=>mrSigned(d)},
+  {k:'toLost', label:'Turnovers lost / game', hi:false, gk:'toGames', get:(a,o)=>a.toGames>0?(a.toLost||0)/a.toGames:null, fmt:v=>v.toFixed(1), gap:d=>mrSigned(d)},
+  {k:'conc', label:'Points conceded / game', hi:false, gk:'shotGames', opp:true, get:(a,o)=>o&&o.shotGames>0?o.pts/o.shotGames:null, fmt:v=>v.toFixed(1), gap:d=>mrSigned(d)}];
+// every team of the benchmark games that are loaded: its own aggregate (a) and its opponents' (o)
+function spBench(pool, typeOf, bundleOf){
+  const games=(pool||[]).filter(g=>ssIsBenchmarkType(typeOf(g))), by=new Map(); let loaded=0;
+  games.forEach(g=>{ const b=bundleOf(g.id); if(!b||!b.meta) return; loaded++;
+    const H=ssUC(b.meta.homeTeam), A=ssUC(b.meta.awayTeam); if(!H||!A) return;
+    [[H,A],[A,H]].forEach(([t,x])=>{ const tT=ssTallyCached(b,t), tO=ssTallyCached(b,x); if(!tT||!tO) return; let r=by.get(t); if(!r){ r={t, own:[], opp:[]}; by.set(t, r); } r.own.push(tT); r.opp.push(tO); }); });
+  return {games:games.length, loaded, teams:[...by.values()].map(r=>({t:r.t, n:r.own.length, a:ssAggregate(r.own), o:ssAggregate(r.opp)}))};
+}
+function spCompute(T, aT, aO, bench){
+  const spokes=SP_SPOKES.map(S=>{
+    const gOf=(a,o)=>((S.opp?o:a)||{})[S.gk]||0, v=S.get(aT||{}, aO||{}), g=gOf(aT, aO);
+    const vals=((bench&&bench.teams)||[]).filter(t=>gOf(t.a, t.o)>=SP_MIN_GAMES).map(t=>S.get(t.a, t.o)).filter(x=>x!=null&&isFinite(x));
+    const r={k:S.k, label:S.label, hi:S.hi, v, txt:v==null?null:S.fmt(v), games:g, teams:vals.length, avg:null, avgTxt:null, idx:null, diff:null, diffTxt:null, good:null, drawn:false, why:''};
+    if(vals.length){ r.avg=vals.reduce((s,x)=>s+x,0)/vals.length; r.avgTxt=S.fmt(r.avg); }
+    if(v==null) r.why='no data in these games';
+    else if(g<SP_MIN_GAMES) r.why='only '+g+' game'+(g===1?'':'s')+' of '+T+' with it';
+    else if(vals.length<SP_MIN_TEAMS) r.why=vals.length?'only '+vals.length+' team'+(vals.length===1?'':'s')+' in the average':'no team to compare with';
+    if(v!=null&&r.avg!=null){ r.diff=v-r.avg; r.diffTxt=S.gap(r.diff); r.good=Math.abs(r.diff)<1e-9?null:((r.diff>0)===S.hi); }
+    if(!r.why){ const sd=Math.sqrt(vals.reduce((s,x)=>s+(x-r.avg)*(x-r.avg),0)/vals.length);
+      r.idx=sd>1e-9?100+20*(S.hi?1:-1)*(v-r.avg)/sd:100; r.drawn=true; }
+    return r; });
+  const D=spokes.filter(s=>s.drawn), best=D.slice().sort((a,b)=>b.idx-a.idx)[0], low=D.slice().sort((a,b)=>a.idx-b.idx)[0];
+  const say=s=>s.label+' ('+s.txt+' v '+s.avgTxt+')';
+  const read=!D.length?'':(best&&best.idx>100.5?'Furthest above the average: '+say(best)+'.':'Nothing above the average.')+(low&&low.idx<99.5&&low!==best?' Furthest below: '+say(low)+'.':'');
+  return {team:T, spokes, drawn:D.length, read, teams:Math.max(0, ...spokes.map(s=>s.teams)), benchGames:bench?bench.games:0, benchLoaded:bench?bench.loaded:0};
+}
+function spRadarSVG(P, col){
+  const D=P.spokes.filter(s=>s.drawn), n=D.length; if(n<3) return '';
+  const W=620, H=470, cx=W/2, cy=H/2, R=150, sc=v=>(Math.max(60, Math.min(140, v))-40)/100*R;
+  const pt=(i,r)=>{ const a=-Math.PI/2+i*2*Math.PI/n; return [cx+r*Math.cos(a), cy+r*Math.sin(a)]; }, P2=p=>p[0].toFixed(1)+','+p[1].toFixed(1), ring=v=>D.map((_,i)=>P2(pt(i, sc(v)))).join(' ');
+  let s=`<svg class="sp-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${ssEsc('Season profile of '+P.team+' against the all-teams average: '+D.map(d=>d.label+' '+d.txt+', average '+d.avgTxt).join('; '))}">`;
+  [60,80,120,140].forEach(v=>{ s+=`<polygon points="${ring(v)}" class="sp-grid"/>`; });
+  D.forEach((_,i)=>{ s+=`<line x1="${cx}" y1="${cy}" x2="${pt(i, sc(140))[0].toFixed(1)}" y2="${pt(i, sc(140))[1].toFixed(1)}" class="sp-grid"/>`; });
+  s+=`<polygon points="${ring(100)}" class="sp-avg"/><polygon points="${D.map((d,i)=>P2(pt(i, sc(d.idx)))).join(' ')}" class="sp-team" style="fill:${col};stroke:${col}"/>`;
+  D.forEach((d,i)=>{ const p=pt(i, sc(d.idx)), l=pt(i, sc(140)+18), a=l[0]<cx-10?'end':l[0]>cx+10?'start':'middle', up=l[1]<cy-R*0.6, dy=up?-22:(Math.abs(l[1]-cy)<R*0.6?-8:6);
+    s+=`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="5" class="sp-dot ${d.good===false?'neg':d.good?'pos':''}"/>`
+      +`<text x="${l[0].toFixed(1)}" y="${(l[1]+dy).toFixed(1)}" text-anchor="${a}" class="sp-l">${ssEsc(d.label)}</text>`
+      +`<text x="${l[0].toFixed(1)}" y="${(l[1]+dy+17).toFixed(1)}" text-anchor="${a}" class="sp-v">${ssEsc(d.txt)}<tspan class="${d.good===false?'neg':d.good?'pos':''}" dx="7">${ssEsc(d.diffTxt)}</tspan></text>`; });
+  return s+`<text x="${cx+5}" y="${(cy-sc(100)+13).toFixed(1)}" class="sp-ax on">100 = average</text><text x="${cx+5}" y="${(cy-sc(140)+13).toFixed(1)}" class="sp-ax">140</text><text x="${cx+5}" y="${(cy-sc(60)+13).toFixed(1)}" class="sp-ax">60</text></svg>`;
+}
+function spHTML(P, col){
+  if(!P) return '';
+  const T=P.team, rows=P.spokes.map(s=>`<tr class="${s.drawn?'':'few'}"><th scope="row">${ssEsc(s.label)}${s.why?`<small>${ssEsc(s.why)} — not drawn</small>`:''}</th><td><b>${s.txt==null?'n/a':ssEsc(s.txt)}</b></td><td>${s.avgTxt==null?'n/a':ssEsc(s.avgTxt)}<small>${s.teams?s.teams+' teams':''}</small></td><td class="${!s.drawn||s.good==null?'':s.good?'pos':'neg'}">${s.diffTxt==null?'–':ssEsc(s.diffTxt)}</td></tr>`).join('');
+  const radar=spRadarSVG(P, col||'#4fc3f7');
+  return `<div class="tt-card sp-card">${anRead(P.read||(P.drawn?'Fewer than three figures can be drawn, so there is no radar — the table has them.':'No figure can be compared with the all-teams average yet — the table says why.'))}<div class="sp-two${radar?'':' sp-one'}">${radar?`<div class="sp-rad">${radar}</div>`:''}`
+    +`<div class="py-scroll"><table class="sp-tab"><thead><tr><th scope="col">FIGURE</th><th scope="col">${ssEsc(T)}</th><th scope="col">ALL-TEAMS AVG</th><th scope="col">DIFFERENCE</th></tr></thead><tbody>${rows}</tbody></table>`
+    +`<div class="tt-key an-key"><span><i class="an-sw" style="background:${col||'#4fc3f7'}"></i>${ssEsc(T)}</span><span><i class="an-sw sp-kavg"></i>All-teams average (the 100 ring)</span><span><i class="an-sw sp-kdot pos"></i>better than the average</span><span><i class="an-sw sp-kdot neg"></i>worse</span></div></div></div>`
+    +`<div class="dnote">${ssEsc('The shape is an index, the numbers are real: beside each spoke is '+T+'’s own figure and its gap to the average; green = better, red = worse (for “lost” and “conceded”, lower is better). 100 = the all-teams average; every 20 points is one typical gap between teams (a standard deviation), drawn from 60 to 140. '+T+'’s figures are the Overview’s games. The average is each team’s own figure, averaged over the teams with at least '+SP_MIN_GAMES+' competitive games in the current filters that carry it ('+P.benchLoaded+' game'+(P.benchLoaded===1?'':'s')+'; pre-season and challenge games never feed it) — a figure needs '+SP_MIN_GAMES+' games of '+T+' and '+SP_MIN_TEAMS+' teams, or it is listed in grey and not drawn. Points per game is on the RESULTS strip.')}</div></div>`;
+}
+
+// ── WHO PLAYED: each player against each game, from the team sheet and the team's SUB rows only ──
+// st = started (the sheet's role, read by the shared cohSubSheet) · on = a SUB row names him as the player coming on
+// (cohSubInOut), with the row's game-clock minute when it has one · nu = on the sheet, not used · (no cell) = not on the
+// sheet. A game with no team sheet has sheet:false and no cells: nothing is guessed from who was tagged.
+function pyWhoPlayed(T, games, bundleOf){
+  const list=ovTeamGames(games, T).slice().reverse(), P=new Map(), G=[];
+  const get=(name, no)=>{ const k=pyKey(name); if(!k) return null; let p=P.get(k); if(!p){ p={key:k, names:{}, nos:{}, cells:{}}; P.set(k, p); } p.names[name]=(p.names[name]||0)+1; if(no) p.nos[no]=(p.nos[no]||0)+1; return p; };
+  list.forEach(g=>{ const b=bundleOf(g.id), home=ssUC(g.homeTeam)===T, gm={id:g.id, opp:String((home?g.awayTeam:g.homeTeam)||'Unknown').trim(), date:g.date||'', res:null, diff:null, loaded:!!(b&&b.meta&&Array.isArray(b.events)), sheet:false, unread:0};
+    G.push(gm); if(!gm.loaded) return;
+    const H=ssUC(b.meta.homeTeam), O=T===H?ssUC(b.meta.awayTeam):H, m=ovMatch(g, ssTallyCached(b,T), ssTallyCached(b,O), T); if(m.data){ gm.res=m.res; gm.diff=m.team.t-m.opposition.t; }
+    const side=cohSubSide(T, b.meta), rows=side?cohSubSheet(b.meta, side):[]; if(!rows.length) return;
+    gm.sheet=true;
+    rows.forEach(r=>{ const p=get(r.name, r.no); if(p&&!p.cells[g.id]) p.cells[g.id]={s:r.role==='start'?'st':'nu', min:''}; });
+    b.events.forEach(e=>{ if(!e||!cohIsSubRow(e)||ssUC(e.team)!==T) return;
+      const io=cohSubInOut(e, b.meta); if(!io.in||!io.in.name){ gm.unread++; return; }
+      const p=get(io.in.name, io.in.no||''); if(!p) return; const c=p.cells[g.id];
+      if(!c||c.s==='nu') p.cells[g.id]={s:'on', min:cohSubMinute(e, b.meta)||''}; }); });
+  const top=o=>{ const a=Object.entries(o).sort((x,y)=>y[1]-x[1]||(+x[0])-(+y[0])); return a.length?a[0][0]:''; };
+  const players=[...P.values()].map(p=>{ const c=Object.values(p.cells), n=s=>c.filter(x=>x.s===s).length; return {key:p.key, name:pyBestName(p.names), no:top(p.nos), cells:p.cells, st:n('st'), on:n('on'), nu:n('nu')}; })
+    .sort((a,b)=>b.st-a.st||b.on-a.on||a.nu-b.nu||a.name.localeCompare(b.name));
+  return {team:T, games:G, players, sheets:G.filter(g=>g.sheet).length};
+}
+// the games a player appeared in (started or came on) among `gids`; null when one of those games has no team sheet
+function pyApps(WP, key, gids){
+  if(!WP) return null; const by=new Map(WP.games.map(g=>[g.id, g])), p=WP.players.find(x=>x.key===key); let n=0;
+  for(const id of gids){ const g=by.get(id); if(!g||!g.sheet) return null; const c=p&&p.cells[id]; if(c&&(c.s==='st'||c.s==='on')) n++; }
+  return n;
+}
+function pyWhoPlayedHTML(WP){
+  if(!WP||!WP.games.length) return '';
+  const T=WP.team;
+  if(!WP.sheets) return `<h2 class="ov-h">WHO PLAYED</h2><div class="tt-card tt-empty" id="pyWho">${ssEsc('No team sheet in '+(WP.games.length===1?'this game':'these '+WP.games.length+' games')+'. Team sheets are added in Code Room › Teams.')}</div>`;
+  const sg=d=>d>0?'+'+d:d<0?'−'+Math.abs(d):'0';
+  let h='<tr><th scope="col" class="wp-n">PLAYER</th>'+WP.games.map(g=>`<th scope="col"><a href="${ovDashHref(g.id)}" title="${ssEsc('Open this game’s dashboard')}">${ssEsc(g.opp)}</a><small>${ssEsc(ovShortDate(g.date).replace(/ \d{4}$/,'')||'—')}</small><small class="${g.sheet?(g.res||''):'na'}">${g.sheet?(g.res?g.res+' '+sg(g.diff):'&nbsp;'):'no sheet'}</small></th>`).join('')+'<th scope="col">STARTS</th><th scope="col">CAME ON</th><th scope="col">NOT USED</th></tr>';
+  const body=WP.players.map(p=>`<tr><th scope="row" class="wp-n"><small>${ssEsc(p.no||'')}</small>${ssEsc(p.name)}</th>`+WP.games.map(g=>{ if(!g.sheet) return '<td class="wp-c ns" aria-label="no team sheet"></td>'; const c=p.cells[g.id];
+      return !c?'<td class="wp-c no" aria-label="not on the team sheet"></td>':c.s==='st'?'<td class="wp-c st" aria-label="started">S</td>':c.s==='on'?`<td class="wp-c on" aria-label="${ssEsc('came on'+(c.min?' in minute '+c.min:''))}">${c.min?c.min+'′':'SUB'}</td>`:'<td class="wp-c nu" aria-label="on the team sheet, not used">–</td>'; }).join('')
+    +`<td class="wp-t${p.st?'':' z'}">${p.st}</td><td class="wp-t${p.on?'':' z'}">${p.on}</td><td class="wp-t${p.nu?'':' z'}">${p.nu}</td></tr>`).join('');
+  const unread=WP.games.filter(g=>g.unread).length, noSheet=WP.games.length-WP.sheets;
+  return `<h2 class="ov-h">WHO PLAYED</h2><div class="tt-card" id="pyWho"><div class="py-scroll"><table class="wp-tab"><thead>${h}</thead><tbody>${body}</tbody></table></div>`
+    +'<div class="tt-key an-key"><span><i class="an-sw wp-k st"></i>Started</span><span><i class="an-sw wp-k on"></i>Came on (the minute, where the sub row has a clock)</span><span><i class="an-sw wp-k nu"></i>On the team sheet, not used</span><span><i class="an-sw wp-k no"></i>Not on the team sheet</span></div>'
+    +`<div class="dnote">${ssEsc('From each game’s team sheet and '+T+'’s SUB rows only: started, came on (a sub row names him as the player coming on) or named and not used. Sorted by starts, then times came on; the number is the one he wore most often.'+(noSheet?' '+noSheet+' game'+(noSheet===1?' has':'s have')+' no team sheet (hatched column) — nothing is guessed from who was tagged.':'')+(unread?' In '+unread+' game'+(unread===1?'':'s')+' a sub row does not name the player coming on, so a player shown as not used there may have played.':''))}</div></div>`;
+}
+
+// ── SEASON LEADERS: the top three of four lists the page already counts ──
+// Scorers = the player table's points · Tackles = PLAYER TACKLES (a negative tackle is counted apart) · Turnovers won =
+// the in-play turnovers of Team Trends › Turnover that the team won, per player named on the row · Kickouts won = the
+// kickout winners of KICKOUT DETAILS. Order: the total, then fewer games played, then the name. The per-game figure is
+// the total ÷ the games he started or came on among the games that carry the figure — only when every one of those
+// games has a team sheet (else the total alone).
+function pyLeaders(R, TR, WP, T, games, bundleOf){
+  const used=ovTeamGames(games, T).map(g=>({g, b:bundleOf(g.id)})).filter(x=>x.b&&x.b.meta&&Array.isArray(x.b.events));
+  const fin=(rows, gids)=>rows.map(r=>Object.assign(r, {apps:pyApps(WP, r.key, gids)})).filter(r=>r.v>0)
+    .sort((a,b)=>b.v-a.v||((a.apps==null?1e9:a.apps)-(b.apps==null?1e9:b.apps))||a.name.localeCompare(b.name)).slice(0,3);
+  const cards=[];
+  { const gids=[...new Set(R.shots.filter(s=>s.pk).map(s=>s.gid))];
+    cards.push({k:'pts', title:'SCORERS', sub:'Total points', games:gids.length, of:used.length, rows:fin(R.players.map(p=>({key:p.key, name:p.name, v:p.pts, det:pyScoreTxt(p.goals, p.one, p.two)+(p.db?' · '+p.db+' from dead balls':'')})), gids)}); }
+  { const gids=[], m=new Map();
+    used.forEach(x=>{ const tk=cohPlayerTeamRows(x.b.events).tackles.filter(r=>r.team===T); if(!tk.length) return; gids.push(x.g.id);
+      tk.forEach(r=>{ const k=pyKey(r.name); let o=m.get(k); if(!o){ o={key:k, names:{}, v:0, neg:0}; m.set(k, o); } o.names[r.name]=(o.names[r.name]||0)+1; o.v+=r.tackles; o.neg+=r.neg; }); });
+    cards.push({k:'tk', title:'TACKLES', sub:'Tackles made', games:gids.length, of:used.length, rows:fin([...m.values()].map(o=>({key:o.key, name:pyBestName(o.names), v:o.v, det:o.neg?o.neg+' negative, counted apart':''})), gids)}); }
+  { const gids=[], m=new Map();
+    used.forEach(x=>{ const V=tvGameTos(x.b.meta, x.b.events); let any=false;
+      ((V&&V.tos)||(Array.isArray(V)?V:[])).forEach(t=>{ if(t.winner!==T||!t.e||typeof cohEventPlayers!=='function') return; const seen=new Set();
+        cohEventPlayers(t.e, x.b.meta).forEach(p=>{ const n=String(p.name||'').trim(), k=pyKey(n); if(!n||!k||ssUC(p.team)!==T||seen.has(k)) return; seen.add(k); any=true;
+          let o=m.get(k); if(!o){ o={key:k, names:{}, v:0}; m.set(k, o); } o.names[n]=(o.names[n]||0)+1; o.v++; }); });
+      if(any) gids.push(x.g.id); });
+    cards.push({k:'to', title:'TURNOVERS WON', sub:'In play', games:gids.length, of:used.length, rows:fin([...m.values()].map(o=>({key:o.key, name:pyBestName(o.names), v:o.v, det:''})), gids)}); }
+  { const gids=new Set(), m=new Map();
+    R.kos.forEach(k=>{ const w=k.who; if(!w||w.team!==T) return; gids.add(k.gid); if(!w.won) return;
+      let o=m.get(w.key); if(!o){ o={key:w.key, names:{}, v:0, own:0, opp:0}; m.set(w.key, o); } o.names[w.name]=(o.names[w.name]||0)+1; o.v++; if(k.team===T) o.own++; else o.opp++; });
+    cards.push({k:'ko', title:'KICKOUTS WON', sub:'Own and opposition kickouts', games:gids.size, of:used.length, rows:fin([...m.values()].map(o=>({key:o.key, name:pyBestName(o.names), v:o.v, det:o.own+' own · '+o.opp+' opposition'})), [...gids])}); }
+  return {team:T, n:used.length, cards, inTable:new Set(R.players.map(p=>p.key))};
+}
+function pyLeadersHTML(L, col){
+  if(!L||!L.n||!L.cards.some(c=>c.rows.length)) return '';
+  const T=L.team, gl=n=>n+' game'+(n===1?'':'s');
+  const card=c=>`<div class="tt-card ld-card"><h3>${ssEsc(c.title)}</h3><div class="ld-sub">${ssEsc(c.sub+' · '+(c.games===c.of?gl(c.of):'named by player in '+c.games+' of '+gl(c.of)))}</div>`
+    +(c.rows.length?c.rows.map((r,i)=>{ const pick=L.inTable.has(r.key);
+        return `<div class="ld-r"${pick?` data-pyrow="${ssEsc(r.key)}" tabindex="0" role="button" aria-label="${ssEsc('Select '+r.name+' in the table below')}"`:''}><span class="ld-k">${i+1}</span>${cohPlayerBadgeHTML(T, r.name, {cls:'py-badge', color:col})}<span class="ld-n"><b>${ssEsc(r.name)}</b><small>${ssEsc([r.det, r.apps?'played '+gl(r.apps):''].filter(Boolean).join(' · '))}</small></span>`
+          +`<span class="ld-v">${r.v}<small>${r.apps?ssEsc((r.v/r.apps).toFixed(1)+' / game'):''}</small></span></div>`; }).join('')
+      :`<div class="ld-none">${ssEsc('n/a — not named by player in '+(c.of===1?'this game':'these games'))}</div>`)+'</div>';
+  return `<h2 class="ov-h">SEASON LEADERS</h2><div class="ld-grid" id="pyLead">${L.cards.map(card).join('')}</div>`
+    +`<div class="dnote ld-note">${ssEsc('The top three of '+T+' in the current filters, from the same counts as the tables below (a tie is split by fewer games played). Beside each total: per game he started or came on, over the games that carry the figure — shown only when every one of those games has a team sheet. Click a player who is in the table below to select him.')}</div>`;
+}
+
+let SP_LAST=null;
+// the SEASON PROFILE card is filled in after the Overview is on screen: the all-teams average needs every competitive game
+// of the filters loaded. Up to SP_AUTO missing games are fetched straight away; more than that waits for the button.
+async function ovProfileRun(my, T, pool, force){
+  const box=ssEl('ovProfile'); if(!box||!OV_LAST) return;
+  const need=(pool||[]).filter(g=>ssIsBenchmarkType(typeOfG(g))&&!BUNDLES.has(g.id));
+  if(need.length>SP_AUTO&&!force){ box.innerHTML='<div class="tt-card tt-empty">'+ssEsc('The all-teams average needs '+need.length+' more games loaded. ')+'<button type="button" class="act" onclick="spLoadAll()">'+ssEsc('Load '+need.length+' games')+'</button></div>'; return; }
+  try{
+    if(need.length){ box.innerHTML='<div class="tt-card tt-empty" id="spLoad">'+ssEsc('Loading the all-teams average… 0/'+need.length)+'</div>';
+      await ovLoad(need, (d,n)=>{ if(my===OV_TOKEN){ const e=ssEl('spLoad'); if(e) e.textContent='Loading the all-teams average… '+d+'/'+n; } }); }
+  }catch(e){ if(my===OV_TOKEN){ const b=ssEl('ovProfile'); if(b) b.innerHTML='<div class="tt-card tt-empty">'+ssEsc('Could not load the games for the all-teams average: '+e.message)+'</div>'; } return; }
+  if(my!==OV_TOKEN||!OV_LAST) return;
+  const b2=ssEl('ovProfile'); if(!b2) return;
+  let col='#4fc3f7'; try{ col=ssDisplayColors(T, '__baseline__').a||col; }catch(_){ }
+  SP_LAST=spCompute(T, OV_LAST.aggT, OV_LAST.aggO, spBench(pool, typeOfG, id=>BUNDLES.get(id)));
+  b2.innerHTML=spHTML(SP_LAST, col);
+}
+function spLoadAll(){ if(OV_LAST) ovProfileRun(OV_TOKEN, OV_LAST.team, selectedGames(), true); }
 function ovRecentHTML(recent){
   return '<div class="ov-recent">'+(recent||[]).map(m=>{
     const sub=[m.competition, m.round].filter(Boolean).join(' · ');
@@ -2850,7 +3169,7 @@ function ovProdSrcHTML(P, T){
     +' Ball recovered = a shot attempt gathered by the other side.';
   const F=SS_PSRC_FEW, f2=v=>ovProdTxt(ovProdVal(v, F-1));
   const read='Productivity is points per 10 possessions. A row with fewer than '+F+' possessions is shown in grey without a bar, because one score would swing it too far: one point from '+(F-1)+' possessions already reads '+f2(1)+', a goal reads '+f2(3)+'.'
-    +' Rows with '+F+' to 9 possessions are shown, but read them with their counts — the points and possessions sit beside every figure. Bars share one scale.';
+    +' The points and possessions sit beside every figure. Bars share one scale.';
   const tp=S.to, evt=e=>e.agree+' of '+e.both;
   const turn=!S.rows.some(r=>r.parts&&r.parts.length)?'':'Turnover is every turnover; the indented rows are its parts and add up to it. Each column is the ball that side won, so the OPPOSITION column\'s Unforced row is ball '+T+'\'s own mistakes gave away.'
     +' Forced and unforced are only separated in a game where the turnover rows have been checked against the source the tagger chose on the shots and the two agree; all other turnover ball is under "Type not recorded".'
@@ -2882,10 +3201,13 @@ function ovHTML(R){
   const T=R.team, n=R.n;
   if(!R.nBasis) return `<div class="soon"><p>No games for ${ssEsc(T)} in the current filters.</p></div>`;
   let h='';
-  // a. recent matches
+  // a. the results strip (step 2), then the recent matches
+  h+=ovResultsHTML(R.results, T);
   h+=ovRecentHTML(R.recent);
   // b. KPI cards
   h+='<div class="ov-kpis">'+R.kpis.map(k=>`<div class="kpi"><div class="kpi-t">${ssEsc(k.title)}</div><div class="kpi-v ${k.txt==null?'na':''}">${k.txt==null?'n/a':ssEsc(k.txt)}</div><div class="kpi-d">${ssEsc(k.detail)}</div><div class="kpi-b">${ssEsc(k.basis)}</div></div>`).join('')+'</div>';
+  // b2. the season profile (step 2): filled in by ovProfileRun once the all-teams average is loaded
+  if(!AN_MINE) h+='<h2 class="ov-h">SEASON PROFILE <em>v ALL-TEAMS AVERAGE</em></h2><div id="ovProfile"><div class="tt-card tt-empty">Working out the all-teams average…</div></div>';
   // c. doughnuts
   const sc=R.scoreSrc, sh=R.shotSrc;
   h+='<h2 class="ov-h">HOW SCORES AND SHOTS WERE BUILT</h2><div class="ov-donuts">'
@@ -2957,6 +3279,7 @@ async function ovRun(){
   st.textContent='';
   OV_LAST=ovCompute(T, pool, OV_BASIS, id=>BUNDLES.get(id));
   body.innerHTML=ovHTML(OV_LAST);
+  ovProfileRun(my, T, pool).catch(e=>console.error('season profile', e));   // never takes the Overview down
 }
 function ovInit(){
   const s=ssEl('fTeamO'); if(s) s.addEventListener('change', ()=>{ ovStore('cohesion_analysis_team', s.value); renderGamesList(); ovSchedule(); mrSchedule(); ttSchedule(); mmSchedule(); pySchedule(); if(typeof pdSchedule==='function') pdSchedule(); });
@@ -3085,8 +3408,8 @@ function anFullPitchSVG(items, dir, aria, thirds, view){
     if(D.max>0) for(let r=0;r<D.ny;r++) for(let c=0;c<D.nx;c++){ const t=D.g[r*D.nx+c]/D.max; if(t<0.06) continue;
       marks+=`<rect x="${(c*D.cell).toFixed(1)}" y="${(r*D.cell).toFixed(1)}" width="${D.cell}" height="${D.cell}" fill="${ttDensityColour(t)}" fill-opacity="${Math.min(.9,.18+.8*Math.pow(t,.7)).toFixed(2)}"/>`; }
     marks+='</g>';
-  } else marks='<g class="an-fpm">'+items.map(k=>`<circle cx="${(k.sx*FP.LEN/100).toFixed(2)}" cy="${(k.sy*FP.WID/100).toFixed(2)}" r="1.8" fill="${k.hollow?'rgba(0,0,0,.25)':k.col}" stroke="${k.hollow?k.col:'#000'}" stroke-width="${k.hollow?.9:.45}"><title>${ssEsc(k.tip||'')}</title></circle>`).join('')+'</g>';
-  return `<svg class="an-fp" data-view="${view==='den'?'den':'loc'}" viewBox="0 0 ${FP.LEN} ${FP.WID}" role="img" aria-label="${ssEsc(aria+(view==='den'?' — density':''))}" style="width:100%;max-width:880px;display:block;margin:0 auto;background:#256e17;border-radius:10px">${FP.art({thirds:!!thirds})}`
+  } else marks='<g class="an-fpm">'+items.map(k=>`<circle cx="${(k.sx*FP.LEN/100).toFixed(2)}" cy="${(k.sy*FP.WID/100).toFixed(2)}" r="0.9" fill="${k.hollow?'rgba(0,0,0,.25)':k.col}" stroke="${k.hollow?k.col:'#000'}" stroke-width="${k.hollow?.5:.25}"><title>${ssEsc(k.tip||'')}</title></circle>`).join('')+'</g>';
+  return `<svg class="an-fp" data-view="${view==='den'?'den':'loc'}" viewBox="0 0 ${FP.LEN} ${FP.WID}" role="img" aria-label="${ssEsc(aria+(view==='den'?' — density':''))}" style="width:100%;display:block;margin:0 auto;background:#256e17;border-radius:10px">${FP.art({thirds:!!thirds})}`
     +`<text x="${FP.LEN/2}" y="6" text-anchor="middle" font-size="4" font-weight="800" fill="#fff" fill-opacity=".8" font-family="Barlow Condensed,sans-serif">${ssEsc(dir)} ▶</text>${marks}</svg>`;
 }
 // spot density on the full pitch (metres: LEN x WID): a Gaussian kernel summed on a grid — the shot map's ttDensity, at pitch scale
@@ -3105,7 +3428,7 @@ function anFpBox(id, items, dir, aria, thirds, what){
   AN_FPD[id]={items, dir, aria, thirds}; const v=AN_FPV[id]==='den'?'den':'loc';
   const b=(k,l)=>`<button type="button" class="${v===k?'on':''}" aria-pressed="${v===k}" data-fpv="${k}" onclick="anFpSet('${id}','${k}')">${l}</button>`;
   return `<div class="tt-filters an-fpsw" style="justify-content:center;margin-bottom:8px"><div class="tt-fg"><span>VIEW</span><div class="seg" role="group" aria-label="${ssEsc(what)} map view">${b('loc','Locations')}${b('den','Density')}</div></div></div>`
-    +`<div class="tt-pitchbox" data-fpbox="${id}">${anFullPitchSVG(items, dir, aria, thirds, v)}</div>`
+    +`<div class="tt-pitchbox an-fpbox" data-fpbox="${id}">${anFullPitchSVG(items, dir, aria, thirds, v)}</div>`
     +`<div class="dnote an-fpdn" style="text-align:center;${v==='den'?'':'display:none'}">${ssEsc('Density: the brighter and redder the area, the more '+what+' there — all '+items.length+' spots counted once each, whatever their colour.')}</div>`;
 }
 function anFpSet(id, v){
@@ -3117,16 +3440,35 @@ function anFpSet(id, v){
 if(typeof window!=='undefined') window.anFpSet=anFpSet;
 function anKeyHTML(pairs, id){ return '<div class="tt-key an-fpkey" style="flex-wrap:wrap;gap:4px 14px;justify-content:center;margin-top:8px'+(id&&AN_FPV[id]==='den'?';display:none':'')+'">'+pairs.map(p=>`<span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${p[0]};border:1px solid #000;vertical-align:-1px;margin-right:5px"></i>${ssEsc(p[1])}</span>`).join('')+'</div>'; }
 // Team Trends › scoring: WHERE POSSESSION WAS WON, for / against, across the selected games
-function ttSrcMapHTML(list, T, ag, n){
+// TT_SRCF = its filters: the sources switched OFF, and All | Scored | No score. They drive the dots, the Density view and the thirds in the note.
+let TT_SRCF={off:new Set(), res:'all'};
+function ttSrcSet(f, v){
+  if(f==='res') TT_SRCF.res=(v==='scored'||v==='missed')?v:'all';
+  else if(f==='src'){ if(TT_SRCF.off.has(v)) TT_SRCF.off.delete(v); else TT_SRCF.off.add(v); }
+  else if(f==='all') TT_SRCF.off.clear();
+  const el=ssEl('ttSrcMap'); if(!el||!TT_LAST||!TT_VIEW) return;
+  const a=document.activeElement, sel=a&&el.contains(a)&&a.dataset&&a.dataset.srcf?'[data-srcf="'+a.dataset.srcf+'"]'+(a.dataset.srcv!=null?'[data-srcv="'+String(a.dataset.srcv).replace(/"/g,'\\"')+'"]':''):'';
+  el.outerHTML=ttSrcMapHTML(TT_VIEW.S.srcs, TT_LAST.team, TT_SIDE==='against', TT_LAST.n);
+  if(sel){ const b=ssEl('ttSrcMap').querySelector(sel); if(b){ try{ b.focus({preventScroll:true}); }catch(_){ } } }
+}
+function ttSrcMapHTML(list, T, ag, n, F){
   const FP=anFP(); if(!FP) return '';
-  const who=ag?'the opposition':T, loc=list.filter(k=>k.x!=null), miss=list.length-loc.length;
+  F=F||TT_SRCF;
+  const who=ag?'the opposition':T, all=list.filter(k=>k.x!=null), miss=list.length-all.length;
+  const colOf=v=>(AN_SRC_COL.find(c=>c[0]===v)||['','#9ca3af'])[1], present=AN_SRC_COL.map(c=>c[0]).filter(v=>all.some(k=>k.source===v)).concat([...new Set(all.map(k=>k.source))].filter(v=>!AN_SRC_COL.some(c=>c[0]===v)));
+  const loc=all.filter(k=>!F.off.has(k.source)&&(F.res==='all'||(F.res==='scored')===!!k.scored)), filtered=loc.length!==all.length;
   if(!list.length) return `<div class="tt-card tt-empty" id="ttSrcMap">n/a — no shot-source tags for ${ssEsc(who)} in ${n===1?'this game':'these '+n+' games'}.</div>`;
-  if(!loc.length) return `<div class="tt-card tt-empty" id="ttSrcMap">No source has a spot on the pitch yet in ${n===1?'this game':'these '+n+' games'} (${list.length} source tag${list.length===1?'':'s'}). Spots are added in Code Room: the 📍 pop-up as you tag, or 📍 Locate › Sources. A kickout source takes its kickout’s landing (📍 Locate › Kickouts).</div>`;
-  const items=loc.map(k=>{ const p=FP.toScreen(k.x, k.y, false); return {sx:p.sx, sy:p.sy, col:(AN_SRC_COL.find(c=>c[0]===k.source)||['','#9ca3af'])[1], hollow:!k.scored, tip:k.source+' · '+(k.scored?'ended in a score':'a shot, no score')+' · won '+FP.metres(k.y)+' m from their own goal'+(k.fromKo?' (where the kickout landed)':'')}; });
+  if(!all.length) return `<div class="tt-card tt-empty" id="ttSrcMap">No source has a spot on the pitch yet in ${n===1?'this game':'these '+n+' games'} (${list.length} source tag${list.length===1?'':'s'}). Spots are added in Code Room: the 📍 pop-up as you tag, or 📍 Locate › Sources. A kickout source takes its kickout’s landing (📍 Locate › Kickouts).</div>`;
+  const rb=(v,l)=>`<button type="button" data-srcf="res" data-srcv="${v}" class="${F.res===v?'on':''}" aria-pressed="${F.res===v}">${l}</button>`;
+  const filt='<div class="tt-filters an-srcf"><div class="tt-fg"><span>WON FROM</span><div class="chips" role="group" aria-label="Show or hide each source">'
+    +present.map(v=>`<button type="button" class="chip${F.off.has(v)?'':' on'}" style="--tc:${colOf(v)}" data-srcf="src" data-srcv="${ssEsc(v)}" aria-pressed="${F.off.has(v)?'false':'true'}">${ssEsc(v)} · ${all.filter(k=>k.source===v).length}</button>`).join('')
+    +(F.off.size?'<button type="button" class="chip" data-srcf="all">Show all</button>':'')+'</div></div>'
+    +`<div class="tt-fg"><span>ENDED IN</span><div class="seg" role="group" aria-label="Scored or not">${rb('all','All')}${rb('scored','A score')}${rb('missed','No score')}</div></div></div>`;
+  const items=loc.map(k=>{ const p=FP.toScreen(k.x, k.y, false); return {sx:p.sx, sy:p.sy, col:colOf(k.source), hollow:!k.scored, tip:k.source+' · '+(k.scored?'ended in a score':'a shot, no score')+' · won '+FP.metres(k.y)+' m from their own goal'+(k.fromKo?' (where the kickout landed)':'')}; });
   const by=z=>loc.filter(k=>FP.thirdOf(k.y)===z), cell=L=>L.length?L.filter(k=>k.scored).length+' / '+L.length:'–';
-  return `<div class="tt-card" id="ttSrcMap">${anFpBox('ttSrcMap', items, (ag?'OPPOSITION':T.toUpperCase())+' ATTACKING', 'Where possession was won before each shot, '+who+' attacking left to right', false, 'possessions were won')}`
-    +anKeyHTML(AN_SRC_COL.filter(c=>loc.some(k=>k.source===c[0])).map(c=>[c[1], c[0]]).concat([['#9ca3af','● filled = ended in a score · ○ hollow = a shot, no score']]), 'ttSrcMap')
-    +`<div class="dnote" id="ttSrcNote">${ssEsc(loc.length+' of the '+list.length+' tagged sources have a spot'+(miss?' ('+miss+' do not)':'')+'. Scores / shots from possessions won in the attacking third '+cell(by('ATTACKING THIRD'))+' · middle third '+cell(by('MIDDLE THIRD'))+' · defensive third '+cell(by('DEFENSIVE THIRD'))+' (thirds change at the 45 m lines).')}</div></div>`;
+  return `<div class="tt-card" id="ttSrcMap">${filt}${anFpBox('ttSrcMap', items, (ag?'OPPOSITION':T.toUpperCase())+' ATTACKING', 'Where possession was won before each shot, '+who+' attacking left to right', false, 'possessions were won')}`
+    +anKeyHTML([['#9ca3af','● filled = ended in a score · ○ hollow = a shot, no score · the colours are the WON FROM buttons above']], 'ttSrcMap')
+    +`<div class="dnote" id="ttSrcNote">${ssEsc(all.length+' of the '+list.length+' tagged sources have a spot'+(miss?' ('+miss+' do not)':'')+(filtered?' · '+loc.length+' shown after the filters, and the thirds count those':'')+'. Scores / shots from possessions won in the attacking third '+cell(by('ATTACKING THIRD'))+' · middle third '+cell(by('MIDDLE THIRD'))+' · defensive third '+cell(by('DEFENSIVE THIRD'))+' (thirds change at the 45 m lines).')}</div></div>`;
 }
 // Team Trends › turnovers: the SPOTS of the turnovers behind the Won | Lost switch
 function tvSpotsHTML(R, V){
@@ -3488,6 +3830,480 @@ function ttMapSectionHTML(V, F, o){
     +`<div class="dnote tt-locnote">${ssEsc(V.locNote)}</div></div>`
     +`<aside class="tt-card tt-ins" aria-live="polite">${ttInsightsHTML(V.insights, S.shots.length-S.located)}</aside></div>`;
 }
+// ═══════════════════════════════════════════════════════════════
+//  TEAM TRENDS — STEP 1 ADDITIONS (Barry, 9 Dec 2026)
+//  Attacking: Left / Centre / Right totals under the Shooting Zones pitch (Left = Zones 1·4·7, Centre = 2·5·8,
+//  Right = 3·6·9), CONVERSION BY SHOT TYPE, and GAME BY GAME (every shot, by what happened to it — anything not
+//  scored is a miss: wide, short, blocked, saved, post). Kickouts: each length's share on its card, GOALKEEPER
+//  HEAD-TO-HEAD and GAME BY GAME. Defending: TACKLES BY PERIOD.
+//  One small-sample rule everywhere (AN_FEW): fewer than 10 → the count only, in grey, no percentage and no bar.
+//  Scored / won / lost are drawn in fixed colours, never the team's own.
+// ═══════════════════════════════════════════════════════════════
+const AN_FEW=10;
+const AN_COL={scored:'#22c55e', wide:'#f5a623', short:'#4fc3f7', blocked:'#ef4444', saved:'#a78bfa', post:'#9a9aa8', other:'#5b6170', won:'#22c55e', lost:'#5b6170', neg:'#ef4444', S:'#4fc3f7', M:'#f5a623', L:'#a78bfa', X:'#5b6170', a:'#4fc3f7', b:'#f5a623'};
+function anFew(n){ return !(n>=AN_FEW); }
+function anPctOr(n, d){ return anFew(d)?'–':ttPctTxt(ovPct(n, d)); }
+// ▶ the clips behind a figure: a list kept by key (re-made on every draw); the click opens the clip player on it
+const AN_WATCH=new Map();
+function anWatchKeep(key, list, kind){ AN_WATCH.set(key, {list:list||[], kind:kind||'shot'}); return (list||[]).some(k=>cpClip(k)); }
+function anWatchBtn(key, list, label, kind){
+  if(!list||!list.length) return '';
+  const has=anWatchKeep(key, list, kind);
+  return `<button type="button" class="tt-btn an-watch" data-act="an-watch" data-k="${ssEsc(key)}"${has?'':' disabled aria-disabled="true" title="'+CP_NOVIDEO+'"'} aria-label="${ssEsc('Watch '+label)}">▶ ${list.length}</button>`;
+}
+function anWatchGo(el){
+  const w=el&&el.dataset?AN_WATCH.get(el.dataset.k):null; if(!w||el.disabled) return false;
+  const v=w.list.filter(k=>cpClip(k)); if(!v.length) return false;
+  return cpOpen(w.kind, v[0], el, v);
+}
+// a game's label under a chart column: opponent · result and score · date
+function anGameLab(m){
+  const d=ssIsoDate(m&&m.date), sc=x=>x.g+'-'+String(x.p).padStart(2,'0');
+  return {opp:(m&&m.opp)||'Unknown', res:m&&m.data?m.res:'', score:m&&m.data?sc(m.team)+' to '+sc(m.opposition):'', date:d?(+d.slice(8,10))+' '+OV_MONTHS[+d.slice(5,7)-1].slice(0,3):''};
+}
+const AN_RES_COL={W:'#22c55e', L:'#ef4444', D:'#a0a0ae'};
+// One chart for all of them. cols = [{l1, l2, l2col, l3, top, segs:[{v, col, name, key}], vals:[…]}]
+//   segs = a stacked bar (bottom first); a seg with a key is a button that opens its clips
+//   o.lines = [{name, col, get:col=>value|null, avg, suffix}] drawn over the columns (o.lineOnly: no bars)
+//   o.avg = {v, txt} a dashed line across; o.sep = a faint upright after that many columns; o.fmt = the number in a block
+function anChartSVG(cols, W, o){
+  o=o||{}; W=Math.max(280, Math.round(W||760)); const n=cols.length; if(!n) return '';
+  const small=W<560, H=o.H||(small?280:360), mL=38, mR=12, mT=34, mB=small?56:64, pw=W-mL-mR, ph=H-mT-mB, band=pw/n;
+  const fmt=o.fmt||(v=>String(v));
+  let hi=0; cols.forEach(c=>{ hi=Math.max(hi, (c.segs||[]).reduce((s,x)=>s+(x.v||0),0)); (o.lines||[]).forEach(L=>{ const v=L.get(c); if(v!=null) hi=Math.max(hi, v); }); });
+  if(o.avg&&o.avg.v!=null) hi=Math.max(hi, o.avg.v);
+  const ax=o.pct?{top:100, step:20}:ttNice(hi), X=i=>mL+(i+.5)*band, Y=v=>mT+ph-(v/ax.top)*ph, bw=Math.max(10, Math.min(o.bw||110, band*0.62));
+  let h=`<svg class="tt-trend an-chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="${ssEsc(o.aria||'')}">`;
+  for(let v=0; v<=ax.top+1e-9; v+=ax.step) h+=`<line class="tt-grid" x1="${mL}" x2="${W-mR}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text class="tt-ax" x="${mL-7}" y="${(Y(v)+4).toFixed(1)}" text-anchor="end">${v}${o.pct?'%':''}</text>`;
+  if(o.axis) h+=`<text class="tt-ax tt-axt" x="4" y="${mT-16}">${ssEsc(o.axis)}</text>`;
+  if(o.sep) h+=`<line class="tt-grid" x1="${(mL+o.sep*band).toFixed(1)}" x2="${(mL+o.sep*band).toFixed(1)}" y1="${mT-8}" y2="${H-8}" stroke-dasharray="3 5"/>`;
+  const every=Math.max(1, Math.ceil((small?46:58)/band)), chars=Math.max(3, Math.floor(band*every/(small?6.4:7.2)));
+  cols.forEach((c,i)=>{ const x=X(i); let acc=0;
+    if(!o.lineOnly) (c.segs||[]).forEach(s=>{ if(!s.v) return; const y1=Y(acc+s.v), hh=Y(acc)-y1; acc+=s.v;
+      const lab=hh>=15&&bw>=24?`<text class="an-seg" x="${x.toFixed(1)}" y="${(y1+hh/2+4.5).toFixed(1)}" text-anchor="middle">${ssEsc(fmt(s.v)+(s.tag&&bw>=84&&hh>=15?' '+s.tag:''))}</text>`:'';
+      const rect=`<rect x="${(x-bw/2).toFixed(1)}" y="${(y1+.8).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, hh-1.6).toFixed(1)}" rx="2" fill="${s.col}"/>`;
+      h+=s.key?`<g class="an-blk" data-act="an-watch" data-k="${ssEsc(s.key)}" tabindex="0" role="button" aria-label="${ssEsc((c.l1||'')+': '+fmt(s.v)+' '+(s.name||'')+' — watch the clips')}">${rect}${lab}<title>${ssEsc(fmt(s.v)+' '+(s.name||'')+' — click for the clips')}</title></g>`
+        :`<g>${rect}${lab}<title>${ssEsc(fmt(s.v)+' '+(s.name||''))}</title></g>`; });
+    if(c.na) h+=`<text class="tt-ax tt-na" x="${x.toFixed(1)}" y="${(mT+ph/2).toFixed(1)}" text-anchor="middle">n/a</text>`;
+    if(c.top&&!o.lineOnly) h+=`<text class="an-top${band<70?' sm':''}" x="${x.toFixed(1)}" y="${(Y(acc)-8).toFixed(1)}" text-anchor="middle">${ssEsc(band<84&&c.topShort!=null?c.topShort:c.top)}</text>`;
+    if(i%every===(n-1)%every){ const nm=String(c.l1||''), t=nm.length>chars?nm.slice(0,Math.max(2,chars-1)).trim()+'…':nm;
+      h+=`<text class="tt-ax tt-xl" x="${x.toFixed(1)}" y="${H-mB+18}" text-anchor="middle">${ssEsc(t)}</text>`
+        +(c.l2&&band>=92?`<text class="an-res" x="${x.toFixed(1)}" y="${H-mB+33}" text-anchor="middle" fill="${c.l2col||'#a0a0ae'}">${ssEsc(c.l2)}</text>`:c.l2short?`<text class="an-res" x="${x.toFixed(1)}" y="${H-mB+33}" text-anchor="middle" fill="${c.l2col||'#a0a0ae'}">${ssEsc(c.l2short)}</text>`:'')
+        +(c.l3?`<text class="tt-ax" x="${x.toFixed(1)}" y="${H-mB+(c.l2||c.l2short?48:33)}" text-anchor="middle">${ssEsc(c.l3)}</text>`:''); }
+  });
+  if(o.avg&&o.avg.v!=null){ const y=Y(o.avg.v).toFixed(1); h+=`<line class="an-avg" x1="${mL}" x2="${W-mR}" y1="${y}" y2="${y}"/><text class="an-avgt" x="${mL+6}" y="${(+y-6).toFixed(1)}">${ssEsc(o.avg.txt||'')}</text>`; }
+  (o.lines||[]).forEach((L,li)=>{ let d='', pen=false, dots='';
+    cols.forEach((c,i)=>{ const v=L.get(c); if(v==null){ pen=false; return; } const x=X(i)+(o.lineOnly?0:(L.dx||0)), y=Y(v);
+      d+=(pen?'L':'M')+x.toFixed(1)+' '+y.toFixed(1); pen=true;
+      const top=o.lineOnly?Math.max.apply(null, (o.lines||[]).map(q=>{ const u=q.get(c); return u==null?-Infinity:u; })):v, below=o.lineOnly?(v<top||(v===top&&li>0&&(o.lines||[]).slice(0,li).some(q=>q.get(c)===v))):!!L.below;
+      dots+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${o.lineOnly?5.5:4.5}" style="fill:${o.lineOnly?L.col:'var(--panel)'};stroke:${o.lineOnly?'var(--panel)':L.col};stroke-width:${o.lineOnly?1.5:2}"/>`
+        +`<text class="an-lv" x="${x.toFixed(1)}" y="${(y+(below?21:-11)).toFixed(1)}" text-anchor="middle" style="fill:${L.col}">${ssEsc((L.fmt||fmt)(v))}</text>`; });
+    if(L.avg!=null) h+=`<line x1="${mL}" x2="${W-mR}" y1="${Y(L.avg).toFixed(1)}" y2="${Y(L.avg).toFixed(1)}" style="stroke:${L.col};stroke-opacity:.6;stroke-width:1.5" stroke-dasharray="6 6"/>`;
+    h+=`<path d="${d}" style="fill:none;stroke:${L.col};stroke-width:${o.lineOnly?3:2}"${L.dash?' stroke-dasharray="7 6"':''} stroke-linejoin="round"/>`+dots; });
+  return h+'</svg>';
+}
+function anKeyRow(pairs, extra){ return '<div class="tt-key an-key">'+pairs.map(p=>`<span><i class="an-sw" style="background:${p[0]}"></i>${ssEsc(p[1])}</span>`).join('')+(extra||'')+'</div>'; }
+function anRead(txt){ return txt?`<p class="an-read">${ssEsc(txt)}</p>`:''; }
+
+// ── Attacking: Left / Centre / Right, added up from the zones (never from the locations a second time) ──
+const TT_CHANNELS=[['LEFT',[1,4,7]],['CENTRE',[2,5,8]],['RIGHT',[3,6,9]]];
+function ttChannels(Zs){
+  return TT_CHANNELS.map(c=>{ const o={name:c[0], zones:c[1], shots:0, scores:0, pts:0, xp:0, xpShots:0, xpPts:0};
+    c[1].forEach(z=>{ const Z=Zs.zones[z-1]; ['shots','scores','pts','xp','xpShots','xpPts'].forEach(k=>{ o[k]+=Z[k]||0; }); });
+    return Object.assign(o, {pct:ovPct(o.scores, o.shots), diff:o.xpShots?o.xpPts-o.xp:null, few:anFew(o.shots)}); });
+}
+function ttChannelHTML(Zs){
+  if(!Zs||!Zs.zoned) return '';
+  const dc=d=>d==null?'na':d>=0.05?'pos':d<=-0.05?'neg':'';
+  return '<div class="tt-chan" role="table" aria-label="Shooting by channel">'+ttChannels(Zs).map(c=>
+    `<div role="row" class="${c.few?'few':''}"><span role="rowheader">${c.name}</span><small>Zones ${c.zones.join(' · ')}</small><b>${c.shots?(c.few?c.scores+' / '+c.shots:ttPctTxt(c.pct)):'–'}</b>`
+    +`<u>${c.shots?(c.few?'':c.scores+' / '+c.shots+' · ')+c.pts+' pt'+(c.pts===1?'':'s')+(c.diff==null?'':' · <i class="'+(c.few?'na':dc(c.diff))+'">'+ssEsc(mrSigned(c.diff))+' v xP</i>'):'no shots'}</u></div>`).join('')+'</div>';
+}
+
+// ── Attacking: conversion by shot type ──
+// From play: the tagged attempt. Dead ball: what kind it is (Free, Mark, 45, Sideline, Penalty) — every kind keeps its own
+// labelled row — grouped by what it was worth trying for: 1 point, 2 points or a goal. Nothing is inferred from distance.
+const TT_ST_GROUPS=[['P','FROM PLAY'],['D1','DEAD BALL · 1-POINT ATTEMPTS'],['D2','DEAD BALL · 2-POINT ATTEMPTS'],['DG','DEAD BALL · GOAL ATTEMPTS'],['DX','DEAD BALL · ATTEMPT NOT TAGGED']];
+function ttShotTypeOf(s){
+  if(!s.dead) return s.att==='1'?['P','Point attempt',1]:s.att==='2'?['P','Two-point attempt',2]:s.att==='G'?['P','Goal attempt',3]:['P','Attempt not tagged',9];
+  const d=s.deadType||'Dead ball', nm=d==='Dead ball'?'Other dead ball':d;
+  if(d==='Penalty') return ['DG','Penalty',1];
+  if(s.att==='2') return ['D2',d==='Free'?'Two-point free':nm+' (2-point)',1];
+  if(s.att==='G') return ['DG',nm+' (goal attempt)',2];
+  if(s.att==='1') return ['D1',nm,1];
+  return ['DX',nm,1];
+}
+function ttShotTypes(shots){
+  const mk=(g,label,ord)=>({g, label, ord, shots:0, scores:0, pts:0, xp:0, xpShots:0, xpPts:0, list:[]}), M=new Map();
+  const add=(o,s)=>{ o.shots++; if(s.v>0){ o.scores++; o.pts+=s.v; } if(s.xp!=null){ o.xp+=s.xp; o.xpShots++; o.xpPts+=s.v; } o.list.push(s); };
+  const fin=o=>Object.assign(o, {pct:ovPct(o.scores, o.shots), diff:o.xpShots?o.xpPts-o.xp:null, few:anFew(o.shots)});
+  const total=mk('','All shots',0);
+  (shots||[]).forEach(s=>{ const t=ttShotTypeOf(s), k=t[0]+'|'+t[1]; if(!M.has(k)) M.set(k, mk(t[0], t[1], t[2])); add(M.get(k), s); add(total, s); });
+  const groups=TT_ST_GROUPS.map(G=>{ const rows=[...M.values()].filter(r=>r.g===G[0]).sort((a,b)=>b.shots-a.shots||a.ord-b.ord||(a.label<b.label?-1:1)).map(fin);
+    const sub=mk(G[0],'Subtotal',0); rows.forEach(r=>r.list.forEach(s=>add(sub, s)));
+    return {k:G[0], name:G[1], rows, sub:fin(sub)}; }).filter(g=>g.rows.length);
+  const big=[].concat.apply([], groups.map(g=>g.rows)).filter(r=>!r.few&&r.diff!=null), up=big.slice().sort((a,b)=>b.diff-a.diff)[0], dn=big.slice().sort((a,b)=>a.diff-b.diff)[0];
+  const pts=v=>Math.abs(v).toFixed(1)+' point'+(Math.abs(v).toFixed(1)==='1.0'?'':'s');
+  const read=[up&&up.diff>=0.5?up.label+': '+pts(up.diff)+' more than expected':'', dn&&dn.diff<=-0.5&&dn!==up?dn.label+': '+pts(dn.diff)+' fewer than expected':''].filter(Boolean).join(' · ');
+  return {groups, total:fin(total), read};
+}
+function ttShotTypeHTML(ST, who){
+  if(!ST.total.shots) return '<div class="tt-card tt-empty">n/a — no shots in these games.</div>';
+  const dc=d=>d==null?'na':d>=0.05?'pos':d<=-0.05?'neg':'';
+  const row=(r, cls, key)=>{ const few=r.few&&cls!=='tot';
+    return `<div class="an-st ${cls?'st-'+cls:''}${few?' st-few':''}" role="row"><div role="rowheader">${ssEsc(r.label)}</div><div role="cell">${r.shots}</div>`
+      +`<div role="cell" class="an-bar" aria-hidden="true">${few||cls==='tot'?'':`<i style="width:${(r.pct||0).toFixed(1)}%"></i>`}</div>`
+      +`<div role="cell"><b>${few?'–':ttPctTxt(r.pct)}</b></div><div role="cell">${r.scores} / ${r.shots}</div><div role="cell">${r.pts}</div>`
+      +`<div role="cell">${r.xpShots?r.xp.toFixed(1):'n/a'}</div><div role="cell" class="${few?'':dc(r.diff)}"><b>${r.diff==null?'n/a':ssEsc(mrSigned(r.diff))}</b></div>`
+      +`<div role="cell">${key?anWatchBtn(key, r.list, r.label+' shots', 'shot'):''}</div></div>`; };
+  let h='<div class="tt-card an-stcard">'+anRead(ST.read)+'<div class="an-scroll"><div class="an-sttab" role="table" aria-label="Conversion by shot type">'
+    +'<div class="an-st st-hd" role="row"><div role="columnheader">SHOT TYPE</div><div role="columnheader">SHOTS</div><div></div><div role="columnheader">% SCORED</div><div role="columnheader">SCORES / SHOTS</div><div role="columnheader">POINTS</div><div role="columnheader">xP</div><div role="columnheader">POINTS − xP</div><div role="columnheader">CLIPS</div></div>';
+  ST.groups.forEach(g=>{ h+=`<div class="an-st st-grp" role="row"><div role="rowheader">${ssEsc(g.name)}</div></div>`+g.rows.map((r,i)=>row(r, '', 'st:'+g.k+':'+i)).join('')+(g.rows.length>1?row(g.sub, 'sub', ''):''); });
+  h+=row(ST.total, 'tot', '')+'</div></div>';
+  const part=ST.total.xpShots<ST.total.shots;
+  return h+`<div class="dnote">${ssEsc('Every shot of '+who+' is in exactly one row. From play, the row is the tagged attempt; a dead ball keeps its own kind (free, mark, 45, sideline, penalty) under what it was an attempt at. Within a group the most-used type is first — never ranked by %. % scored = any score ÷ shots. Points − xP compares the points from the shots that have an expected-points value with that value'+(part?' ('+ST.total.xpShots+' of '+ST.total.shots+' shots have one)':'')+'. Fewer than '+AN_FEW+' shots: the count only, in grey, with no percentage and no bar. ▶ plays the clips.')}</div></div>`;
+}
+
+// ── Attacking: game by game — every shot, by what happened to it ──
+const TT_OUTS=[['scored','Scored'],['wide','Wide'],['short','Short'],['blocked','Blocked'],['saved','Saved'],['post','Post'],['other','Other miss']];
+function ttShotOut(s){
+  if(s.v>0) return 'scored';
+  const K=ssUC(s.out);
+  return /WIDE|(^|[^0-9])45([^0-9]|$)/.test(K)?'wide':/SHORT/.test(K)?'short':/BLOCK/.test(K)?'blocked':/SAVE/.test(K)?'saved':/WOODWORK|POST/.test(K)?'post':'other';
+}
+function ttGameOutcomes(R, S){
+  const games=S.per.map(p=>{ const m=R.gameOf.get(p.id), list=S.shots.filter(s=>s.gid===p.id), by={}; TT_OUTS.forEach(o=>{ by[o[0]]=[]; });
+    list.forEach(s=>by[ttShotOut(s)].push(s));
+    return {id:p.id, m, shots:list.length, scores:by.scored.length, by}; });
+  const withShots=games.filter(g=>g.shots>0), tot={}; TT_OUTS.forEach(o=>{ tot[o[0]]=games.reduce((s,g)=>s+g.by[o[0]].length,0); });
+  const missed=TT_OUTS.slice(1).reduce((s,o)=>s+tot[o[0]],0), top=TT_OUTS.slice(1).map(o=>[o[1], tot[o[0]]]).sort((a,b)=>b[1]-a[1])[0];
+  return {games, n:withShots.length, tot, missed, avg:withShots.length?withShots.reduce((s,g)=>s+g.scores,0)/withShots.length:null,
+    read:missed&&top&&top[1]?top[0]+' is the most common miss: '+top[1]+' of the '+missed+' missed shot'+(missed===1?'':'s')+'.':''};
+}
+function ttGameOutcomesHTML(GO, W, who){
+  if(!GO.n) return '<div class="tt-card tt-empty">n/a — no shots in these games.</div>';
+  const cols=GO.games.map(g=>{ const L=anGameLab(g.m);
+    return {l1:L.opp, l2:L.res?L.res+' '+L.score:'', l2short:L.res, l2col:AN_RES_COL[L.res], l3:L.date, na:!g.shots,
+      top:g.shots?g.shots+' shots · '+ttPctTxt(ovPct(g.scores, g.shots)):'', topShort:g.shots?ttPctTxt(ovPct(g.scores, g.shots)):'',
+      segs:TT_OUTS.map(o=>{ const key='gb:'+g.id+':'+o[0]; if(g.by[o[0]].length) anWatchKeep(key, g.by[o[0]], 'shot'); return {v:g.by[o[0]].length, col:AN_COL[o[0]], name:o[1].toLowerCase(), tag:o[0]==='scored'?'scored':o[1].toLowerCase(), key}; })}; });
+  const used=TT_OUTS.filter(o=>GO.tot[o[0]]>0);
+  return '<div class="tt-card"><h3 class="an-ct">Every shot, by what happened to it</h3>'+anRead(GO.read)
+    +'<div class="tt-chart">'+anChartSVG(cols, W, {aria:'Every shot by outcome, game by game, oldest on the left', axis:'SHOTS', avg:{v:GO.avg, txt:'avg '+GO.avg.toFixed(1)+' scores'}})+'</div>'
+    +anKeyRow(used.map(o=>[AN_COL[o[0]], o[1]]), '<span><i class="an-sw ln"></i>Average scores per game</span>')
+    +`<div class="dnote">${ssEsc('One bar per game of '+who+', oldest on the left; the bar’s height is the shots taken. Anything not scored is a miss — wide (out for a 45 included), short, blocked, saved or off the post — read from the shot’s tagged outcome; a miss with no such outcome is “Other miss”. Above each bar: shots and % scored. Click a block for its clips.')}</div></div>`;
+}
+
+// ── Kickouts: goalkeeper head-to-head ── the takers named on T's own kickouts ('Kickout Taken By', else the kickout row's first player)
+function tkKeepers(T, used, bundleOf){
+  const M=new Map(); let untagged=0, total=0;
+  (used||[]).forEach(r=>{ const b=bundleOf(r.g.id), KI=(b&&typeof cohKoIndexCached==='function')?cohKoIndexCached(b.events, b.meta):null;
+    r.K.kos.forEach(k=>{ if(k.team!==T) return; total++;
+      const info=KI&&k.e?KI.get(k.e):null, name=String((k.e&&ssLblCI(k.e,['Kickout Taken By']))||(info&&info.takenBy)||'').trim(), key=name?pyKey(name):'';
+      if(!key){ untagged++; return; }
+      let o=M.get(key); if(!o){ o={key, names:{}, games:new Map(), n:0, won:0, len:{S:{n:0,won:0}, M:{n:0,won:0}, L:{n:0,won:0}}, list:[]}; M.set(key, o); }
+      o.names[name]=(o.names[name]||0)+1; o.games.set(r.g.id, r.m); o.n++; if(k.won) o.won++; o.list.push(k);
+      if(k.len&&o.len[k.len]){ o.len[k.len].n++; if(k.won) o.len[k.len].won++; } }); });
+  const rows=[...M.values()].map(o=>Object.assign(o, {name:pyBestName(o.names), opps:[...o.games.values()].map(m=>m.opp)})).sort((a,b)=>b.n-a.n||(a.name<b.name?-1:1));
+  return {rows, untagged, total};
+}
+function tkH2HHTML(KP, T){
+  if(!KP||!KP.total) return '<div class="tt-card tt-empty">n/a — no own kickouts in these games.</div>';
+  if(KP.rows.length<2) return `<div class="tt-card tt-empty">${ssEsc(KP.rows.length?'Only one kickout taker is named in these games ('+KP.rows[0].name+', '+KP.rows[0].n+' kickout'+(KP.rows[0].n===1?'':'s')+'), so there is nobody to compare him with. His figures are on the PLAYERS tab.':'No kickout in these games has its taker named, so the goalkeepers cannot be compared. The taker is set in Code Room (Kickout Taken By).')}</div>`;
+  const A=KP.rows[0], B=KP.rows[1], col=[AN_COL.a, AN_COL.b];
+  const side=(k, n, d, c, bar)=>{ const few=anFew(d);
+    return `<div class="an-h2s ${k}${few?' few':''}"><b>${few?'–':ttPctTxt(ovPct(n, d))}</b><small>${n} / ${d}</small>${bar?`<div class="an-h2t" aria-hidden="true">${few?'':`<i style="width:${(ovPct(n,d)||0).toFixed(1)}%;background:${c}"></i>`}</div>`:'<div class="an-h2sp"></div>'}</div>`; };
+  const who=(o, k, c)=>`<div class="an-h2n ${k}">${typeof cohPlayerBadgeHTML==='function'?cohPlayerBadgeHTML(T, o.name, {cls:'an-h2b', color:c}):''}<div><b>${ssEsc(o.name)}</b><small>${o.games.size} game${o.games.size===1?'':'s'} · ${o.n} kickout${o.n===1?'':'s'}</small><small>${ssEsc('v '+o.opps.join(', '))}</small></div></div>`;
+  const line=(lab, f, bar)=>{ const a=f(A), b=f(B); return side('l', a[0], a[1], col[0], bar)+`<div class="an-h2l">${lab}</div>`+side('r', b[0], b[1], col[1], bar); };
+  let h='<div class="tt-card"><div class="an-h2h">'+who(A,'l',col[0])+'<div></div>'+who(B,'r',col[1])
+    +'<div class="an-h2g">RESULTS — MORE IS BETTER</div>'+line('RETAINED %', o=>[o.won, o.n], 1)
+    +[['S','SHORT'],['M','MEDIUM'],['L','LONG']].map(l=>line(l[1]+' WON %', o=>[o.len[l[0]].won, o.len[l[0]].n], 1)).join('')
+    +'<div class="an-h2g">HOW HE KICKED — A CHOICE, NOT A SCORE</div>'
+    +[['S','SHORT'],['M','MEDIUM'],['L','LONG']].map(l=>line('KICKED '+l[1], o=>[o.len[l[0]].n, o.n], 0)).join('')+'</div>';
+  const others=KP.rows.length-2;
+  return h+`<div class="dnote">${ssEsc('The two takers with the most kickouts of '+T+' in these games'+(others>0?' ('+others+' other'+(others===1?' is':'s are')+' named — all of them are on the PLAYERS tab)':'')+'. A kickout counts for the player named as taking it (Kickout Taken By, set in Code Room; in a Sportscode game, the first player on the kickout row)'+(KP.untagged?'; '+KP.untagged+' of the '+KP.total+' own kickouts have no taker named and are in neither column':'')+'. Each keeper’s games are named under him, because who he faced matters. RESULTS have bars — more is better. HOW HE KICKED has none — it is a choice, not a score. Fewer than '+AN_FEW+' kickouts of a kind: the count only, in grey.')}</div></div>`;
+}
+
+// ── Kickouts: game by game ──
+function tkGames(R, V){
+  const T=R.team, flip=V.flip;
+  const games=R.own.per.map(p=>{ const m=R.gameOf.get(p.id), own=R.own.kos.filter(k=>k.gid===p.id), opp=R.opp.kos.filter(k=>k.gid===p.id), cur=flip?opp:own;
+    const len={}; ['S','M','L','X'].forEach(l=>{ len[l]=cur.filter(k=>(k.len||'X')===l); });
+    return {id:p.id, m, cur, len, curWon:cur.filter(k=>tkWon(k, flip)).length, own:own.length, ownWon:own.filter(k=>k.won).length, opp:opp.length, oppWon:opp.filter(k=>!k.won).length}; });
+  const pct=(a,b)=>b?a/b*100:null, sum=f=>games.reduce((s,g)=>s+f(g),0);
+  return {games, ownAvg:pct(sum(g=>g.ownWon), sum(g=>g.own)), oppAvg:pct(sum(g=>g.oppWon), sum(g=>g.opp)), any:sum(g=>g.own+g.opp)>0};
+}
+function tkGamesHTML(KG, R, V, W){
+  if(!KG.any) return '<div class="tt-card tt-empty">n/a — no kickouts in these games.</div>';
+  const T=R.team, opp=V.flip, lens=[['S','Short'],['M','Medium'],['L','Long'],['X','No length']];
+  const lab=g=>{ const L=anGameLab(g.m); return {l1:L.opp, l2:L.res?L.res+' '+L.score:'', l2short:L.res, l2col:AN_RES_COL[L.res], l3:L.date}; };
+  const c1=KG.games.map(g=>Object.assign(lab(g), {na:!g.cur.length, top:g.cur.length?g.cur.length+' · '+ttPctTxt(ovPct(g.curWon, g.cur.length))+' won':'', topShort:g.cur.length?ttPctTxt(ovPct(g.curWon, g.cur.length)):'',
+    segs:lens.map(l=>{ const key='kg:'+g.id+':'+l[0]; if(g.len[l[0]].length) anWatchKeep(key, g.len[l[0]], 'ko'); return {v:g.len[l[0]].length, col:AN_COL[l[0]], name:l[1].toLowerCase()+' kickouts', key}; })}));
+  const c2=KG.games.map(g=>Object.assign(lab(g), {own:g.own?g.ownWon/g.own*100:null, opp:g.opp?g.oppWon/g.opp*100:null}));
+  const usedLens=lens.filter(l=>KG.games.some(g=>g.len[l[0]].length)), p=v=>Math.round(v)+'%', w2=(typeof window!=='undefined'&&window.innerWidth<=900)?W:Math.max(280, Math.floor((W-60)/2));
+  return '<div class="an-two"><div class="tt-card">'+`<h3 class="an-ct">${opp?'Opposition':'Own'} kickouts — where they went</h3>`
+    +'<div class="tt-chart">'+anChartSVG(c1, w2, {aria:(opp?'Opposition':'Own')+' kickouts by length, game by game', axis:'KOs', bw:70})+'</div>'
+    +anKeyRow(usedLens.map(l=>[AN_COL[l[0]], l[1]]), '<span>Above each bar: taken · % won'+(opp?' by '+ssEsc(T):'')+'</span>')
+    +`<div class="dnote">${ssEsc('How the kickout plan changed from one opponent to the next. Follows the Own / Opposition switch. Click a block for its clips.')}</div></div>`
+    +'<div class="tt-card"><h3 class="an-ct">The kickout battle — % won</h3>'
+    +'<div class="tt-chart">'+anChartSVG(c2, w2, {aria:'Kickout win % game by game: own kickouts won, and opposition kickouts won by '+T, pct:true, lineOnly:true, fmt:p,
+      lines:[{name:'own', col:AN_COL.won, get:c=>c.own, avg:KG.ownAvg}, {name:'opp', col:AN_COL.b, get:c=>c.opp, avg:KG.oppAvg}]})+'</div>'
+    +anKeyRow([[AN_COL.won,'Own kickouts won'],[AN_COL.b,'Opposition kickouts won by '+T]], '<span><i class="an-sw ln"></i>Each line’s average over these games</span>')
+    +`<div class="dnote">${ssEsc('Both lines are read from '+T+'’s side, so higher is better on both. The same counts as the OVERALL KO WIN % and OPP KO WIN % cards.')}</div></div></div>`;
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  TEAM TRENDS › TEMPO & EFFICIENCY — STEP 3: THE ATTACKS FUNNEL (Barry, 10 Dec 2026)
+//  Possessions → Attacks → Attacks that got a shot → Attacks that got a score. EACH ATTACK COUNTS ONCE (an attack with two
+//  shots is one attack with a shot), so every step is a true share of the one before. The opposition's funnel sits beside
+//  the team's. A shot that is in no ATTACKS row is never made into an attack: it is counted on its own line under the funnel.
+//  A shot belongs to an attack of its own team when the two rows overlap in time (a shot row starts before the kick, so its
+//  start alone is not enough); with two candidates, the attack that ends nearest the shot's end.
+//  Games with no ATTACKS row for either team are left out and named. Attacks = the "<TEAM> ATTACKS" rows, as the Overview counts.
+// ═══════════════════════════════════════════════════════════════
+const TP_COL={score:'#22c55e', shot:'#f5a623', none:'#5b6170', att:'#4fc3f7'};   // fixed colours, never the team's own (a green team would read as 'scored')
+// STEP 4 — TEMPO BANDS (Barry, 10 Dec 2026): Quick 0–25 s, Medium 26–50 s, Slow 51 s and over — the Mayo Dashboard's bands
+const TP_BANDS=[['q','Quick','0–25 s'],['m','Medium','26–50 s'],['s','Slow','51 s +']], TP_BCOL={q:'#4fc3f7', m:'#a78bfa', s:'#f5a623'};
+function tpBandOf(secs){ return secs==null?null:secs<=25?'q':secs<=50?'m':'s'; }
+// a list of attack items → per band {att, shot, score, pts, g, two, one, L}, plus all timed ('all'), the untimed count and the average time
+function tpBands(list){
+  const mk=()=>({att:0, shot:0, score:0, pts:0, g:0, two:0, one:0, L:[]}), B={q:mk(), m:mk(), s:mk(), all:mk()}; let untimed=0, sum=0;
+  (list||[]).forEach(x=>{ if(!x.band){ untimed++; return; } sum+=x.secs;
+    [B[x.band], B.all].forEach(b=>{ b.att++; if(x.nShots) b.shot++; if(x.pts>0) b.score++; b.pts+=x.pts; b.g+=x.g; b.two+=x.two; b.one+=x.one; b.L.push(x); }); });
+  B.untimed=untimed; B.timed=B.all.att; B.avg=B.all.att?sum/B.all.att:null;
+  return B;
+}
+function tpSide(){ return {poss:0, possGames:0, att:0, shot:0, score:0, pts:0, shots:0, stray:0, strayScored:0, strayPts:0, L:{att:[], shot:[], score:[], noShot:[], stray:[]}}; }
+// one game → {coded, for, against}; `for` = T's attacks, `against` = the opposition's
+function tpGame(meta, events, T){
+  const H=ssUC(meta.homeTeam), A=ssUC(meta.awayTeam), O=T===H?A:H;
+  const giSup=(typeof cohGiSupersededFn==='function')?cohGiSupersededFn(events):()=>false, skip=e=>giSup(e)||(typeof cohGiIsCompanion==='function'&&cohGiIsCompanion(e));
+  const shots=ttGameShots(meta, events), S=mmStarts(meta, events), step=MM_IV[mmLevel(meta)].step;
+  const num=v=>typeof v==='number'&&isFinite(v);
+  const one=(X, V)=>{
+    const R=tpSide(), at=[], po=[];
+    events.forEach(e=>{ if(!e||skip(e)) return;
+      if(/\bATTACKS?\b/.test(ssUC(e.code))&&ssSideOf(e,X)) at.push({e, shots:[]});
+      else if(ssIsPoss(e)&&ssSideOf(e,X)){ R.poss++; if(num(e.start)) po.push(e); } });
+    R.possGames=R.poss?1:0;
+    const mine=shots.filter(s=>s.team===X), stray=[];
+    mine.forEach(s=>{ const a=num(s.e.start)?s.e.start:null, b=num(s.e.end)?s.e.end:a; if(a==null){ stray.push(s); return; }
+      let best=null, bd=Infinity;
+      at.forEach(x=>{ const xa=num(x.e.start)?x.e.start:null, xb=num(x.e.end)?x.e.end:xa; if(xa==null) return;
+        if(a<=xb+1&&b>=xa-1){ const d=Math.abs(xb-b); if(d<bd){ bd=d; best=x; } } });
+      if(best) best.shots.push(s); else stray.push(s); });
+    const item=(x)=>{ const e=x.e, k=mmClock(e, S), ends=[num(e.end)?e.end:e.start].concat(x.shots.map(s=>num(s.e.end)?s.e.end:s.e.start)).filter(num);
+      const st=num(e.start)?e.start:0, en=Math.max(st+8, ends.length?Math.max.apply(null, ends):st+8), pts=x.shots.reduce((s,q)=>s+(q.v||0),0);
+      const what=!x.shots.length?'No shot':pts>0?'Score'+(x.shots.length>1?' · '+x.shots.length+' shots':'')+' · '+x.shots.filter(q=>q.v>0).map(q=>q.out).join(', '):(x.shots.length>1?x.shots.length+' shots, no score':'Shot, no score')+' · '+x.shots.map(q=>q.out||'result n/a').join(', ');
+      // the clip: from the ATTACKS row's own start to the end of the attack or of its last shot (never under 8 seconds)
+      // STEP 4 — the attack's time: from the start of the TEAM POSSESSION row it sits in (the team won the ball) to the end of the
+      // ATTACKS row, in whole seconds. No possession row around it → not timed (never the row's own length: two clocks in one table)
+      let secs=null;
+      if(num(e.start)&&num(e.end)){ let p=null; po.forEach(q=>{ const qe=num(q.end)?q.end:q.start; if(e.start>=q.start-2&&e.start<=qe+2&&(!p||q.start>p.start)) p=q; });
+        if(p&&e.end>=p.start) secs=Math.round(e.end-p.start); }
+      const cnt=v=>x.shots.filter(q=>q.v===v).length;
+      return {gid:meta.id, e:Object.assign({}, e, {start:st, end:en}), row:e, iv:k?mmIvOf(k.p, k.min, step):null, nShots:x.shots.length, pts,
+        secs, band:tpBandOf(secs), g:cnt(3), two:cnt(2), one:cnt(1),
+        info:{title:X+' attack', sum:what+(secs==null?'':' · '+secs+' s from winning the ball')}}; };
+    at.forEach(x=>{ const it=item(x); R.att++; R.L.att.push(it); R.shots+=x.shots.length; R.pts+=it.pts;
+      if(it.nShots){ R.shot++; R.L.shot.push(it); } else R.L.noShot.push(it);
+      if(it.pts>0){ R.score++; R.L.score.push(it); } });
+    stray.forEach(s=>{ R.stray++; if(s.v>0){ R.strayScored++; R.strayPts+=s.v; }
+      R.L.stray.push({gid:meta.id, e:s.e, row:s.e, info:{title:X+' shot outside a tagged attack', sum:[s.player||'Player not tagged', s.out||'Result n/a', ttPlayTxt(s)].join(' · ')}}); });
+    return R; };
+  const F=one(T, O), G=one(O, T);
+  return {coded:F.att+G.att>0, for:F, against:G, level:mmLevel(meta)};
+}
+function tpAdd(a, b){ ['poss','possGames','att','shot','score','pts','shots','stray','strayScored','strayPts'].forEach(k=>{ a[k]+=b[k]; }); Object.keys(a.L).forEach(k=>{ b.L[k].forEach(x=>a.L[k].push(x)); }); return a; }
+// games = the ticked game metas (newest first, as the tick-list); → the sub-tab's result
+function tpCompute(T, games, bundleOf){
+  const rows=[], out=[], F=tpSide(), G=tpSide(), gameOf=new Map(); let loaded=0; const levels=new Set();
+  (games||[]).forEach(g=>{ const b=bundleOf(g.id); if(!b||!b.meta||!Array.isArray(b.events)) return; loaded++;
+    const dr=tdRow(T, g, bundleOf), m=ovMatch(g, dr.tT, dr.tO, T), r=tpGame(b.meta, b.events, T); gameOf.set(g.id, m);
+    const sub='v '+m.opp+(ovShortDate(g.date)?' · '+ovShortDate(g.date):'');
+    [r.for, r.against].forEach(S=>Object.keys(S.L).forEach(k=>S.L[k].forEach(x=>{ x.info.sub=sub; })));   // the clock is added by the clip window itself
+    if(!r.coded){ out.push(m.opp+(ovShortDate(g.date)?' ('+ovShortDate(g.date)+')':'')); return; }
+    levels.add(r.level); rows.push({g, m, for:r.for, against:r.against}); tpAdd(F, r.for); tpAdd(G, r.against); });
+  rows.sort((a,b)=>{ const da=ssIsoDate(a.g.date)||'', db=ssIsoDate(b.g.date)||''; return da<db?-1:da>db?1:0; });   // charts and tables read oldest → newest
+  const n=rows.length, level=levels.size>1?'mixed':([...levels][0]||'county');
+  // periods: per-game averages of attacks by what they came to, for each side
+  const per=S=>{ const N=8, z=()=>Array.from({length:N}, ()=>({score:[], shot:[], none:[]})), B=z(); let maxIv=5, noClock=0;
+    S.L.att.forEach(x=>{ if(x.iv==null){ noClock++; return; } maxIv=Math.max(maxIv, x.iv); B[x.iv][x.pts>0?'score':x.nShots?'shot':'none'].push(x); });
+    return {cols:mmIvLabels(level, maxIv+1).map((L,i)=>({label:L.label, half:i<3?'1st half':i<6?'2nd half':'Extra time', score:B[i].score, shot:B[i].shot, none:B[i].none})), noClock}; };
+  const pc=(a,b)=>anFew(b)?null:ovPct(a,b);
+  let read='';
+  if(n&&F.att){ const a=pc(F.score, F.att), b=pc(G.score, G.att);
+    read=T+' scored from '+F.score+' of '+F.att+' attacks'+(a==null?'':' ('+ttPctTxt(a)+')')+(G.att?'; the opposition from '+G.score+' of '+G.att+(b==null?'':' ('+ttPctTxt(b)+')'):'')+'. '
+      +(F.att-F.shot)+' of '+T+'’s attacks ended with no shot.'; }
+  const bF=tpBands(F.L.att), bG=tpBands(G.L.att);
+  rows.forEach(r=>{ r.bFor=tpBands(r.for.L.att); r.bAg=tpBands(r.against.L.att); });
+  const perB=S=>{ const N=8, B=Array.from({length:N}, ()=>({q:[], m:[], s:[]})); let maxIv=5;
+    S.L.att.forEach(x=>{ if(x.iv==null||!x.band) return; maxIv=Math.max(maxIv, x.iv); B[x.iv][x.band].push(x); });
+    return mmIvLabels(level, maxIv+1).map((L,i)=>({label:L.label, half:i<3?'1st half':i<6?'2nd half':'Extra time', q:B[i].q, m:B[i].m, s:B[i].s})); };
+  let readB='';
+  if(bF.timed){ const best=TP_BANDS.map(b=>({b, x:bF[b[0]]})).filter(o=>!anFew(o.x.att)).sort((a,c)=>c.x.pts/c.x.att-a.x.pts/a.x.att)[0];
+    readB=T+'’s attacks took '+bF.avg.toFixed(0)+' seconds on average from winning the ball'+(bG.timed?'; the opposition’s '+bG.avg.toFixed(0):'')+'.'
+      +(best?' '+T+' got most from '+best.b[1].toLowerCase()+' attacks: '+(best.x.pts/best.x.att).toFixed(2)+' points an attack ('+best.x.att+' attacks).':''); }
+  return {team:T, n, loaded, asked:(games||[]).length, rows, out, for:F, against:G, level, perFor:per(F), perAg:per(G), gameOf, read,
+    bFor:bF, bAg:bG, perBFor:perB(F), perBAg:perB(G), readB};
+}
+function tpPctTxt(a, b){ return anFew(b)?'–':ttPctTxt(ovPct(a, b)); }
+// one side's funnel card
+function tpFunnelHTML(S, who, vs, key, n, col){
+  if(!S.att) return `<div class="tt-card tp-fun"><h3>${ssEsc(who)}</h3><div class="tt-empty">n/a — no ATTACKS rows for ${ssEsc(who.replace(/ attacking$/,''))} in these games.</div></div>`;
+  const possAll=S.possGames===n&&S.poss>0, base=possAll?S.poss:S.att, w=v=>Math.max(3, v/base*100).toFixed(1);
+  const row=(cls, label, v, sub, list, bcol)=>`<div class="tp-row ${cls}"><div class="tp-lab"><b>${ssEsc(label)}</b><small>${ssEsc(sub||'')}</small></div>`
+    +`<div class="tp-bar"><i style="width:${w(v)}%;background:${bcol}"></i></div><div class="tp-n">${v}</div><div class="tp-w">${list?anWatchBtn(key+'|'+cls, list, v+' '+label.toLowerCase()+', '+who):''}</div></div>`;
+  let h=`<div class="tt-card tp-fun"><h3>${ssEsc(who)}${vs?' <small>'+ssEsc(vs)+'</small>':''}</h3>`;
+  if(S.poss) h+=row('poss', 'Possessions', S.poss, possAll?(S.poss/n).toFixed(1)+' a game':'possession rows in '+S.possGames+' of '+n+' games — no share worked out', null, 'var(--t3)');
+  h+=row('att', 'Attacks', S.att, (S.att/n).toFixed(1)+' a game'+(possAll?' · '+tpPctTxt(S.att, S.poss)+' of possessions':''), S.L.att, TP_COL.att)
+    +row('shot', 'Attacks with a shot', S.shot, tpPctTxt(S.shot, S.att)+' of attacks', S.L.shot, TP_COL.shot)
+    +row('score', 'Attacks with a score', S.score, tpPctTxt(S.score, S.att)+' of attacks'+(S.shot?' · '+tpPctTxt(S.score, S.shot)+' of attacks with a shot':''), S.L.score, TP_COL.score);
+  h+=`<div class="tp-foot"><div><span>${ssEsc((S.att-S.shot)+' attack'+(S.att-S.shot===1?'':'s')+' ended with no shot'+(anFew(S.att)?'':' ('+ttPctTxt(ovPct(S.att-S.shot, S.att))+')'))}</span>${anWatchBtn(key+'|noShot', S.L.noShot, 'attacks with no shot, '+who)}</div>`
+    +`<div><span>${ssEsc(S.pts+' point'+(S.pts===1?'':'s')+' from these attacks · '+(S.pts/S.att).toFixed(2)+' per attack')}</span></div>`
+    +(S.stray?`<div class="tp-stray"><span>${ssEsc(S.stray+' shot'+(S.stray===1?' was':'s were')+' taken outside a tagged attack ('+S.strayScored+' scored, '+S.strayPts+' point'+(S.strayPts===1?'':'s')+') — not in the funnel')}</span>${anWatchBtn(key+'|stray', S.L.stray, 'shots outside a tagged attack, '+who)}</div>`:'')
+    +'</div></div>';
+  return h;
+}
+function tpGamesHTML(R, W, col){
+  const T=R.team, f=x=>x.for;
+  const cols=R.rows.map((r,i)=>{ const L=anGameLab(r.m), S=f(r), sc=S.L.score, sh=S.L.shot.filter(x=>!(x.pts>0)), no=S.L.noShot, k='tpg|'+r.g.id+'|';
+    return {l1:L.opp, l2:[L.res, L.score].filter(Boolean).join(' '), l2short:L.res, l2col:AN_RES_COL[L.res], l3:L.date, top:String(S.att), na:!S.att,
+      segs:[[sc,'score','attacks with a score'],[sh,'shot','attacks with a shot, no score'],[no,'none','attacks with no shot']].map(q=>{ anWatchKeep(k+q[1], q[0]); return {v:q[0].length, col:TP_COL[q[1]], name:q[2], key:q[0].length?k+q[1]:''}; })}; });
+  const td=(S)=>S.att?`<td>${S.att}</td><td>${S.shot}</td><td>${tpPctTxt(S.shot, S.att)}</td><td>${S.score}</td><td>${tpPctTxt(S.score, S.att)}</td>`:'<td colspan="5" class="tp-na">no ATTACKS rows</td>';
+  const tot=S=>`<td>${S.att}</td><td>${S.shot}</td><td>${tpPctTxt(S.shot, S.att)}</td><td>${S.score}</td><td>${tpPctTxt(S.score, S.att)}</td>`;
+  return '<div class="tt-card"><div class="tt-chart">'+anChartSVG(cols, W, {aria:T+' attacks game by game, by what they came to', axis:'ATTACKS'})+'</div>'
+    +anKeyRow([[TP_COL.score,'Attack with a score'],[TP_COL.shot,'Attack with a shot, no score'],[TP_COL.none,'Attack with no shot']])
+    +'<div class="tp-scroll"><table class="tp-tab"><thead><tr><th rowspan="2">Game</th><th colspan="5">'+ssEsc(T)+' attacking</th><th colspan="5">Opposition attacking</th></tr>'
+    +'<tr><th>Attacks</th><th>With a shot</th><th>%</th><th>With a score</th><th>%</th><th>Attacks</th><th>With a shot</th><th>%</th><th>With a score</th><th>%</th></tr></thead><tbody>'
+    +R.rows.map(r=>{ const L=anGameLab(r.m); return `<tr><th>${ssEsc('v '+L.opp)}<small>${ssEsc([L.date, L.res, L.score].filter(Boolean).join(' · '))}</small></th>${td(r.for)}${td(r.against)}</tr>`; }).join('')
+    +(R.n>1?`<tr class="tot"><th>All ${R.n} games</th>${tot(R.for)}${tot(R.against)}</tr>`:'')
+    +'</tbody></table></div>'
+    +`<div class="dnote">${ssEsc('The number over each bar is the attacks in that game; click a block for its clips. Percentages are of that game’s attacks; fewer than '+AN_FEW+' attacks shows the count only.')}</div></div>`;
+}
+function tpPeriodsHTML(R, W){
+  const n=R.n, f1=v=>v.toFixed(1);
+  const chart=(P, who, kk)=>{ const cols=P.cols.map((c,i)=>{ const k='tpp|'+kk+'|'+i+'|'; anWatchKeep(k+'score', c.score); anWatchKeep(k+'shot', c.shot); anWatchKeep(k+'none', c.none); const tot=c.score.length+c.shot.length+c.none.length;
+      return {l1:c.label, l3:c.half, top:tot?f1(tot/n):'', segs:[{v:c.score.length/n, col:TP_COL.score, name:'attacks with a score a game', key:c.score.length?k+'score':''},{v:c.shot.length/n, col:TP_COL.shot, name:'attacks with a shot, no score, a game', key:c.shot.length?k+'shot':''},{v:c.none.length/n, col:TP_COL.none, name:'attacks with no shot a game', key:c.none.length?k+'none':''}]}; });
+    return `<h3 class="tp-sub">${ssEsc(who)}</h3><div class="tt-chart">`+anChartSVG(cols, W, {aria:who+': attacks per game by period', axis:'PER GAME', fmt:f1, sep:3, H:300})+'</div>'; };
+  const nc=R.perFor.noClock+R.perAg.noClock;
+  return '<div class="tt-card">'+chart(R.perFor, R.team+' attacking', 'f')+chart(R.perAg, 'Opposition attacking', 'a')
+    +anKeyRow([[TP_COL.score,'Attack with a score'],[TP_COL.shot,'Attack with a shot, no score'],[TP_COL.none,'Attack with no shot']])
+    +`<div class="dnote">${ssEsc('Average per game over the '+n+' game'+(n===1?'':'s')+' with ATTACKS rows; an attack is in the period it started in. '+mmLevelTxt(R.level)+'; the third of each half runs to the whistle, added time included. Click a block for its clips.'+(nc?' '+nc+' attack'+(nc===1?' has':'s have')+' no time and '+(nc===1?'is':'are')+' in no period.':''))}</div></div>`;
+}
+function tpHTML(R, o){
+  const T=R.team, col=o.col||'#4fc3f7', colB=o.colB||'#f5a623';
+  let h=gsSelCtlHTML(T, o.sel, o.open, 'tp', 'Tempo & Efficiency');
+  if(!R.n){ return h+'<div class="tt-card tt-empty">'+ssEsc(R.loaded<R.asked?'Loading the games…':!R.asked?'No games selected — tick at least one competition and one game, or reset to the basis.':'n/a — none of these '+R.asked+' game'+(R.asked===1?' has':'s have')+' ATTACKS rows. In Code Room, tag attacks (or use ✚ Build rows for a Gaelic Insights game) and they will appear here.')+'</div>'; }
+  AN_WATCH.forEach((v,k)=>{ if(/^tp[fgpb]\|/.test(k)) AN_WATCH.delete(k); });
+  h+='<h2 class="ov-h">ATTACKS FUNNEL <em>EACH ATTACK COUNTED ONCE</em></h2>'+anRead(R.read)
+    +'<div class="tp-two">'+tpFunnelHTML(R.for, T+' attacking', '', 'tpf|f', R.n, col)+tpFunnelHTML(R.against, 'Opposition attacking', 'against '+T, 'tpf|a', R.n, colB)+'</div>'
+    +`<div class="dnote tp-note">${ssEsc('From the '+R.n+' game'+(R.n===1?'':'s')+' with ATTACKS rows'+(R.out.length?' — left out, no ATTACKS rows: '+R.out.join(', '):'')+'. An attack with two shots counts once. A shot belongs to an attack when the two rows overlap in time; a shot in no attack is never made into one. ▶ plays from the start of the ATTACKS row to the end of the attack or its last shot. Fewer than '+AN_FEW+' in the bigger number: the count only, no percentage.')}</div>`;
+  h+='<h2 class="ov-h">GAME BY GAME</h2>'+tpGamesHTML(R, o.W, col);
+  h+=`<h2 class="ov-h">ATTACKS BY PERIOD <em>${R.level==='county'?'12-MINUTE':R.level==='club'?'10-MINUTE':'THIRDS OF EACH HALF'}</em></h2>`+tpPeriodsHTML(R, o.W);
+  h+=tpBandsHTML(R, o.W);                            // step 4
+  return h;
+}
+// STEP 4 — one side's band table: efficiency and the scores that came from each band
+function tpBandTabHTML(B, who, key){
+  if(!B.timed) return `<div class="tt-card tp-bcard"><h3 class="tp-sub">${ssEsc(who)}</h3><div class="tt-empty">n/a — none of ${ssEsc(who.replace(/ attacking$/,''))}’s attacks can be timed: no TEAM POSSESSION rows around them.</div></div>`;
+  const ppa=b=>anFew(b.att)?'–':(b.pts/b.att).toFixed(2);
+  const tr=(k, name, sub, b, cls)=>`<tr class="${cls||''}"><th>${k?`<i class="an-sw" style="background:${TP_BCOL[k]}"></i>`:''}${ssEsc(name)}<small>${ssEsc(sub)}</small></th>`
+    +`<td class="tp-wc">${b.att}${k?anWatchBtn(key+'|'+k, b.L, name.toLowerCase()+' attacks, '+who):''}</td><td>${k?tpPctTxt(b.att, B.timed):''}</td><td>${tpPctTxt(b.shot, b.att)}</td><td>${tpPctTxt(b.score, b.att)}</td><td><b>${ppa(b)}</b></td>`
+    +`<td>${b.g}</td><td>${b.two}</td><td>${b.one}</td><td>${b.pts}</td></tr>`;
+  return `<div class="tt-card tp-bcard"><h3 class="tp-sub">${ssEsc(who)}</h3><div class="tp-scroll"><table class="tp-tab tp-btab"><thead><tr><th rowspan="2">Band</th><th colspan="5">Efficiency</th><th colspan="4">Scores from these attacks</th></tr>`
+    +'<tr><th>Attacks</th><th>Share</th><th>With a shot</th><th>With a score</th><th>Points / attack</th><th>Goals</th><th>2-pointers</th><th>Points</th><th>Total points</th></tr></thead><tbody>'
+    +TP_BANDS.map(b=>tr(b[0], b[1], b[2], B[b[0]])).join('')+tr('', 'All timed attacks', 'average '+B.avg.toFixed(0)+' s', B.all, 'tot')
+    +'</tbody></table></div>'
+    +(B.untimed?`<div class="dnote">${ssEsc(B.untimed+' attack'+(B.untimed===1?' is':'s are')+' not timed (no TEAM POSSESSION row around '+(B.untimed===1?'it':'them')+') and '+(B.untimed===1?'is':'are')+' in no band; '+(B.untimed===1?'it stays':'they stay')+' in the funnel above.')}</div>`:'')+'</div>';
+}
+function tpBandGamesHTML(R, W){
+  const T=R.team, sec=B=>B.avg==null?'n/a':B.avg.toFixed(0)+' s';
+  const cols=R.rows.map(r=>{ const L=anGameLab(r.m), B=r.bFor, k='tpb|g|'+r.g.id+'|';
+    return {l1:L.opp, l2:[L.res, L.score].filter(Boolean).join(' '), l2short:L.res, l2col:AN_RES_COL[L.res], l3:L.date, top:B.timed?'avg '+sec(B):'', topShort:B.timed?sec(B):'', na:!B.timed,
+      segs:TP_BANDS.map(b=>{ const l=B[b[0]].L; anWatchKeep(k+b[0], l); return {v:l.length, col:TP_BCOL[b[0]], name:b[1].toLowerCase()+' attacks', key:l.length?k+b[0]:''}; })}; });
+  const td=B=>B.timed?`<td>${B.q.att}</td><td>${B.m.att}</td><td>${B.s.att}</td><td><b>${sec(B)}</b></td>`:'<td colspan="4" class="tp-na">not timed</td>';
+  return '<div class="tt-card"><div class="tt-chart">'+anChartSVG(cols, W, {aria:T+' attacks game by game, by tempo band', axis:'ATTACKS'})+'</div>'
+    +anKeyRow(TP_BANDS.map(b=>[TP_BCOL[b[0]], b[1]+' '+b[2]]))
+    +'<div class="tp-scroll"><table class="tp-tab tp-gtab"><thead><tr><th rowspan="2">Game</th><th colspan="4">'+ssEsc(T)+' attacking</th><th colspan="4">Opposition attacking</th></tr>'
+    +'<tr><th>Quick</th><th>Medium</th><th>Slow</th><th>Average</th><th>Quick</th><th>Medium</th><th>Slow</th><th>Average</th></tr></thead><tbody>'
+    +R.rows.map(r=>{ const L=anGameLab(r.m); return `<tr><th>${ssEsc('v '+L.opp)}<small>${ssEsc([L.date, L.res, L.score].filter(Boolean).join(' · '))}</small></th>${td(r.bFor)}${td(r.bAg)}</tr>`; }).join('')
+    +(R.n>1?`<tr class="tot"><th>All ${R.n} games</th>${td(R.bFor)}${td(R.bAg)}</tr>`:'')
+    +'</tbody></table></div>'
+    +`<div class="dnote">${ssEsc('The chart is '+T+'’s timed attacks in each game, with the average time over the bar; click a block for its clips.')}</div></div>`;
+}
+function tpBandPeriodsHTML(R, W){
+  const n=R.n, f1=v=>v.toFixed(1);
+  const chart=(P, who, kk)=>{ const cols=P.map((c,i)=>{ const k='tpb|p|'+kk+'|'+i+'|', tot=c.q.length+c.m.length+c.s.length;
+      return {l1:c.label, l3:c.half, top:tot?f1(tot/n):'', segs:TP_BANDS.map(b=>{ const l=c[b[0]]; anWatchKeep(k+b[0], l); return {v:l.length/n, col:TP_BCOL[b[0]], name:b[1].toLowerCase()+' attacks a game', key:l.length?k+b[0]:''}; })}; });
+    return `<h3 class="tp-sub">${ssEsc(who)}</h3><div class="tt-chart">`+anChartSVG(cols, W, {aria:who+': attacks per game by period and tempo band', axis:'PER GAME', fmt:f1, sep:3, H:300})+'</div>'; };
+  return '<div class="tt-card">'+(R.bFor.timed?chart(R.perBFor, R.team+' attacking', 'f'):'')+(R.bAg.timed?chart(R.perBAg, 'Opposition attacking', 'a'):'')
+    +anKeyRow(TP_BANDS.map(b=>[TP_BCOL[b[0]], b[1]+' '+b[2]]))
+    +`<div class="dnote">${ssEsc('Average per game over the '+n+' game'+(n===1?'':'s')+' with ATTACKS rows; timed attacks only, each in the period it started in. Click a block for its clips.')}</div></div>`;
+}
+function tpBandsHTML(R, W){
+  if(!R.bFor.timed&&!R.bAg.timed) return '<h2 class="ov-h">TEMPO BANDS <em>FROM WINNING THE BALL</em></h2><div class="tt-card tt-empty">n/a — no attack in these games can be timed: the games have no TEAM POSSESSION rows around their attacks.</div>';
+  return '<h2 class="ov-h">TEMPO BANDS <em>FROM WINNING THE BALL</em></h2>'+anRead(R.readB)
+    +tpBandTabHTML(R.bFor, R.team+' attacking', 'tpb|f')+tpBandTabHTML(R.bAg, 'Opposition attacking', 'tpb|a')
+    +`<div class="dnote tp-note">${ssEsc('An attack’s time runs from the start of the TEAM POSSESSION row it sits in — the moment the team won the ball — to the end of its ATTACKS row, in whole seconds. Quick is 25 seconds or under, medium 26 to 50, slow 51 and over. Share = of the timed attacks. Points / attack counts every point the attack produced. Fewer than '+AN_FEW+' attacks in a band: the counts only.')}</div>`
+    +'<h2 class="ov-h">TEMPO GAME BY GAME</h2>'+tpBandGamesHTML(R, W)
+    +`<h2 class="ov-h">TEMPO BY PERIOD <em>${R.level==='county'?'12-MINUTE':R.level==='club'?'10-MINUTE':'THIRDS OF EACH HALF'}</em></h2>`+tpBandPeriodsHTML(R, W);
+}
+// ── wiring: its own games selection, like the other sub-tabs ──
+let TP_LAST=null, TP_KEY='', TP_SELC=null, TP_BASE=null, TP_SEL_TOKEN=0, TP_SEL=gsNew();
+const TP_TRIED=new Set();
+function tpSelCalc(){ const B=TP_BASE, bo=id=>BUNDLES.get(id); TP_SELC=gsList(B.list, B.basisIds, TP_SEL, bo); TP_SELC.nBasis=B.basisIds.length; TP_LAST=tpCompute(B.team, TP_SELC.shown, bo); return TP_LAST; }
+function tpRender(){
+  const body=ssEl('tpBody'); if(!body||!TP_LAST) return;
+  ttHideTip();
+  const C=ssDisplayColors(TP_LAST.team, '__baseline__'), o={W:ttWidth('tpBody'), col:C.a, colB:C.b, sel:TP_SELC, open:tdOpenDd(body)};
+  tdKeepFocus(body, ()=>{ body.innerHTML=tpHTML(TP_LAST, o); });
+}
+function tpSelApply(){ tpSelCalc(); tpRender(); tpSelEnsure(); }
+async function tpSelEnsure(){
+  const C=TP_SELC; if(!C||!C.pending.length||!TP_BASE) return;
+  const need=TP_BASE.list.filter(g=>C.pending.includes(g.id)&&!BUNDLES.has(g.id)&&!TP_TRIED.has(g.id)); if(!need.length) return;
+  need.forEach(g=>TP_TRIED.add(g.id));
+  const my=++TP_SEL_TOKEN, key=TP_KEY;
+  try{ await ovLoad(need); }catch(_){ return; }
+  if(my!==TP_SEL_TOKEN||key!==TP_KEY||TT_SUB!=='tempo'||TAB!=='team-trends') return;
+  tpSelApply();
+}
+function tpSelToggle(kind, value, on){ if(!TP_BASE||!TP_LAST) return; gsToggle(TP_SEL, TP_BASE.basisIds, kind, value, on); tpSelApply(); }
+function tpSelCmd(c){ if(!TP_BASE||!TP_LAST||!gsCmd(TP_SEL, TP_BASE.list, TP_BASE.basisIds, c)) return; tpSelApply(); }
+
+// ── Defending: tackles by period ── the Momentum tab's intervals (12 minutes county, 10 club, the third of each half
+// runs to the whistle); a tackle with any negative outcome is a negative tackle (cohTackleNeg), as everywhere else
+function tdPeriods(T, used, bundleOf){
+  const N=8, mk=()=>Array.from({length:N}, ()=>0), tk=mk(), neg=mk(), poss=mk(); let games=0, possGames=0, noClock=0, maxIv=5; const levels=new Set();
+  (used||[]).forEach(r=>{ const b=bundleOf(r.g.id); if(!b||!b.meta||!Array.isArray(b.events)) return;
+    const H=ssUC(b.meta.homeTeam), A=ssUC(b.meta.awayTeam), O=T===H?A:H, level=mmLevel(b.meta), step=MM_IV[level].step, S=mmStarts(b.meta, b.events);
+    const giSup=(typeof cohGiSupersededFn==='function')?cohGiSupersededFn(b.events):()=>false, skip=e=>giSup(e)||(typeof cohGiIsCompanion==='function'&&cohGiIsCompanion(e));
+    let any=false, anyP=false;
+    b.events.forEach(e=>{ if(!e||skip(e)) return;
+      const isT=ssIsTackle(e)&&ssSideOf(e,T), isP=ssIsPoss(e)&&ssSideOf(e,O); if(!isT&&!isP) return;
+      const k=mmClock(e, S); if(!k){ if(isT){ noClock++; any=true; } return; }
+      const iv=mmIvOf(k.p, k.min, step); maxIv=Math.max(maxIv, iv);
+      if(isT){ any=true; if(cohTackleNeg(e)) neg[iv]++; else tk[iv]++; } else { anyP=true; poss[iv]++; } });
+    if(any){ games++; levels.add(level); } if(any&&anyP) possGames++; });
+  const level=levels.size>1?'mixed':([...levels][0]||'county'), n=maxIv+1, labs=mmIvLabels(level, n);
+  const cols=labs.map((L,i)=>({label:L.label, half:i<3?'1st half':i<6?'2nd half':'Extra time', tk:games?tk[i]/games:0, neg:games?neg[i]/games:0, poss:possGames?poss[i]/possGames:null}));
+  const anyNeg=neg.some(v=>v>0), pick=cols.slice().sort((a,b)=>anyNeg?b.neg-a.neg:b.tk-a.tk)[0];
+  return {games, possGames, noClock, level, cols, anyNeg,
+    read:!games?'':anyNeg?'Most negative tackles: '+pick.label+' ('+pick.half+'), '+pick.neg.toFixed(1)+' a game.':'Most tackles: '+pick.label+' ('+pick.half+'), '+pick.tk.toFixed(1)+' a game.'};
+}
+function tdPeriodsHTML(P, W, T, n){
+  if(!P||!P.games) return '<div class="tt-card tt-empty">n/a — no tackles tagged in these games.</div>';
+  const f1=v=>v.toFixed(1);
+  const cols=P.cols.map(c=>({l1:c.label, l3:c.half, top:c.neg>0&&c.tk>0?f1(c.tk+c.neg):'', poss:c.poss, segs:[{v:c.tk, col:AN_COL.won, name:'tackles a game'},{v:c.neg, col:AN_COL.neg, name:'negative tackles a game'}]}));
+  const line=P.possGames?[{name:'poss', col:'var(--t1)', get:c=>c.poss, dash:true, fmt:f1}]:[];
+  return '<div class="tt-card">'+anRead(P.read)
+    +'<div class="tt-chart">'+anChartSVG(cols, W, {aria:'Tackles per game by period', axis:'PER GAME', fmt:f1, sep:3, lines:line})+'</div>'
+    +anKeyRow([[AN_COL.won,'Tackles']].concat(P.anyNeg?[[AN_COL.neg,'Negative tackles (missed, or foul conceded)']]:[]), P.possGames?'<span><i class="an-sw ln"></i>Opposition possessions per game in that period</span>':'')
+    +`<div class="dnote">${ssEsc('Average per game over the '+P.games+' of '+n+' game'+(n===1?'':'s')+' with tackles tagged. '+mmLevelTxt(P.level)+'; the third of each half runs to the whistle, added time included. A tackle with any negative outcome (missed tackle, foul conceded) is a negative tackle and is not in '+T+'’s tackles, as on the cards above. '
+      +(P.possGames?'The dashed line is how often the opposition had the ball in that period — a low bar can mean fewer tackles, or just less defending to do — from the '+P.possGames+' game'+(P.possGames===1?'':'s')+' that have possession rows.':'No opposition-possessions line: none of these games has possession rows.')
+      +(P.noClock?' '+P.noClock+' tackle'+(P.noClock===1?' has':'s have')+' no time and '+(P.noClock===1?'is':'are')+' in no period.':''))}</div></div>`;
+}
+
 // the header line under the team name (Attacking and Defending): the basis, or the user's own pick
 function gsLineTxt(R, SC){
   const gl=k=>k+' game'+(k===1?'':'s'), basisLbl=k=>(R.basis==='all'?'All ':'Last ')+gl(k), miss=R.missing?' ('+R.missing+' not loaded)':'';
@@ -3518,11 +4334,15 @@ function ttHTML(R, V, o){
   // iii. zones
   const Zs=V.zones;
   h+=`<h2 class="ov-h">SHOOTING ZONES ${tag}</h2><div class="tt-zrow"><div class="tt-card tt-mapcard">`
-    +(Zs.zoned?`<div class="tt-pitchbox">${ttZoneSVG(Zs)}</div><div class="tt-key"><span>0% scored</span><i class="tt-ramp"></i><span>100%</span><span><i class="tt-sw none"></i>no shots</span></div>`:'<div class="tt-empty">n/a — no shot zones or locations in these games.</div>')
-    +`<div class="dnote">${ssEsc('Scores / shots and % scored per zone, goal at the top. Zones 4, 5 and 6 are split on the 40m arc: 1-point attempts inside it, 2-point attempts outside (in Zone 5 that is the small strip between the arc and the 45m line). Hover a zone for its expected points; zones 4, 5 and 6 have a separate card for the 1-point and 2-point parts. '+Zs.zoned+' of '+V.S.shots.length+' shots have a zone ('+Zs.fromLabel+' tagged, '+Zs.fromLoc+' from the location)'+(Zs.unzoned?'; '+Zs.unzoned+' with neither are left out':'')+'.')}</div></div>`
+    +(Zs.zoned?`<div class="tt-pitchbox">${ttZoneSVG(Zs)}${ttChannelHTML(Zs)}</div><div class="tt-key"><span>0% scored</span><i class="tt-ramp"></i><span>100%</span><span><i class="tt-sw none"></i>no shots</span></div>`:'<div class="tt-empty">n/a — no shot zones or locations in these games.</div>')
+    +`<div class="dnote">${ssEsc('Scores / shots and % scored per zone, goal at the top. The strip under the pitch adds each column up: Left = Zones 1, 4, 7 · Centre = Zones 2, 5, 8 · Right = Zones 3, 6, 9 (under '+AN_FEW+' shots: the count only). Zones 4, 5 and 6 are split on the 40m arc: 1-point attempts inside it, 2-point attempts outside (in Zone 5 that is the small strip between the arc and the 45m line). Hover a zone for its expected points; zones 4, 5 and 6 have a separate card for the 1-point and 2-point parts. '+Zs.zoned+' of '+V.S.shots.length+' shots have a zone ('+Zs.fromLabel+' tagged, '+Zs.fromLoc+' from the location)'+(Zs.unzoned?'; '+Zs.unzoned+' with neither are left out':'')+'.')}</div></div>`
     +`<div class="tt-card tt-ztabcard">${ttZoneTableHTML(Zs)}<div class="dnote">xP covers shots with a location and an attempt type; Points − xP compares the points from those shots with their xP.</div></div></div>`;
+  // iii-b. conversion by shot type
+  h+=`<h2 class="ov-h">CONVERSION BY SHOT TYPE ${tag}</h2>`+ttShotTypeHTML(ttShotTypes(V.S.shots), who);
   // iv. locations
   h+=`<h2 class="ov-h">SHOT LOCATIONS ${tag}</h2><div id="ttMapSec">`+ttMapSectionHTML(V, F, {col})+'</div>';
+  // v. game by game
+  h+=`<h2 class="ov-h">GAME BY GAME ${tag}</h2>`+ttGameOutcomesHTML(ttGameOutcomes(R, V.S), o.W, who);
   h+=`<div class="foot">Team Trends covers ${SC&&!SC.isBasis?'the '+n+' selected game'+(n===1?'':'s')+' of '+ssEsc(T):ssEsc(T)+"'s "+(R.basis==='all'?'':'last ')+n+' game'+(n===1?'':'s')} in the current filters. Each shot counts once. Attempt type is the tagged Shot Attempts label; open play / dead ball is the shot's code. “n/a” means those games don't carry the data needed.</div>`;
   return h;
 }
@@ -3623,7 +4443,7 @@ function tdCompute(T, games, basis, bundleOf, pick){
   const dates=use.map(g=>ssIsoDate(g.date)).filter(Boolean).sort();
   return {team:T, basis, custom, nTeamGames:list.length, nBasis:use.length, n, missing:use.length-n, from:dates[0]||'', to:dates[dates.length-1]||'',
     list, basisIds:base.map(g=>g.id), kpis:tdKpis(aT, n, kb), zone:tdZone(used, aT, n), types:tdTypes(used, aT, n),
-    shooting:tdShooting(aO, n), pressure:tdPressure(aO, n), aggT:aT, aggO:aO};
+    shooting:tdShooting(aO, n), pressure:tdPressure(aO, n), aggT:aT, aggO:aO, periods:tdPeriods(T, used, bundleOf)};
 }
 // ── Defending rendering (strings only; every interpolated value is escaped) ──
 function tdSplitHTML(S){
@@ -3845,6 +4665,7 @@ function tdHTML(R, V, o){
     +(SC?tdCtlHTML(T, SC, o.open||''):'')+'</div>';
   if(!R.nBasis) return h+'<div class="soon"><p>No games selected — tick at least one competition and one game, or reset to the basis.</p></div>';
   h+=tdKpisHTML(R.kpis);
+  h+=`<h2 class="ov-h">TACKLES BY PERIOD${R.periods&&R.periods.games?' <em>'+(R.periods.level==='county'?'12-MINUTE':R.periods.level==='club'?'10-MINUTE':'THIRDS OF EACH HALF')+'</em>':''}</h2>`+tdPeriodsHTML(R.periods, o.W||ttWidth('tdBody'), T, n);
   h+='<h2 class="ov-h">TURNOVER ZONE IMPACT</h2>'+tdZoneHTML(T, R.zone, R.types);
   h+='<h2 class="ov-h">GAME BY GAME</h2><div id="tdChartSec">'+(V&&V.chart?tdChartSecHTML(R, V.chart, o):'')+'</div>';
   h+='<h2 class="ov-h">OPPOSITION SHOOTING v PRESSURE</h2><div id="tdPrSec">'+tdPrSecHTML(R, V&&V.pr)+'</div>';
@@ -4155,7 +4976,7 @@ function tkByLen(kos, flip){
 function tkCards(own, opp, n, kb){
   const L=own.len, has=own.koGames>0, oppN=opp.len.all.n, oppWon=opp.len.all.lost;
   const c=(key,title,v,txt,detail,g,total)=>({key, title, v, txt:v==null?null:txt, detail:v==null?'':detail, basis:tdBasisTxt(g, n, kb, total)});
-  const len=(k,name)=>{ const o=L[k]; return Object.assign(c('len'+k, name+' KOs', has?o.n:null, String(o.n), o.n?ttPctTxt(o.pct)+' won · '+o.won+' of '+o.n:'none taken', own.koGames, true), {pct:has?o.pct:null, won:o.won}); };
+  const len=(k,name)=>{ const o=L[k]; return Object.assign(c('len'+k, name+' KOs', has?o.n:null, String(o.n), o.n?ttPctTxt(o.pct)+' won · '+o.won+' of '+o.n:'none taken', own.koGames, true), {pct:has?o.pct:null, won:o.won, share:has&&L.all.n?ovPct(o.n, L.all.n):null}); };
   return [
     c('win','OVERALL KO WIN %', L.all.pct, ttPctTxt(L.all.pct), L.all.won+' of '+L.all.n+' own kickouts won', own.koGames),
     c('taken','TOTAL KOs TAKEN', has?L.all.n:null, String(L.all.n), (has?(L.all.n/own.koGames).toFixed(1):'0')+' per game'+(L.X.n?' · '+L.X.n+' with no length':''), own.koGames, true),
@@ -4167,7 +4988,7 @@ function tkCards(own, opp, n, kb){
 function tkCompute(T, games, basis, bundleOf, pick){
   const list=ovTeamGames(games, T), base=ovBasisGames(list, basis).slice().reverse(), use=pick?pick.slice():base;   // oldest → newest
   const bs=new Set(base.map(g=>g.id)), custom=!(use.length===bs.size&&use.every(g=>bs.has(g.id))), kb=custom?'sel':basis;
-  const rows=use.map(g=>{ const b=bundleOf(g.id), K=b&&b.meta&&Array.isArray(b.events)?tkGameKos(b.meta, b.events):null; return {g, K, m:ovMatch(g, null, null, T)}; });
+  const rows=use.map(g=>{ const b=bundleOf(g.id), K=b&&b.meta&&Array.isArray(b.events)?tkGameKos(b.meta, b.events):null, O=K?(ssUC(b.meta.homeTeam)===T?ssUC(b.meta.awayTeam):ssUC(b.meta.homeTeam)):''; return {g, K, m:K?ovMatch(g, ssTallyCached(b,T), ssTallyCached(b,O), T):ovMatch(g, null, null, T)}; });
   const used=rows.filter(r=>r.K), n=used.length;
   const side=k=>{
     const mine=r=>r.K.kos.filter(q=>(q.team===T)===(k==='own'));
@@ -4178,7 +4999,7 @@ function tkCompute(T, games, basis, bundleOf, pick){
   };
   const own=side('own'), opp=side('opp'), dates=use.map(g=>ssIsoDate(g.date)).filter(Boolean).sort();
   return {team:T, basis, custom, kb, nTeamGames:list.length, nBasis:use.length, n, missing:use.length-n, from:dates[0]||'', to:dates[dates.length-1]||'',
-    list, basisIds:base.map(g=>g.id), own, opp, gameOf:new Map(rows.map(r=>[r.g.id, r.m])), cards:tkCards(own, opp, n, kb)};
+    list, basisIds:base.map(g=>g.id), own, opp, gameOf:new Map(rows.map(r=>[r.g.id, r.m])), cards:tkCards(own, opp, n, kb), keepers:tkKeepers(T, used, bundleOf)};
 }
 // the contest table of one side: a row per length (plus "no length" when there is one), and the total
 // (flip: the side's kickouts read from the receiving team's side — the Opposition view)
@@ -4271,7 +5092,7 @@ function tkView(R, side, F){
 // ── Kickouts rendering (strings only; every interpolated value is escaped) ──
 function tkSideName(T, side){ return side==='opp'?'Opposition':T; }
 function tkCardsHTML(cards){
-  return '<div class="ov-kpis tk-kpis">'+cards.map(k=>`<div class="kpi" data-k="${ssEsc(k.key)}"><div class="kpi-t">${ssEsc(k.title)}</div><div class="kpi-v ${k.txt==null?'na':''}">${k.txt==null?'n/a':ssEsc(k.txt)}</div><div class="kpi-d">${ssEsc(k.detail)}</div><div class="kpi-b">${ssEsc(k.basis)}</div></div>`).join('')+'</div>';
+  return '<div class="ov-kpis tk-kpis">'+cards.map(k=>`<div class="kpi" data-k="${ssEsc(k.key)}"><div class="kpi-t">${ssEsc(k.title)}</div><div class="kpi-v ${k.txt==null?'na':''}">${k.txt==null?'n/a':ssEsc(k.txt)}</div><div class="kpi-d">${ssEsc(k.detail)}</div>${k.share!=null?'<div class="kpi-n">'+ssEsc(ttPctTxt(k.share)+' of own kickouts')+'</div>':''}<div class="kpi-b">${ssEsc(k.basis)}</div></div>`).join('')+'</div>';
 }
 function tkHTML(R, V, o){
   o=o||{}; const T=R.team, n=R.n, opp=V.side==='opp', SC=o.sel||null;
@@ -4290,6 +5111,8 @@ function tkHTML(R, V, o){
   TK_KTW=new Map(); let TM=null; try{ TM=tkTimingCompute(R, id=>BUNDLES.get(id)); }catch(err){ console.error('kickout timing', err); }
   h+=`<h2 class="ov-h">KICKOUT TIMING &amp; TARGETS <em>OWN</em></h2>`+(TM?tkTimingSecHTML(TM):'<div class="tt-card tt-empty">n/a — could not compute the kickout timing.</div>');
   h+=`<h2 class="ov-h">LANDING LOCATIONS ${tag}${V.check.length?` <small class="tk-chkn">${V.check.length} landing${V.check.length===1?'':'s'} to check</small>`:''}</h2>${pov}<div id="tkMapSec">`+tkMapSectionHTML(R, V, o.F, o)+'</div>';
+  h+='<h2 class="ov-h">GOALKEEPER HEAD-TO-HEAD <em>OWN</em></h2>'+tkH2HHTML(R.keepers, T);
+  h+=`<h2 class="ov-h">GAME BY GAME</h2>`+tkGamesHTML(tkGames(R, V), R, V, o.W||ttWidth('tkBody'));
   h+=`<div class="foot">Kickouts covers ${R.custom?'the '+n+' selected game'+(n===1?'':'s')+' of '+ssEsc(T):ssEsc(T)+"'s "+(R.basis==='all'?'':'last ')+n+' game'+(n===1?'':'s')} in the current filters. One row per kickout event. On Own kickouts “won” = won by the kicking team (${ssEsc(T)}); on Opposition kickouts everything is read from ${ssEsc(T)}’s side — “won” = ${ssEsc(T)} won the opposition’s kickout — so that view’s total is the OPP KO WIN % card. Length is the tagged label (else under 45 m short, under 65 m medium, else long); zones come from the landing location. ${ssEsc(TK_ARC_RULE)} “n/a” means those games don't carry the data needed.</div>`;
   return h;
 }
@@ -4974,7 +5797,7 @@ async function tdSelEnsure(){
 function tdToggle(kind, value, on){ if(!TD_BASE||!TD_LAST) return; gsToggle(TD_CH, TD_BASE.basisIds, kind, value, on); tdSelApply(); }
 function tdCmd(c){ if(!TD_BASE||!TD_LAST||!gsCmd(TD_CH, TD_BASE.list, TD_BASE.basisIds, c)) return; tdSelApply(); }
 function tdCloseDd(target){
-  [ssEl('tdBody'), ssEl('ttBody'), ssEl('tkBody'), ssEl('tvBody'), ssEl('mmBody')].forEach(sec=>{ if(!sec||!sec.querySelectorAll) return;
+  [ssEl('tdBody'), ssEl('ttBody'), ssEl('tkBody'), ssEl('tvBody'), ssEl('tpBody'), ssEl('mmBody')].forEach(sec=>{ if(!sec||!sec.querySelectorAll) return;
     sec.querySelectorAll('details.td-dd[open]').forEach(d=>{ if(!target||!d.contains(target)) d.removeAttribute('open'); }); });
 }
 // ── Attacking's games selection: its own state, the shared dropdowns ──
@@ -5154,7 +5977,7 @@ async function ttRun(){
   if(TAB!=='team-trends'||!GAMES_READY) return;
   const my=++TT_TOKEN, st=ssEl('ttStatus'), body=ssEl('ttBody'), note=ssEl('ovBasisNote');
   const T=ssEl('fTeamO').value, pool=selectedGames();
-  if(!T){ TT_LAST=null; TT_VIEW=null; TT_KEY=''; TT_BASE=null; TT_SELC=null; TD_LAST=null; TD_KEY=''; TD_BASE=null; TD_SELC=null; TD_CHART=null; { const d=ssEl('tdBody'); if(d) d.innerHTML=''; } TK_LAST=null; TK_VIEW=null; TK_KEY=''; TK_BASE=null; TK_SELC=null; { const d=ssEl('tkBody'); if(d) d.innerHTML=''; } TV_LAST=null; TV_VIEW=null; TV_KEY=''; TV_BASE=null; TV_SELC=null; { const d=ssEl('tvBody'); if(d) d.innerHTML=''; } body.innerHTML=''; note.textContent=''; st.textContent='No games match these filters.'; return; }
+  if(!T){ TT_LAST=null; TT_VIEW=null; TT_KEY=''; TT_BASE=null; TT_SELC=null; TD_LAST=null; TD_KEY=''; TD_BASE=null; TD_SELC=null; TD_CHART=null; { const d=ssEl('tdBody'); if(d) d.innerHTML=''; } TK_LAST=null; TK_VIEW=null; TK_KEY=''; TK_BASE=null; TK_SELC=null; { const d=ssEl('tkBody'); if(d) d.innerHTML=''; } TV_LAST=null; TV_VIEW=null; TV_KEY=''; TV_BASE=null; TV_SELC=null; { const d=ssEl('tvBody'); if(d) d.innerHTML=''; } TP_LAST=null; TP_KEY=''; TP_BASE=null; TP_SELC=null; { const d=ssEl('tpBody'); if(d) d.innerHTML=''; } body.innerHTML=''; note.textContent=''; st.textContent='No games match these filters.'; return; }
   ovStore('cohesion_analysis_team', T);
   const list=ovTeamGames(pool, T), use=ovBasisGames(list, TT_BASIS);
   note.textContent=ovBasisNoteTxt(T, list, use, TT_BASIS);
@@ -5186,6 +6009,12 @@ async function ttRun(){
     if(vk!==TV_KEY||!TV_LAST){ TV_KEY=vk; TV_SEL=gsNew(); TV_TRIED.clear(); TV_BASE={team:T, pool, basis:TT_BASIS, list, basisIds:use.map(g=>g.id)}; tvSelCalc(); }
     else if(TV_SELC&&TV_SELC.pending.some(id=>BUNDLES.has(id))) tvSelCalc();
     tvRender(); tvSelEnsure(); return;
+  }
+  if(TT_SUB==='tempo'){                            // Tempo & Efficiency: same games; its own selection and result
+    const pk=key+'#'+list.map(g=>g.id).join(',');
+    if(pk!==TP_KEY||!TP_LAST){ TP_KEY=pk; TP_SEL=gsNew(); TP_TRIED.clear(); TP_BASE={team:T, pool, basis:TT_BASIS, list, basisIds:use.map(g=>g.id)}; tpSelCalc(); }
+    else if(TP_SELC&&TP_SELC.pending.some(id=>BUNDLES.has(id))) tpSelCalc();
+    tpRender(); tpSelEnsure(); return;
   }
   // a new team, basis or filter set (the basis games or the team's game list changed) resets the games selection
   const ak=key+'#'+list.map(g=>g.id).join(',');
@@ -5637,6 +6466,7 @@ function cpResOf(kind){ return kind==='mp'?MP_R:kind==='pshot'||kind==='pko'?pyT
 function cpItemsOf(kind){ if(kind==='mp') return null; const v=cpViewOf(kind); return v?(kind==='ko'||kind==='pko'?v.mapKos:(kind==='to'||kind==='ms')?v.rows:v.mapShots):null; }
 function cpInfo(kind, s, R){
   const m=R&&R.gameOf&&R.gameOf.get(s.gid), clock=ttClockTxt(s.e), when=clock==='n/a'?[]:[clock], date=m?(ovShortDate(m.date)||'date n/a'):'';
+  if(s&&s.info) return {title:s.info.title||'Clip', sub:s.info.sub||(m?'v '+m.opp+' · '+date:''), sum:[s.info.sum].filter(Boolean).concat(when).join(' · ')};   // Tempo & Efficiency: an attack, or a shot outside one
   if(kind==='mp'){ const e=s.e||{}, labs=(e.labelsAll&&e.labelsAll['Game Involvement Outcomes'])||[];   // his name, the game, then what was clicked and what the row is
     return {title:(s.mp&&s.mp.who)||e.player||'Player', sub:m?'v '+m.opp+' · '+date:'', sum:[s.mp&&s.mp.what, e.playerRow?(labs.length?labs.join(', '):''):(e.code||'')].filter(Boolean).concat(when).join(' · ')}; }
   if(kind==='to'){ const T=R?R.team:s.winner;   // a turnover (or the foul behind a Tracker free against), from the selected team's side
@@ -5825,14 +6655,17 @@ function ttInit(){
     if(inCard(e)){ ttTipClick(e); return; }             // the pinned card's own buttons
     if(pane.id==='pane-players'&&pyClick(e)) return;   // the Players tab's own controls (table, chips, paging)
     const t=e.target, b=t&&t.closest?t.closest('button'):null;
+    const aw=t&&t.closest?t.closest('[data-act="an-watch"]'):null; if(aw){ anWatchGo(aw); return; }   // ▶ the clips behind a figure or a chart block
+    if(b&&b.dataset.srcf){ ttSrcSet(b.dataset.srcf, b.dataset.srcv); return; }
     tdCloseDd(t);                                      // a click outside an open games / competitions dropdown closes it
     const forTt=x=>!!(x&&x.closest&&x.closest('[data-gs="tt"]'));   // the Attacking control row; otherwise Defending's
     const forTk=x=>!!(x&&x.closest&&x.closest('[data-gs="tk"]'));   // the Kickouts control row
     const forTv=x=>!!(x&&x.closest&&x.closest('[data-gs="tv"]'));   // the Turnover control row
     const forMm=x=>!!(x&&x.closest&&x.closest('[data-gs="mm"]'));   // Momentum's control row
+    const forTp=x=>!!(x&&x.closest&&x.closest('[data-gs="tp"]'));   // the Tempo & Efficiency control row
     if(b&&b.dataset.mmf){ if(!b.disabled) mmSetFilter(b.dataset.mmf, b.dataset.mmv); return; }
     if(b&&(b.dataset.act==='mm-watch'||b.dataset.act==='mm-pl')){ if(!b.disabled) mmAct(b); return; }
-    if(b&&b.dataset.tdc){ (forMm(b)?mmSelCmd:forTt(b)?ttSelCmd:forTk(b)?tkSelCmd:forTv(b)?tvSelCmd:tdCmd)(b.dataset.tdc); return; }
+    if(b&&b.dataset.tdc){ (forTp(b)?tpSelCmd:forMm(b)?mmSelCmd:forTt(b)?ttSelCmd:forTk(b)?tkSelCmd:forTv(b)?tvSelCmd:tdCmd)(b.dataset.tdc); return; }
     if(b&&b.dataset.tvf){ tvSetFilter(b.dataset.tvf, b.dataset.tvv); return; }
     if(b&&b.dataset.tvchip){ tvSetFilter('type', b.dataset.tvchip); return; }
     if(b&&(b.dataset.act==='tv-watch'||b.dataset.act==='tv-pl')){ if(!b.disabled) tvAct(b); return; }
@@ -5854,13 +6687,14 @@ function ttInit(){
   });
   pane.addEventListener('change', e=>{ const t=e.target; if(t&&t.dataset&&t.dataset.mmsel){ mmSetFilter(t.dataset.mmsel, t.value); return; }
     if(t&&t.dataset&&(t.dataset.kfix!=null||t.dataset.kfixall!=null)){ tkFixTick(t); return; }
-    if(t&&t.dataset&&t.dataset.tdk) (t.closest&&t.closest('[data-gs="mm"]')?mmSelToggle:t.closest&&t.closest('[data-gs="tt"]')?ttSelToggle:t.closest&&t.closest('[data-gs="tk"]')?tkSelToggle:t.closest&&t.closest('[data-gs="tv"]')?tvSelToggle:tdToggle)(t.dataset.tdk, t.value, !!t.checked); });
+    if(t&&t.dataset&&t.dataset.tdk) (t.closest&&t.closest('[data-gs="tp"]')?tpSelToggle:t.closest&&t.closest('[data-gs="mm"]')?mmSelToggle:t.closest&&t.closest('[data-gs="tt"]')?ttSelToggle:t.closest&&t.closest('[data-gs="tk"]')?tkSelToggle:t.closest&&t.closest('[data-gs="tv"]')?tvSelToggle:tdToggle)(t.dataset.tdk, t.value, !!t.checked); });
   pane.addEventListener('mouseover', e=>{ if(TT_PIN) return; const tip=tipOf(e); if(tip&&tip!==TT_TIP) ttShowTip(tip); });
   pane.addEventListener('mouseout', e=>{ if(TT_PIN) return; const tip=tipOf(e); if(tip&&(!e.relatedTarget||!tip.contains(e.relatedTarget))&&tip===TT_TIP) ttHideTip(); });
   pane.addEventListener('focusin', e=>{ if(TT_PIN||TT_QUIET) return; const tip=tipOf(e); if(tip) ttShowTip(tip); });
   pane.addEventListener('focusout', e=>{ if(TT_PIN) return; if(tipOf(e)) ttHideTip(); });
   pane.addEventListener('keydown', e=>{
     if(e.key!=='Enter'&&e.key!==' ') return;
+    if(e.target&&e.target.classList&&e.target.classList.contains('an-blk')){ e.preventDefault(); anWatchGo(e.target); return; }   // a chart block, from the keyboard
     if(inCard(e)){ if(e.key==='Enter'&&e.target&&e.target.id==='ttPlName'){ e.preventDefault(); ttPlCreate(); } return; }
     const tip=tipOf(e); if(!tip||!ttCanPin(tip)) return;
     e.preventDefault(); ttShowTip(tip, true);        // keyboard: Enter pins, and focus moves into the card
@@ -5871,7 +6705,7 @@ function ttInit(){
   document.addEventListener('click', e=>{ if(!within(e.target)){ if(TT_TIP) ttHideTip(); tdCloseDd(null); } });
   window.addEventListener('scroll', ()=>{ if(TT_PIN) ttPlaceTip(); else if(TT_TIP) ttHideTip(); }, {passive:true});
   let rz=null;
-  window.addEventListener('resize', ()=>{ clearTimeout(rz); rz=setTimeout(()=>{ if(TAB==='players'){ pyFitHits(); return; } if(TAB==='momentum'){ if(MM_LAST&&ttWidth('mmBody')!==MM_W) mmRender(); return; } if(TAB!=='team-trends') return; if(TT_SUB==='attacking'&&TT_LAST&&ttWidth()!==TT_W) ttRender(); else if(TT_SUB==='defending'&&TD_LAST&&ttWidth('tdBody')!==TD_W) tdRender(); else if(TT_SUB==='kickouts'&&TK_LAST) ttFitHits(); else if(TT_SUB==='turnover'&&TV_LAST&&ttWidth('tvBody')!==TV_W) tvRender(); }, 150); });
+  window.addEventListener('resize', ()=>{ clearTimeout(rz); rz=setTimeout(()=>{ if(TAB==='players'){ pyFitHits(); return; } if(TAB==='momentum'){ if(MM_LAST&&ttWidth('mmBody')!==MM_W) mmRender(); return; } if(TAB!=='team-trends') return; if(TT_SUB==='attacking'&&TT_LAST&&ttWidth()!==TT_W) ttRender(); else if(TT_SUB==='defending'&&TD_LAST&&ttWidth('tdBody')!==TD_W) tdRender(); else if(TT_SUB==='kickouts'&&TK_LAST) ttFitHits(); else if(TT_SUB==='turnover'&&TV_LAST&&ttWidth('tvBody')!==TV_W) tvRender(); else if(TT_SUB==='tempo'&&TP_LAST) tpRender(); }, 150); });
 }
 // ═══════════════════════════════════════════════════════════════
 //  MOMENTUM — one team's scoring through the game: the net score per
@@ -7724,7 +8558,7 @@ function pyTableHTML(R, S, sel, shown, col){
 // cohPlayerTeamRows: the rule Code Room › Stats uses), added up over the selection's games. Attacks: as Player 1 (the
 // row's player), by type and side, and Received (as 'Attack Player 2'). Tackles: a tackle with a negative outcome
 // (Missed Tackle, Foul Conceded) is a NEGATIVE tackle and is not in Tackles. Not in My club games.
-let PY_TR=null;
+let PY_TR=null, PY_WP=null, PY_LEAD=null;   // PY_WP: WHO PLAYED · PY_LEAD: SEASON LEADERS (step 2)
 function pyTeamRows(T, games, bundleOf){
   const A=new Map(), K=new Map(); let nA=0, nK=0;
   const add=(m, r, mk, sum)=>{ const k=pyKey(r.name); let x=m.get(k); if(!x){ x=Object.assign({key:k, names:{}, gs:0}, mk()); m.set(k, x); } x.names[r.name]=(x.names[r.name]||0)+1; x.gs++; sum(x, r); };
@@ -7997,8 +8831,10 @@ function pyHTML(R, V, o){
   if(!R.nGames) return `<div class="soon"><p>No games for ${ssEsc(T)} in the current filters.</p></div>`;
   const span=[ovShortDate(R.from), ovShortDate(R.to)].filter(Boolean).filter((d,i,a)=>a.indexOf(d)===i).join(' – ');
   return `<div class="tt-top"><div class="tt-who">${ssEsc(T)}<small>${ssEsc('All '+pyGames(R.nGames)+' in the current filters'+(R.missing?' ('+R.missing+' not loaded)':'')+(span?' · '+span:''))}</small></div></div>`
+    +pyLeadersHTML(o.lead, o.col||'#4fc3f7')
     +`<div id="pyTableSec">${pyTableHTML(R, o.sort, V.key, o.shown, o.col||'#4fc3f7')}</div>`
     +`<div id="pySelSec">${pySelBarHTML(R, V, o.F, o.inv, o.pf)}</div>`
+    +pyWhoPlayedHTML(o.wp)
     +(pyInvHas(o.inv)?`<h2 class="ov-h">GAME INVOLVEMENT</h2><div id="pyInvSec">${pyInvHTML(o.inv, V.key, {sort:o.isort, shown:o.ishown, per:o.iper, col:o.col})}</div>`:'')
     +pyTeamRowsHTML(PY_TR)
     +`<div id="pyMapSec">${pyMapsHTML(R, V, o.F)}</div>`
@@ -8406,6 +9242,8 @@ async function pyRun(){
   // the selected player survives a filter change while he is still in the table; a new team starts clean
   PY_INV=pyInvolvement(T, pool, id=>BUNDLES.get(id));
   PY_TR=AN_MINE?null:pyTeamRows(T, pool, id=>BUNDLES.get(id));
+  PY_WP=null; PY_LEAD=null;
+  if(!AN_MINE){ try{ PY_WP=pyWhoPlayed(T, pool, id=>BUNDLES.get(id)); PY_LEAD=pyLeaders(PY_LAST, PY_TR, PY_WP, T, pool, id=>BUNDLES.get(id)); }catch(e){ console.error('season leaders / who played', e); } }   // never take the tab down
   try{ PF_LAST=pfCompute(T, pool, id=>BUNDLES.get(id), PY_LAST); }catch(e){ PF_LAST=null; console.error('player profile', e); }   // the profile never takes the tab down
   if(prev!==T){ PF_O.shown=PF_PAGE; }
   if(prev!==T) PY_KSEL=null; else if(PY_KSEL&&!pyKoHas(PY_KSEL)) PY_KSEL=null;   // the kickout selection: the same rule, on its own
@@ -8414,7 +9252,7 @@ async function pyRun(){
   if(!pyInvSortKeys(pyInvCols(PY_INV)).includes(PY_ISORT.key)){ PY_ISORT.key='inv'; PY_ISORT.dir='desc'; }
   pyRender();
 }
-function pyOpts(){ let col='#4fc3f7'; try{ col=ssDisplayColors(PY_LAST.team, '__baseline__').a||col; }catch(_){ } return {sort:PY_SORT, shown:PY_SHOWN, F:PY_F, col, inv:PY_INV, isort:PY_ISORT, ishown:PY_ISHOWN, iper:PY_IPER, pf:PF_LAST, pfo:Object.assign({col}, PF_O), bundleOf:id=>BUNDLES.get(id)}; }
+function pyOpts(){ let col='#4fc3f7'; try{ col=ssDisplayColors(PY_LAST.team, '__baseline__').a||col; }catch(_){ } return {sort:PY_SORT, shown:PY_SHOWN, F:PY_F, col, inv:PY_INV, isort:PY_ISORT, ishown:PY_ISHOWN, iper:PY_IPER, pf:PF_LAST, pfo:Object.assign({col}, PF_O), bundleOf:id=>BUNDLES.get(id), lead:PY_LEAD, wp:PY_WP}; }
 function pyRender(parts){
   const body=ssEl('pyBody'); if(!body||!PY_LAST) return;
   ttHideTip();

@@ -84,7 +84,11 @@ function pdMineHTML(V){
 }
 
 // ═════ shared: seasons, ranges, colours ═════
-function pdSeasonOf(g){ const y=ssYearOf(g||{}); return /^\d{4}$/.test(y)?y:(/^\d{4}$/.test(String((g&&g.season)||''))?String(g.season):''); }
+function pdSeasonOf(g){ const y=(typeof ssSeasonOf==='function'?ssSeasonOf:ssYearOf)(g||{}); if(/^\d{4}(\/\d{2})?$/.test(y)) return y;
+  // no date: the game's own `season` year. For county / U20 a game marked 2026 sits with the 2025/26 season (January to August 2026)
+  const sy=String((g&&g.season)||''); if(/^\d{4}\/\d{2}$/.test(sy)) return sy; if(!/^\d{4}$/.test(sy)) return '';
+  let sec=''; try{ sec=typeof cohesionSection==='function'?cohesionSection():''; }catch(_){ sec=''; }
+  return typeof cohSeasonSplit==='function'&&cohSeasonSplit(g, sec)?(+sy-1)+'/'+sy.slice(-2):sy; }   // county / U20: "2026/27" (November to October); club: the year
 function pdTeamList(T){ return ovTeamGames(typeof GAMES!=='undefined'?GAMES:[], T); }      // newest first; the shared filter bar does not apply
 function pdSeasons(list){ return [...new Set(list.map(pdSeasonOf).filter(Boolean))].sort().reverse(); }
 function pdComps(list, season){ return [...new Set(list.filter(g=>!season||pdSeasonOf(g)===season).map(g=>String(g.competition||'').trim()).filter(Boolean))].sort(); }
@@ -105,10 +109,10 @@ function pdOpps(list, T){ const c={}; (list||[]).forEach(g=>{ const o=ssUC(g.hom
 // the same kind of range in the previous season: {games, season, reason}
 function pdPrevRange(list, r, games){
   const cur=(games||[]).map(pdSeasonOf).filter(Boolean)[0]||(r&&r.season)||'';
-  if(!/^\d{4}$/.test(cur)) return {games:[], season:'', reason:'the season of these games is not known'};
+  if(!/^\d{4}(\/\d{2})?$/.test(cur)) return {games:[], season:'', reason:'the season of these games is not known'};
   // a single game: against the player's OWN average per game over that game's season (savg)
   if(r.kind==='game'||r.kind==='opp'){ const S=(list||[]).filter(g=>pdSeasonOf(g)===cur); return {games:S, season:cur, savg:true, reason:S.length?'':'no '+cur+' games'}; }   // v an opponent: his own average over the season of the latest game v them
-  const prev=String(+cur-1), P=(list||[]).filter(g=>pdSeasonOf(g)===prev);
+  const prev=/\//.test(cur)&&typeof cohSeasonPrev==='function'?cohSeasonPrev(cur):String(+cur-1), P=(list||[]).filter(g=>pdSeasonOf(g)===prev);
   let out=[];
   if(r.kind==='last5') out=P.slice(0,5); else if(r.kind==='last10') out=P.slice(0,10);
   else if(r.kind==='season') out=P; else if(r.kind==='comp') out=P.filter(g=>String(g.competition||'').trim()===r.comp);

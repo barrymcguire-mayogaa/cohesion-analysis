@@ -132,7 +132,31 @@
     L.forEach((e,i)=>{ if(!e||skip.has(i)||moved.has(i)||!isTI(e)) return; [starts.e1, starts.e2].forEach(S=>{ const P=pos(e, S); if(P&&P.d<0&&P.d>=-5) before.push({i, half:S.half, by:-P.d}); }); });
     return {evidence, starts, strays, periods, changes, counts, before};
   }
-  const api={ COH_COUNTIES, COH_HALF_MIN, COH_ET_MIN, cohGameLevel, cohPeriodOf, cohUnmarkedET, cohTotalMinutes, cohEtClock, cohEtFixFind };
+  // ── SEASON (Barry, 10 Dec 2026) ── an inter-county or U20 season runs 1 November to 31 October and carries both years
+  // ("2026/27" = Nov 2026 – Oct 2027), so the pre-season games of November and December belong to the season they
+  // prepare for; a September or October game stays with the season that has just ended. A CLUB season is the calendar
+  // year ("2026"). A game is inter-county by its own section; one with no section is read from its teams (two counties),
+  // then from the section of the page it is listed on (pageSec).
+  function cohSeasonSplit(meta, pageSec){
+    const sec=String((meta&&meta.section)||'').toLowerCase();
+    if(sec==='county'||sec==='u20') return true;
+    if(sec) return false;
+    if(meta&&meta.homeTeam&&meta.awayTeam&&[meta.homeTeam, meta.awayTeam].every(t=>COH_COUNTIES.has(uc(t)))) return true;
+    const p=String(pageSec||'').toLowerCase();
+    return p==='county'||p==='u20';
+  }
+  function cohSeasonOf(meta, pageSec){
+    const t=String((meta&&meta.date)||'').trim();
+    let m=/^(\d{4})-(\d{1,2})/.exec(t), y=0, mo=0;
+    if(m){ y=+m[1]; mo=+m[2]; } else { m=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(t); if(m){ y=+m[3]; mo=+m[2]; } }
+    if(!y||!(mo>=1&&mo<=12)) return '';
+    if(!cohSeasonSplit(meta, pageSec)) return String(y);
+    const a=mo>=11?y:y-1;
+    return a+'/'+String(a+1).slice(-2);
+  }
+  // the season before `key` ("2026/27" → "2025/26", "2026" → "2025"); '' when key is not a season
+  function cohSeasonPrev(key){ const m=/^(\d{4})(\/\d{2})?$/.exec(String(key||'')); if(!m) return ''; const a=+m[1]-1; return m[2]?a+'/'+String(a+1).slice(-2):String(a); }
+  const api={ COH_COUNTIES, COH_HALF_MIN, COH_ET_MIN, cohSeasonSplit, cohSeasonOf, cohSeasonPrev, cohGameLevel, cohPeriodOf, cohUnmarkedET, cohTotalMinutes, cohEtClock, cohEtFixFind };
   Object.assign(root, api);
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

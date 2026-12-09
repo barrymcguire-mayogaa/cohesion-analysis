@@ -159,7 +159,7 @@ table.us tr.zero td{color:var(--t3);} table.us tr.det td{background:var(--card);
       <span class="st" id="listMsg">Loading…</span>
     </div>
     <div class="tbl-wrap"><table class="tm" id="tbl">
-      <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Linked player</th><th>Position</th><th>No.</th><th>Club</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+      <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Linked player</th><th>Position</th><th>No.</th><th>Club</th><th>Status</th><th>Last active</th><th></th></tr></thead>
       <tbody id="tbody"></tbody>
     </table></div>
   </div>
@@ -311,7 +311,7 @@ function draw(){
         +(m.club_link?'<div class="st" data-clublink="1" title="My club games: their own events of this club\'s games">Club: '+esc(m.club_link.player_name)+' · '+esc(m.club_link.team)+'</div>':'')+'</td>'
       +'<td>'+esc(m.position)+'</td><td>'+(m.squad_number==null?'':esc(m.squad_number))+'</td><td>'+esc(m.club)+'</td>'
       +'<td><span class="status '+esc(m.status)+'" title="'+esc(m.status==='invited'&&m.invited_at?'Invited '+fmtWhen(m.invited_at):m.confirmed_at?'Accepted '+fmtWhen(m.confirmed_at):m.removed_at?'Removed '+fmtWhen(m.removed_at)+' by '+m.removed_by:'')+'">'+st+'</span></td>'
-      +'<td class="em">'+(m.last_sign_in_at?esc(fmtWhen(m.last_sign_in_at)):m.status==='accepted'?'not recorded':'')+'</td>'
+      +'<td class="em">'+(lastActive(m)?esc(fmtWhen(lastActive(m))):m.status==='accepted'?'nothing recorded':'')+'</td>'
       +'<td class="acts">'+(removed?'':'<button class="sec-btn" data-act="edit">Edit</button> '
         +(m.status==='invited'||m.status==='no-account'?'<button class="sec-btn" data-act="resend">'+(m.status==='invited'?'Resend invite':'Invite again')+'</button> ':'')
         +(m.status==='accepted'?'<button class="sec-btn" data-act="reset" title="Emails them a link to choose a new password">Reset password</button> ':'')
@@ -402,14 +402,17 @@ async function resend(m, b){
   catch(e){ showErr(e.message); b.disabled=false; }
 }
 // ── USAGE (netlify/functions/usage.js, cohesion-usagereport.js): pages, games and clips per person, county only ──
-let US = { rows:[], people:{}, open:new Set(), loaded:false, err:'', capped:false };
+let US = { rows:[], people:{}, open:new Set(), loaded:false, err:'', capped:false, last:{} };
+// LAST ACTIVE (Dec 2026): the person's newest entry in the usage log (county section, website only, since it was switched on) —
+// the sign-in service's own "last sign-in" never arrives, so it is only used if it is there and newer.
+function lastActive(m){ const a=m&&US.last&&US.last[String(m.user_id)]||'', b=(m&&m.last_sign_in_at)||''; return a&&b?(new Date(a)>new Date(b)?a:b):(a||b||''); }
 const usDay = d => { const z=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate()); };
 function usRange(n){ const to=new Date(), from=new Date(); from.setDate(from.getDate()-(n-1)); $('usFrom').value=usDay(from); $('usTo').value=usDay(to); }
 async function usLoad(){
   if(!$('usFrom').value||!$('usTo').value) usRange(7);
   $('usMsg').textContent='Loading…';
   try{ const j=await cohesionAuthFetch('usage', {action:'report', from:$('usFrom').value, to:$('usTo').value});
-    US.rows=j.rows||[]; US.people=j.people||{}; US.capped=!!j.capped; US.err=''; US.loaded=true; }
+    US.rows=j.rows||[]; US.people=j.people||{}; US.capped=!!j.capped; US.last=j.last||{}; US.err=''; US.loaded=true; try{ draw(); }catch(_){ } }   // the people table's LAST ACTIVE column reads US.last
   catch(e){ US.rows=[]; US.people={}; US.loaded=false;
     US.err=/not set up/.test(e.message)?'Set-up needed: run supabase/usage_log.sql in the Supabase SQL editor, then reload this page.':'Could not load the usage: '+e.message; }
   usDraw();
@@ -419,9 +422,9 @@ function usPeople(){
   const R=cohesionUsageReport, sums=R.summarise(US.rows), seen=new Set(), out=[], only=$('usPlayers').checked;
   const mOf=id=>MEMBERS.find(m=>String(m.user_id)===String(id));
   sums.forEach(u=>{ seen.add(u.user_id); const m=mOf(u.user_id), p=US.people[u.user_id]||{};
-    out.push(Object.assign(u, { name:(m&&m.name)||p.name||u.email||'(unknown)', player:(m&&m.link&&m.link.player_name)||p.player||'', last_sign_in_at:m&&m.last_sign_in_at||null })); });
+    out.push(Object.assign(u, { name:(m&&m.name)||p.name||u.email||'(unknown)', player:(m&&m.link&&m.link.player_name)||p.player||'', last_sign_in_at:lastActive(m||{user_id:u.user_id})||null })); });
   MEMBERS.filter(m=>m.status==='accepted'&&(m.sections||[]).includes('county')&&!seen.has(String(m.user_id))).forEach(m=>
-    out.push({ user_id:String(m.user_id), email:m.email, name:m.name, player:(m.link&&m.link.player_name)||'', last_sign_in_at:m.last_sign_in_at||null, days:0, seconds:0, pages:{}, tabs:[], games:[], clips:[] }));
+    out.push({ user_id:String(m.user_id), email:m.email, name:m.name, player:(m.link&&m.link.player_name)||'', last_sign_in_at:lastActive(m)||null, days:0, seconds:0, pages:{}, tabs:[], games:[], clips:[] }));
   return out.filter(u=>!only||u.player).sort((a,b)=>b.seconds-a.seconds||a.name.localeCompare(b.name));
 }
 const usTime = t => { if(!t) return ''; const d=new Date(t); return isNaN(d)?'':d.toLocaleDateString('en-IE',{day:'numeric',month:'short'})+' '+d.toLocaleTimeString('en-IE',{hour:'2-digit',minute:'2-digit'}); };
@@ -433,7 +436,7 @@ function usDetailHTML(u){
 }
 function usDraw(){
   const R=cohesionUsageReport, P=R.PAGES;
-  $('usHead').innerHTML='<tr><th>Name</th><th>Linked player</th><th>Last sign-in</th><th class="n">Days</th><th class="n">Total time</th>'+P.map(p=>'<th class="n">'+esc(p)+'</th>').join('')+'<th class="n">Games</th><th class="n">Clips</th><th></th></tr>';
+  $('usHead').innerHTML='<tr><th>Name</th><th>Linked player</th><th>Last active</th><th class="n">Days</th><th class="n">Total time</th>'+P.map(p=>'<th class="n">'+esc(p)+'</th>').join('')+'<th class="n">Games</th><th class="n">Clips</th><th></th></tr>';
   if(US.err){ $('usBody').innerHTML='<tr><td colspan="'+(8+P.length)+'" style="color:var(--amber);padding:18px;">'+esc(US.err)+'</td></tr>'; $('usMsg').textContent=''; return; }
   const L=usPeople(), act=L.filter(u=>u.seconds||u.clips.length).length;
   $('usBody').innerHTML=L.map(u=>{ const open=US.open.has(u.user_id), any=u.seconds||u.clips.length;
@@ -451,7 +454,7 @@ function usPrint(){
   const li=a=>a.length?'<ul>'+a.join('')+'</ul>':'<ul><li><span>Nothing recorded.</span></li></ul>';
   $('usPrint').innerHTML='<h1>COHESION — Usage (County)</h1><p class="sub">'+esc($('usFrom').value)+' to '+esc($('usTo').value)+($('usPlayers').checked?' · linked players only':'')+' · '+act.length+' of '+L.length+' active · printed '+esc(usTime(new Date().toISOString()))
     +'<br>Time is counted while the page is open and in front. Website only; the desktop app is not counted.</p>'
-    +'<table><thead><tr><th>Name</th><th>Linked player</th><th>Last sign-in</th><th class="n">Days</th><th class="n">Total</th>'+P.map(p=>'<th class="n">'+esc(p)+'</th>').join('')+'<th class="n">Games</th><th class="n">Clips</th></tr></thead><tbody>'
+    +'<table><thead><tr><th>Name</th><th>Linked player</th><th>Last active</th><th class="n">Days</th><th class="n">Total</th>'+P.map(p=>'<th class="n">'+esc(p)+'</th>').join('')+'<th class="n">Games</th><th class="n">Clips</th></tr></thead><tbody>'
     +L.map(u=>'<tr><td>'+esc(u.name)+'</td><td>'+esc(u.player||'—')+'</td><td>'+esc(usTime(u.last_sign_in_at))+'</td><td class="n">'+(u.days||'—')+'</td><td class="n">'+R.dur(u.seconds)+'</td>'+P.map(p=>'<td class="n">'+R.dur(u.pages[p])+'</td>').join('')+'<td class="n">'+(u.games.length||'—')+'</td><td class="n">'+(u.clips.length||'—')+'</td></tr>').join('')+'</tbody></table>'
     +act.map(u=>'<div class="person"><h2>'+esc(u.name)+(u.player&&u.player!==u.name?' ('+esc(u.player)+')':'')+' — '+R.dur(u.seconds)+' over '+u.days+(u.days===1?' day':' days')+'</h2>'
       +'<h3>Time by page</h3>'+li(u.tabs.map(t=>'<li>'+esc(t.where)+' <span>'+R.dur(t.seconds)+' · '+t.visits+(t.visits===1?' visit':' visits')+'</span></li>'))

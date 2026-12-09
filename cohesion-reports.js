@@ -36,6 +36,15 @@ function rpRoundW(r){ const s=String(r||'').toLowerCase().trim(), m=/(\d+)\s*([a
 function rpOrd(a, b){ const d=rpRoundW(a.round)-rpRoundW(b.round); if(d) return d; const x=ssIsoDate(a.date)||'', y=ssIsoDate(b.date)||''; return x<y?-1:x>y?1:0; }
 // the games of competition `comp` in `season` (all teams), oldest first
 function rpCompGames(games, season, comp){ return (games||[]).filter(g=>pdSeasonOf(g)===season&&String(g.competition||'').trim()===comp).slice().sort(rpOrd); }
+// the YEAR a report prints (Barry, 10 Dec 2026): the SEASON selector keeps "2025/26", but titles and file names say what people
+// say — "All-Ireland SFC 2026": the calendar year of the games' dates. Games in two calendar years (a pre-season in November
+// and January) keep the season's own label; games with no date take the season's second year.
+function rpYearTxt(games, season){
+  const ys=[...new Set((games||[]).map(g=>{ const d=ssIsoDate(g&&g.date); return d?d.slice(0,4):''; }).filter(Boolean))];
+  if(ys.length===1) return ys[0];
+  if(ys.length>1) return String(season||'');
+  const m=/^(\d{4})\/\d{2}$/.exec(String(season||'')); return m?String(+m[1]+1):String(season||'');
+}
 function rpTeamGames(games, T, season, comp){ return rpCompGames(games, season, comp).filter(g=>ssTeamIn(g, T)); }
 // the team's games of a season in ANY of the competitions `comps` (an array), oldest first — a report over several competitions
 function rpTeamGamesIn(games, T, season, comps){ const on=new Set(comps||[]); return (games||[]).filter(g=>pdSeasonOf(g)===season&&on.has(String(g.competition||'').trim())&&ssTeamIn(g, T)).slice().sort(rpOrd); }
@@ -686,7 +695,8 @@ async function rpBuild(){
       await rpLoad(sel.map(g=>g.id), st); if(tok!==RP_TOKEN) return;
       const K=rpKoMultiCompute(T, sel, {bundleOf:rpBundleOf});
       const cl=rpCompLabel(rpCompsOn(), rpCompsAll());
-      M=rpModelBase(T, 'ko', {name:K.name, season:RP_O.season, comp:cl, n:K.games.length, K, subTxt:cl+' '+RP_O.season+' · '+rpGl(K.games.length)});
+      const yr=rpYearTxt(sel, RP_O.season);
+      M=rpModelBase(T, 'ko', {name:K.name, season:yr, comp:cl, n:K.games.length, K, subTxt:cl+' '+yr+' · '+rpGl(K.games.length)});
       html=K.n?rpKoMultiReport(K, M, {log:RP_O.koLog}):rpPage(M, rpNote(M.name+' have no kickouts with an outcome in these games.'), {h:'Kickout Report'});
     } else {
       const sel=rpSel(); if(!sel.length){ st.textContent='Tick at least one game.'; return; }
@@ -696,10 +706,11 @@ async function rpBuild(){
       const compG=one?rpCompGames(GAMES, RP_O.season, on[0]):[];
       await rpLoad((one?compG:sel).map(g=>g.id), st); if(tok!==RP_TOKEN) return;
       st.textContent='Computing…'; await new Promise(r=>setTimeout(r, 0));
-      const RK=one?rpRanks(compG, rpBundleOf):null, base=rpCompute(T, sel, {bundleOf:rpBundleOf, RK, comp:cl, season:RP_O.season});
+      const yr=rpYearTxt(one?compG:sel, RP_O.season);   // printed year; the games are still picked by RP_O.season
+      const RK=one?rpRanks(compG, rpBundleOf):null, base=rpCompute(T, sel, {bundleOf:rpBundleOf, RK, comp:cl, season:yr});
       const rkNote=!one?'Ranks and championship averages: not shown — this report covers '+on.length+' competitions ('+on.join(', ')+'), and ranks compare teams within one competition.'
-        :RK.n>1?'Ranks: '+RK.n+' teams with data, '+RK.loaded+' '+on[0]+' '+RP_O.season+' games uploaded.':'Ranks: n/a — only '+RK.n+' team has '+on[0]+' '+RP_O.season+' games uploaded.';
-      M=Object.assign(base, rpModelBase(T, kind, {}), {name:base.name, rkNote, multiComp:!one, subTxt:cl+' '+RP_O.season+' · '+rpGl(base.n), coverTitle:kind==='opp'?base.name:base.name});
+        :RK.n>1?'Ranks: '+RK.n+' teams with data, '+RK.loaded+' '+on[0]+' '+yr+' games uploaded.':'Ranks: n/a — only '+RK.n+' team has '+on[0]+' '+yr+' games uploaded.';
+      M=Object.assign(base, rpModelBase(T, kind, {}), {name:base.name, rkNote, multiComp:!one, subTxt:cl+' '+yr+' · '+rpGl(base.n), coverTitle:kind==='opp'?base.name:base.name});
       html=rpBuildTeam(M, kind==='opp');
     }
     if(tok!==RP_TOKEN) return;

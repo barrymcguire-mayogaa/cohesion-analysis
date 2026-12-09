@@ -12,7 +12,9 @@
  *        -> { ok:true } | { ok:true, skipped:'…' } | { ok:true, off:true } (the table is not set up: the page stops sending)
  *      The same visit sent again only moves its seconds and last_at on (the page sends its running total).
  *   ADMIN ONLY:
- *   { action:'report', from:'YYYY-MM-DD', to:'YYYY-MM-DD' } -> { rows:[…], people:{ user_id:{name, player} }, capped }
+ *   { action:'report', from:'YYYY-MM-DD', to:'YYYY-MM-DD' } -> { rows:[…], people:{ user_id:{name, player} }, capped,
+ *                                                          last:{ user_id: ISO time } }   last = each person's latest activity in the
+ *        WHOLE log, not just these dates (Admin Hub › Team's LAST ACTIVE column, Dec 2026: Netlify's last_sign_in_at never arrives)
  *
  * Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (the existing ones). No new variables.
  */
@@ -85,7 +87,15 @@ exports.handler = async (event, context) => {
       const people = {};
       const tm = await supabase.from('team_members').select('user_id,name,link_player_name');
       if (!tm.error) (tm.data || []).forEach(m => { people[String(m.user_id)] = { name: m.name || '', player: m.link_player_name || '' }; });
-      return json(200, { ok: true, rows, people, capped });
+      // LAST ACTIVE: the newest last_at of each person over the whole log (newest rows first; the first one seen per person wins)
+      const last = {};
+      for (let p = 0; p * PAGE_ROWS < MAX_ROWS; p++) {
+        const r = await supabase.from('usage_log').select('user_id,last_at').order('last_at', { ascending: false }).range(p * PAGE_ROWS, p * PAGE_ROWS + PAGE_ROWS - 1);
+        if (r.error) break;                          // the report itself still goes out
+        (r.data || []).forEach(x => { const k = String(x.user_id || ''); if (k && x.last_at && !last[k]) last[k] = x.last_at; });
+        if ((r.data || []).length < PAGE_ROWS) break;
+      }
+      return json(200, { ok: true, rows, people, capped, last });
     }
     return json(400, { error: 'Unknown action' });
   } catch (e) {
