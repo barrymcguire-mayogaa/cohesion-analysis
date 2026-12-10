@@ -1096,7 +1096,7 @@ body[data-sub=attacking] #tt-attacking,body[data-sub=defending] #tt-defending,bo
 .sp-tab td,.sp-tab tbody th{padding:9px 8px;border-bottom:1px solid var(--border);text-align:right;} .sp-tab tbody th{text-align:left;font-weight:600;}
 .sp-tab small{display:block;color:var(--t3);font-weight:400;font-size:11.5px;} .sp-tab td.pos{color:#22c55e;font-weight:700;} .sp-tab td.neg{color:#ef4444;font-weight:700;} .sp-tab tr.few th,.sp-tab tr.few td{color:var(--t3);}
 .sp-kavg{background:none!important;border:2px dashed var(--t2);} .sp-kdot{border-radius:50%!important;} .sp-kdot.pos{background:#22c55e;} .sp-kdot.neg{background:#ef4444;}
-.ld-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;} .ld-card{padding:14px 16px;min-width:0;}
+.ld-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;} .ld-card{padding:14px 16px;min-width:0;}
 .ld-card h3{margin:0 0 4px;font:700 13px 'Barlow Condensed',sans-serif;letter-spacing:.14em;color:var(--accent);} .ld-sub{font-size:11.5px;color:var(--t3);margin-bottom:8px;}
 .ld-r{display:grid;grid-template-columns:16px 38px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--border);} .ld-r[data-pyrow]{cursor:pointer;} .ld-r[data-pyrow]:hover .ld-n b{text-decoration:underline;}
 .ld-k{font:800 15px 'Barlow Condensed',sans-serif;color:var(--t3);} .ld-n{min-width:0;} .ld-n b{display:block;font:700 15px 'Barlow',sans-serif;line-height:1.2;} .ld-n small{display:block;color:var(--t3);font-size:11.5px;min-height:14px;}
@@ -1136,6 +1136,8 @@ body[data-sub=tempo] #tt-tempo{display:block;}
 .tp-btab{min-width:860px;} .tp-btab tbody th .an-sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px;}
 .tp-btab .tp-wc{white-space:nowrap;} .tp-btab .tp-wc .an-watch{margin-left:10px;}
 .tp-btab td:nth-child(7),.tp-btab thead tr:nth-child(2) th:nth-child(6){border-left:1px solid var(--border);}
+.tp-ptab{min-width:520px;} .tp-ptab td{white-space:nowrap;} .tp-ptab td small{color:var(--t3);font-weight:600;margin-left:6px;} .tp-ptab .tp-pcell{width:46%;min-width:180px;}
+.tp-pbar{display:flex;height:22px;border-radius:5px;overflow:hidden;font:800 12px 'Barlow',sans-serif;} .tp-pbar i{display:flex;align-items:center;justify-content:center;font-style:normal;min-width:0;} .tp-pbar.tp-pna{justify-content:center;align-items:center;color:var(--t3);background:var(--card2,transparent);}
 .tp-gtab td:nth-child(7),.tp-gtab thead tr:nth-child(2) th:nth-child(6){border-left:0;} .tp-gtab td:nth-child(6),.tp-gtab thead tr:nth-child(2) th:nth-child(5){border-left:1px solid var(--border);}
 .tp-bcard+.tp-bcard{margin-top:14px;}
 </style>
@@ -3094,6 +3096,12 @@ function pyLeaders(R, TR, WP, T, games, bundleOf){
     R.kos.forEach(k=>{ const w=k.who; if(!w||w.team!==T) return; gids.add(k.gid); if(!w.won) return;
       let o=m.get(w.key); if(!o){ o={key:w.key, names:{}, v:0, own:0, opp:0}; m.set(w.key, o); } o.names[w.name]=(o.names[w.name]||0)+1; o.v++; if(k.team===T) o.own++; else o.opp++; });
     cards.push({k:'ko', title:'KICKOUTS WON', sub:'Own and opposition kickouts', games:gids.size, of:used.length, rows:fin([...m.values()].map(o=>({key:o.key, name:pyBestName(o.names), v:o.v, det:o.own+' own · '+o.opp+' opposition'})), [...gids])}); }
+  // ATTACK INVOLVEMENT (Barry, Dec 2026): one for every ATTACKS row he is on, as Player 1 (the row's player) or as
+  // 'Attack Player 2' (received) — the PLAYER ATTACKS table's own two counts, added
+  { const gids=[], m=new Map();
+    used.forEach(x=>{ const at=cohPlayerTeamRows(x.b.events).attacks.filter(r=>r.team===T&&(r.attacks||r.received)); if(!at.length) return; gids.push(x.g.id);
+      at.forEach(r=>{ const k=pyKey(r.name); let o=m.get(k); if(!o){ o={key:k, names:{}, v:0, a:0, rc:0}; m.set(k, o); } o.names[r.name]=(o.names[r.name]||0)+1; o.a+=r.attacks; o.rc+=r.received; o.v+=r.attacks+r.received; }); });
+    cards.push({k:'at', title:'ATTACK INVOLVEMENT', sub:'On an ATTACKS row', games:gids.length, of:used.length, rows:fin([...m.values()].map(o=>({key:o.key, name:pyBestName(o.names), v:o.v, det:o.a+' as the attacker · '+o.rc+' received'})), gids)}); }
   return {team:T, n:used.length, cards, inTable:new Set(R.players.map(p=>p.key))};
 }
 function pyLeadersHTML(L, col){
@@ -4072,7 +4080,7 @@ function tpBands(list){
   B.untimed=untimed; B.timed=B.all.att; B.avg=B.all.att?sum/B.all.att:null;
   return B;
 }
-function tpSide(){ return {poss:0, possGames:0, att:0, shot:0, score:0, pts:0, shots:0, stray:0, strayScored:0, strayPts:0, L:{att:[], shot:[], score:[], noShot:[], stray:[]}}; }
+function tpSide(){ return {possSecs:0, possTimed:0, possIv:[0,0,0,0,0,0,0,0], poss:0, possGames:0, att:0, shot:0, score:0, pts:0, shots:0, stray:0, strayScored:0, strayPts:0, L:{att:[], shot:[], score:[], noShot:[], stray:[]}}; }
 // one game → {coded, for, against}; `for` = T's attacks, `against` = the opposition's
 function tpGame(meta, events, T){
   const H=ssUC(meta.homeTeam), A=ssUC(meta.awayTeam), O=T===H?A:H;
@@ -4083,7 +4091,9 @@ function tpGame(meta, events, T){
     const R=tpSide(), at=[], po=[];
     events.forEach(e=>{ if(!e||skip(e)) return;
       if(/\bATTACKS?\b/.test(ssUC(e.code))&&ssSideOf(e,X)) at.push({e, shots:[]});
-      else if(ssIsPoss(e)&&ssSideOf(e,X)){ R.poss++; if(num(e.start)) po.push(e); } });
+      else if(ssIsPoss(e)&&ssSideOf(e,X)){ R.poss++; if(num(e.start)) po.push(e);
+        // TIME IN POSSESSION (Barry, Dec 2026): the row's own length, in the period it started in
+        if(num(e.start)&&num(e.end)&&e.end>e.start){ const d=e.end-e.start, k=mmClock(e, S), iv=k?mmIvOf(k.p, k.min, step):null; R.possSecs+=d; R.possTimed++; if(iv!=null&&iv>=0&&iv<8) R.possIv[iv]+=d; } } });
     R.possGames=R.poss?1:0;
     const mine=shots.filter(s=>s.team===X), stray=[];
     mine.forEach(s=>{ const a=num(s.e.start)?s.e.start:null, b=num(s.e.end)?s.e.end:a; if(a==null){ stray.push(s); return; }
@@ -4113,16 +4123,18 @@ function tpGame(meta, events, T){
   const F=one(T, O), G=one(O, T);
   return {coded:F.att+G.att>0, for:F, against:G, level:mmLevel(meta)};
 }
-function tpAdd(a, b){ ['poss','possGames','att','shot','score','pts','shots','stray','strayScored','strayPts'].forEach(k=>{ a[k]+=b[k]; }); Object.keys(a.L).forEach(k=>{ b.L[k].forEach(x=>a.L[k].push(x)); }); return a; }
+function tpAdd(a, b){ b.possIv.forEach((v,i)=>{ a.possIv[i]+=v; }); ['possSecs','possTimed','poss','possGames','att','shot','score','pts','shots','stray','strayScored','strayPts'].forEach(k=>{ a[k]+=b[k]; }); Object.keys(a.L).forEach(k=>{ b.L[k].forEach(x=>a.L[k].push(x)); }); return a; }
 // games = the ticked game metas (newest first, as the tick-list); → the sub-tab's result
 function tpCompute(T, games, bundleOf){
   const rows=[], out=[], F=tpSide(), G=tpSide(), gameOf=new Map(); let loaded=0; const levels=new Set();
+  const PO={n:0, f:0, a:0, fIv:[0,0,0,0,0,0,0,0], aIv:[0,0,0,0,0,0,0,0]};
   (games||[]).forEach(g=>{ const b=bundleOf(g.id); if(!b||!b.meta||!Array.isArray(b.events)) return; loaded++;
     const dr=tdRow(T, g, bundleOf), m=ovMatch(g, dr.tT, dr.tO, T), r=tpGame(b.meta, b.events, T); gameOf.set(g.id, m);
     const sub='v '+m.opp+(ovShortDate(g.date)?' · '+ovShortDate(g.date):'');
     [r.for, r.against].forEach(S=>Object.keys(S.L).forEach(k=>S.L[k].forEach(x=>{ x.info.sub=sub; })));   // the clock is added by the clip window itself
     if(!r.coded){ out.push(m.opp+(ovShortDate(g.date)?' ('+ovShortDate(g.date)+')':'')); return; }
-    levels.add(r.level); rows.push({g, m, for:r.for, against:r.against}); tpAdd(F, r.for); tpAdd(G, r.against); });
+    levels.add(r.level); rows.push({g, m, for:r.for, against:r.against}); tpAdd(F, r.for); tpAdd(G, r.against);
+    if(r.for.possSecs>0&&r.against.possSecs>0){ PO.n++; PO.f+=r.for.possSecs; PO.a+=r.against.possSecs; r.for.possIv.forEach((v,i)=>{ PO.fIv[i]+=v; PO.aIv[i]+=r.against.possIv[i]; }); } });
   rows.sort((a,b)=>{ const da=ssIsoDate(a.g.date)||'', db=ssIsoDate(b.g.date)||''; return da<db?-1:da>db?1:0; });   // charts and tables read oldest → newest
   const n=rows.length, level=levels.size>1?'mixed':([...levels][0]||'county');
   // periods: per-game averages of attacks by what they came to, for each side
@@ -4144,7 +4156,7 @@ function tpCompute(T, games, bundleOf){
     readB=T+'’s attacks took '+bF.avg.toFixed(0)+' seconds on average from winning the ball'+(bG.timed?'; the opposition’s '+bG.avg.toFixed(0):'')+'.'
       +(best?' '+T+' got most from '+best.b[1].toLowerCase()+' attacks: '+(best.x.pts/best.x.att).toFixed(2)+' points an attack ('+best.x.att+' attacks).':''); }
   return {team:T, n, loaded, asked:(games||[]).length, rows, out, for:F, against:G, level, perFor:per(F), perAg:per(G), gameOf, read,
-    bFor:bF, bAg:bG, perBFor:perB(F), perBAg:perB(G), readB};
+    bFor:bF, bAg:bG, perBFor:perB(F), perBAg:perB(G), readB, pos:PO};
 }
 function tpPctTxt(a, b){ return anFew(b)?'–':ttPctTxt(ovPct(a, b)); }
 // one side's funnel card
@@ -4201,6 +4213,7 @@ function tpHTML(R, o){
   h+='<h2 class="ov-h">GAME BY GAME</h2>'+tpGamesHTML(R, o.W, col);
   h+=`<h2 class="ov-h">ATTACKS BY PERIOD <em>${R.level==='county'?'12-MINUTE':R.level==='club'?'10-MINUTE':'THIRDS OF EACH HALF'}</em></h2>`+tpPeriodsHTML(R, o.W);
   h+=tpBandsHTML(R, o.W);                            // step 4
+  h+=tpPossHTML(R, col, colB);
   return h;
 }
 // STEP 4 — one side's band table: efficiency and the scores that came from each band
@@ -4247,6 +4260,33 @@ function tpBandsHTML(R, W){
     +`<div class="dnote tp-note">${ssEsc('An attack’s time runs from the start of the TEAM POSSESSION row it sits in — the moment the team won the ball — to the end of its ATTACKS row, in whole seconds. Quick is 25 seconds or under, medium 26 to 50, slow 51 and over. Share = of the timed attacks. Points / attack counts every point the attack produced. Fewer than '+AN_FEW+' attacks in a band: the counts only.')}</div>`
     +'<h2 class="ov-h">TEMPO GAME BY GAME</h2>'+tpBandGamesHTML(R, W)
     +`<h2 class="ov-h">TEMPO BY PERIOD <em>${R.level==='county'?'12-MINUTE':R.level==='club'?'10-MINUTE':'THIRDS OF EACH HALF'}</em></h2>`+tpBandPeriodsHTML(R, W);
+}
+// TIME IN POSSESSION — the share first, the minutes beside it (Barry, Dec 2026: games are tagged with rows of different lengths, so
+// the minutes of two games do not compare; the share does). A game counts only when BOTH teams have timed TEAM POSSESSION rows.
+function tpClockTxt(secs){ const s=Math.round(secs); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+function tpPossBar(f, a, col, colB){
+  const t=f+a; if(!(t>0)) return '<div class="tp-pbar tp-pna">n/a</div>';
+  const p=Math.round(f/t*100), q=100-p, ink=c=>typeof cohInkOn==='function'?cohInkOn(c):'#fff';
+  return `<div class="tp-pbar" role="img" aria-label="${p}% v ${q}%"><i style="width:${p}%;background:${col};color:${ink(col)}">${p>=9?p+'%':''}</i><i style="width:${q}%;background:${colB};color:${ink(colB)}">${q>=9?q+'%':''}</i></div>`;
+}
+function tpPossHTML(R, col, colB){
+  const T=R.team, P=R.pos, head='<h2 class="ov-h">TIME IN POSSESSION <em>SHARE OF THE TIME ON THE BALL</em></h2>';
+  if(!P.n) return head+'<div class="tt-card tt-empty">n/a — none of these games has timed TEAM POSSESSION rows for both teams.</div>';
+  const pc=(f,a)=>Math.round(f/(f+a)*100), out=R.rows.filter(r=>!(r.for.possSecs>0&&r.against.possSecs>0));
+  const cell=(f,a,mine)=>`<td><b>${mine?pc(f,a):100-pc(f,a)}%</b> <small>${tpClockTxt(mine?f:a)}</small></td>`;
+  const tr=(lab, sub, f, a, cls)=>`<tr class="${cls||''}"><th>${ssEsc(lab)}${sub?`<small>${ssEsc(sub)}</small>`:''}</th>`
+    +(f>0&&a>0?cell(f,a,true)+`<td class="tp-pcell">${tpPossBar(f,a,col,colB)}</td>`+cell(f,a,false):'<td colspan="3" class="tp-na">n/a — no timed possession rows for both teams</td>')+'</tr>';
+  let h=head+anRead(T+' had the ball for '+pc(P.f,P.a)+'% of the time in possession over '+P.n+' game'+(P.n===1?'':'s')+'; the opposition '+(100-pc(P.f,P.a))+'%.')
+    +`<div class="tt-card"><div class="tp-scroll"><table class="tp-tab tp-ptab"><thead><tr><th>Game</th><th>${ssEsc(T)}</th><th></th><th>Opposition</th></tr></thead><tbody>`
+    +R.rows.map(r=>{ const L=anGameLab(r.m); return tr('v '+L.opp, [L.date, L.res, L.score].filter(Boolean).join(' · '), r.for.possSecs, r.against.possSecs); }).join('')
+    +(P.n>1?tr('All '+P.n+' games', 'the seconds of every game added up', P.f, P.a, 'tot'):'')+'</tbody></table></div>';
+  let maxIv=5; P.fIv.forEach((v,i)=>{ if(v+P.aIv[i]>0) maxIv=Math.max(maxIv, i); });
+  const labs=mmIvLabels(R.level, maxIv+1);
+  h+=`<h3 class="tp-sub">By period</h3><div class="tp-scroll"><table class="tp-tab tp-ptab"><thead><tr><th>Period</th><th>${ssEsc(T)}</th><th></th><th>Opposition</th></tr></thead><tbody>`
+    +labs.map((L,i)=>tr(L.label, i<3?'1st half':i<6?'2nd half':'Extra time', P.fIv[i], P.aIv[i])).join('')+'</tbody></table></div>'
+    +anKeyRow([[col, T],[colB, 'Opposition']])
+    +`<div class="dnote">${ssEsc('The time is the length of each TEAM POSSESSION row, added up; the share is one team’s time out of both teams’ time on the ball, so the two always make 100%. The small figure is minutes:seconds'+(P.n>1?', for all '+P.n+' games together in the totals and the periods':'')+'. Minutes depend on how long the rows were tagged, so compare the share between games, not the minutes. A possession is in the period it started in. '+mmLevelTxt(R.level)+'.'+(out.length?' Left out, no timed possession rows for both teams: '+out.map(r=>r.m.opp).join(', ')+'.':''))}</div></div>`;
+  return h;
 }
 // ── wiring: its own games selection, like the other sub-tabs ──
 let TP_LAST=null, TP_KEY='', TP_SELC=null, TP_BASE=null, TP_SEL_TOKEN=0, TP_SEL=gsNew();
@@ -4379,7 +4419,7 @@ function tdMatch(r, T){
   m.loaded=!!(t&&o);
   m.to=m.loaded&&t.toGames?{won:t.toWon, lost:t.toLost, koWon:t.toKoGames?t.toWonKo:null, DEF:t.toWonDEF, MID:t.toWonMID, ATT:t.toWonATT, loc:t.toWonLoc}:null;
   m.fouls=m.loaded&&t.foulGames?{n:t.fouls, DEF:t.foulsDEF, MID:t.foulsMID, ATT:t.foulsATT, loc:t.foulsLoc, inPoss:t.foulsInPoss,
-    dissent:t.foulsDissent, f50:t.fouls50, breach:t.foulsBreach, won:o.fouls}:null;
+    dissent:t.foulsDissent, f50:t.fouls50, breach:t.foulsBreach, won:o.fouls, opp:o.foulGames?o.fouls:null}:null;
   m.cards=m.loaded&&(t.foulGames||t.cardGames)?{n:t.cards, y:t.cardY, b:t.cardB, r:t.cardR, x:t.cardX}:null;
   return m;
 }
@@ -4521,9 +4561,9 @@ function tdChart(T, list, basisIds, sel, bundleOf){
   const rows=L.shown.map(g=>tdMatch(tdRow(T, g, bundleOf), T));
   const stat=get=>{ const v=rows.map(get).filter(x=>x!=null); return {n:v.length, total:v.reduce((a,b)=>a+b,0), avg:v.length?v.reduce((a,b)=>a+b,0)/v.length:null}; };
   return {comps:L.comps, games:L.games, rows, pending:L.pending, isDefault:L.isDefault, avail:L.avail,
-    to:stat(m=>m.to?m.to.won:null), fouls:stat(m=>m.fouls?m.fouls.n:null)};
+    to:stat(m=>m.to?m.to.won:null), fouls:stat(m=>m.fouls?m.fouls.n:null), foulsOpp:stat(m=>m.fouls?m.fouls.opp:null)};
 }
-const tdToOf=m=>m.to?m.to.won:null, tdFoulsOf=m=>m.fouls?m.fouls.n:null;
+const tdToOf=m=>m.to?m.to.won:null, tdFoulsOf=m=>m.fouls?m.fouls.n:null, tdFoulsOppOf=m=>m.fouls?m.fouls.opp:null;
 // one series, oldest game on the left; o = {get, avg, col, unit, tip, label}
 // or several lines on one chart: o.series = [{get, avg, col, label}…] (Turnover: won and lost), o.aria(m) = a point's label
 function tdTrendSVG(rows, W, o){
@@ -4570,7 +4610,7 @@ function tdTrendCardHTML(m, kind, T){
       else if(f.n>0) h+='<div class="tt-cn">No foul areas tagged in this game.</div>';
       if(f.inPoss) h+=row('In possession (free against)', f.inPoss);
       if(f.dissent) h+=row('Dissent', f.dissent); if(f.f50) h+=row('50m free', f.f50); if(f.breach) h+=row('3-up breach', f.breach);
-      h+=row('Fouls won', f.won); }
+      h+=row('Opposition fouls conceded', f.opp==null?'n/a':f.opp, f.opp==null?'na':''); }
     if(c) h+=`<div class="tt-cwho">${ssEsc(T)} · cards</div>`+(c.n?row('Yellow', c.y)+row('Black', c.b)+row('Red', c.r)+(c.x?row('Colour not tagged', c.x):''):row('Cards', 0));
     return h;
   }
@@ -4594,16 +4634,20 @@ function tdCtlHTML(T, SC, open){ return gsSelCtlHTML(T, SC, open, 'td', 'Defendi
 function tdChartSecHTML(R, C, o){
   o=o||{}; const T=R.team, col=o.col||'#4fc3f7', fcol='#f5a623';
   let h='';
-  const card=(title, sub, S, svg, c, note, unit)=>`<div class="tt-card td-tcard"><h4 class="td-ct">${title} <small>${sub}</small></h4>`
+  const ocol='#9aa3ad';   // the opposition's fouls in the same games (Barry, Dec 2026: the Mayo Dashboard's team v opposition chart)
+  const card=(title, sub, S, svg, c, note, unit, extra)=>`<div class="tt-card td-tcard"><h4 class="td-ct">${title} <small>${sub}</small></h4>`
     +(!C.rows.length?'<div class="tt-empty">No games selected — tick at least one competition and one game.</div>'
       :`<div class="tt-chart">${svg}</div><div class="tt-key"><span><i class="tt-sw" style="background:${c}"></i>${ssEsc(T)} ${unit}</span>`
-        +`<span><i class="tt-sw td-avgsw" style="color:${c}"></i>${S.avg==null?'Average n/a':'Average '+S.avg.toFixed(1)+' per game'}</span></div>`
+        +`<span><i class="tt-sw td-avgsw" style="color:${c}"></i>${S.avg==null?'Average n/a':'Average '+S.avg.toFixed(1)+' per game'}</span>${extra||''}</div>`
         +`<div class="dnote">${ssEsc(note)}</div>`)+'</div>';
   const gl=n=>n+' game'+(n===1?'':'s'), part=(S, what)=>!S.n?'No '+what+' data in '+(C.rows.length===1?'this game':'these '+gl(C.rows.length))+'.':S.total+' in '+gl(S.n)+(S.n<C.rows.length?' ('+ovFromNote(S.n, C.rows.length)+'; the others show n/a)':'')+'.';
   h+=card('TURNOVERS WON', 'in play, per game', C.to, tdTrendSVG(C.rows, o.W, {get:tdToOf, avg:C.to.avg, col, unit:'TOs', tip:'dto', label:'turnovers won'}), col,
       part(C.to,'turnover')+(C.pending.length?' Loading '+gl(C.pending.length)+'…':'')+' Hover, focus or tap a game for its detail.', 'TOs won')
-    +card('FOULS CONCEDED', 'per game', C.fouls, tdTrendSVG(C.rows, o.W, {get:tdFoulsOf, avg:C.fouls.avg, col:fcol, unit:'FOULS', tip:'dfl', label:'fouls conceded'}), fcol,
-      part(C.fouls,'foul')+' The card lists the fouls by area and outcome where tagged, and the cards.', 'fouls conceded');
+    +card('FOULS CONCEDED', 'per game, with the opposition’s', C.fouls, tdTrendSVG(C.rows, o.W, {series:[{get:tdFoulsOf, avg:C.fouls.avg, col:fcol},{get:tdFoulsOppOf, avg:C.foulsOpp.avg, col:ocol}], unit:'FOULS', tip:'dfl', label:'fouls conceded',
+        aria:m=>'vs '+m.opp+', '+(m.fouls?m.fouls.n+' fouls conceded, opposition '+(m.fouls.opp==null?'not available':m.fouls.opp):'fouls not available')}), fcol,
+      part(C.fouls,'foul')+(C.foulsOpp.n?' Opposition: '+C.foulsOpp.total+' in '+gl(C.foulsOpp.n)+', counted the same way from their own foul rows.':' The opposition’s fouls are n/a: no opposition foul rows in '+(C.rows.length===1?'this game':'these games')+'.')
+        +' The card lists the fouls by area and outcome where tagged, and the cards.', 'fouls conceded',
+      `<span><i class="tt-sw" style="background:${ocol}"></i>Opposition fouls conceded</span><span><i class="tt-sw td-avgsw" style="color:${ocol}"></i>${C.foulsOpp.avg==null?'Average n/a':'Average '+C.foulsOpp.avg.toFixed(1)+' per game'}</span>`);
   return h;
 }
 // v. opposition shooting v pressure
@@ -8985,7 +9029,7 @@ function pfCompute(T, games, bundleOf, R){
       p.gp++; mine.forEach(s=>pfAddShot(p.tot, s)); p.tot.assists+=ast;
       mine.forEach(s=>{ if(s.v>0){ rec.pts+=s.v; rec.scores++; } }); if(rec.scores) p.scoredGames++;
       if(hasMin){ p.gpMin++; p.secs+=m.secs; p.units+=m.secs/60/reg; mine.forEach(s=>pfAddShot(p.totM, s)); p.totM.assists+=ast;
-        if(m.started){ p.starts++; if(m.lineFrom==='pos'&&m.line) p.startLines.push(m.line); } else { p.subApps++; if(m.line) p.subLines.push(m.line); } }
+        if(m.started){ p.starts++; p.secsStart=(p.secsStart||0)+m.secs; if(m.lineFrom==='pos'&&m.line) p.startLines.push(m.line); } else { p.subApps++; p.secsSub=(p.secsSub||0)+m.secs; if(m.line) p.subLines.push(m.line); } }
       else if(M.ok) p.noMinGames++;
       p.games.push(rec); });
     // ON / OFF: every player in the squad of a sheet game (started, came on, or a named sub who stayed on the bench)
@@ -8999,7 +9043,7 @@ function pfCompute(T, games, bundleOf, R){
   const lineOf=p=>{ const pick=a=>{ if(!a.length) return ''; const c={}; a.forEach(l=>{ c[l]=(c[l]||0)+1; }); const top=Math.max(...Object.values(c)); for(let i=a.length-1;i>=0;i--) if(c[a[i]]===top) return a[i]; return ''; };   // a tie: the latest game's
     return pick(p.startLines)||pick(p.subLines); };
   const players=[...P.values()].filter(p=>p.gp>0).map(p=>{ const t=p.tot, tm=p.totM, oo=p.ooGames?p.on:null;
-    const r={key:p.key, name:pyBestName(p.names), gp:p.gp, gpMin:p.gpMin, min:p.gpMin?p.secs/60:null, units:p.units, starts:p.starts, subApps:p.subApps, line:lineOf(p), noMinGames:p.noMinGames,
+    const r={key:p.key, name:pyBestName(p.names), gp:p.gp, gpMin:p.gpMin, min:p.gpMin?p.secs/60:null, minStart:(p.secsStart||0)/60, minSub:(p.secsSub||0)/60, units:p.units, starts:p.starts, subApps:p.subApps, line:lineOf(p), noMinGames:p.noMinGames,
       total:t.total, pts:t.pts, one:t.one, two:t.two, goals:t.goals, shots:t.shots, pct:ovPct(t.total, t.shots), xp:t.xpShots?t.xp:null, xpShots:t.xpShots, xpPts:t.xpPts, assists:t.assists,
       m:tm, games:p.games, scoredGames:p.scoredGames, scoredPct:ovPct(p.scoredGames, p.gp), fin:t.xpShots?t.xpPts-t.xp:null,
       oo:p.ooGames?{games:p.ooGames, on:Object.assign({}, p.on), off:Object.assign({}, p.off)}:null};

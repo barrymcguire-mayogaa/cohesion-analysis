@@ -167,8 +167,8 @@ function pdAchro(h){ const c=pdRgb(h); return (Math.max(...c)-Math.min(...c))/25
 // pdExtras: what the shot table does not hold — kickout targets, turnovers, fouls, cards, tackles, possessions — per player key,
 // plus what the games CAN supply (A: rows seen / rows naming one of the team's players).
 function pdExtras(T, games, bundleOf, R){
-  const m=new Map(), get=k=>{ let r=m.get(k); if(!r){ r={koT:0, koW:0, toW:0, toL:0, fouls:0, yel:0, blk:0, red:0, tck:0, poss:0}; m.set(k, r); } return r; };
-  const A={ownKos:0, koNamed:0, toRows:0, toNamed:0, foulRows:0, foulNamed:0, cardRows:0, cardNamed:0, tckRows:0, tckNamed:0, possRows:0, sheetGames:0, n:0};
+  const m=new Map(), get=k=>{ let r=m.get(k); if(!r){ r={koT:0, koW:0, toW:0, toL:0, fouls:0, yel:0, blk:0, red:0, tck:0, poss:0, pMade:0, pLost:0, hpMade:0, kpMade:0}; m.set(k, r); } return r; };
+  const A={ownKos:0, koNamed:0, toRows:0, toNamed:0, foulRows:0, foulNamed:0, cardRows:0, cardNamed:0, tckRows:0, tckNamed:0, possRows:0, sheetGames:0, n:0, passGames:0, passMadeOnly:0};
   (R&&R.kos||[]).forEach(k=>{ if(k.team!==T) return; A.ownKos++; const w=k.who; if(!w||w.team!==T||!w.key) return; A.koNamed++; const r=get(w.key); r.koT++; if(w.won) r.koW++; });
   const mine=(e, meta)=>(typeof cohEventPlayers==='function'?cohEventPlayers(e, meta):[]).filter(p=>ssUC(p.team||e.team)===T&&pyKey(p.name));
   ovTeamGames(games, T).forEach(g=>{
@@ -184,15 +184,21 @@ function pdExtras(T, games, bundleOf, R){
       if(named) A.toNamed++; });
     // fouls conceded by T (ssFoulRows' side 'T')
     ssFoulRows(ev, T, O, skip).forEach(r=>{ if(r.side!=='T') return; A.foulRows++; const ps=mine(r.e, meta); if(ps.length){ A.foulNamed++; get(pyKey(ps[0].name)).fouls++; } });
+    const PS=new Map(); let gLost=0, gMade=0;   // PASSES of this game (Barry, Dec 2026), kept only if the game tags a lost pass
     ev.forEach(e=>{ if(!e||skip(e)) return;
       if(ssIsCard(e)){ const ps=mine(e, meta); if(!ps.length&&!ssSideOf(e,T)) return; A.cardRows++; if(!ps.length) return; A.cardNamed++;
         const K=ssUC(ssLblCI(e,['Card Outcomes','Card Outcome','Card'])), r=get(pyKey(ps[0].name)); if(/YELLOW/.test(K)) r.yel++; else if(/BLACK/.test(K)) r.blk++; else if(/RED/.test(K)) r.red++; return; }
       if(ssIsTackle(e)){ if(!ssSideOf(e,T)) return; A.tckRows++; const ps=mine(e, meta); if(ps.length){ A.tckNamed++; get(pyKey(ps[0].name)).tck++; } return; }
       const iv=(typeof cohLabelValues==='function')?cohLabelValues(e, 'Game Involvement Outcomes'):[];
-      if(iv.length){ const n=iv.filter(v=>/^possession$/i.test(String(v).trim())).length; if(!n) return;
+      if(iv.length){ const n=iv.filter(v=>/^possession$/i.test(String(v).trim())).length;
+        const cnt=re=>iv.filter(v=>re.test(String(v).trim())).length, hm=cnt(/^hand ?pass made$/i), km=cnt(/^kick ?pass made$/i), pl=cnt(/^(hand|kick) ?pass lost$/i);
+        if(!n&&!hm&&!km&&!pl) return;
         let who=null; if(e.playerRow||(!e.team&&!e.player)) who=cohPlayerRowOf(e, cohPlayerIndex(ev, meta)); else if(e.player) who={name:e.player, team:ssUC(cohPlayerTeam(e, meta))};
-        if(!who||ssUC(who.team)!==T||!pyKey(who.name)) return; A.possRows+=n; get(pyKey(who.name)).poss+=n; }
+        if(!who||ssUC(who.team)!==T||!pyKey(who.name)) return; if(n){ A.possRows+=n; get(pyKey(who.name)).poss+=n; }
+        if(hm||km||pl){ const k=pyKey(who.name); let q=PS.get(k); if(!q){ q={hm:0, km:0, pl:0}; PS.set(k, q); } q.hm+=hm; q.km+=km; q.pl+=pl; gLost+=pl; gMade+=hm+km; } }
     });
+    // a game with passes made but not one lost pass tags only the completed ones: a % from it would read 100, so it is left out
+    if(gLost>0){ A.passGames++; PS.forEach((q,k)=>{ const r=get(k); r.pMade+=q.hm+q.km; r.pLost+=q.pl; r.hpMade+=q.hm; r.kpMade+=q.km; }); } else if(gMade>0) A.passMadeOnly++;
   });
   return {byKey:m, A};
 }
@@ -211,6 +217,7 @@ function pdAvail(R, F, X){
     fouls:rows(A.foulRows, A.foulNamed, 'foul'), tck:rows(A.tckRows, A.tckNamed, 'tackle'),
     yel:rows(A.cardRows, A.cardNamed, 'card'), blk:rows(A.cardRows, A.cardNamed, 'card'), red:rows(A.cardRows, A.cardNamed, 'card'),
     poss:A.possRows?'':'no Possession involvement rows in '+gl,
+    pass:A.passGames?'':A.passMadeOnly?'passes made are tagged in '+gl+', but no lost passes, so a completion % cannot be worked out':'no Handpass / Kickpass involvement rows in '+gl,
   };
 }
 // THE KPI LIST. g = group, low = lower is better (the arrow's colour flips), kind: 'n' count (compared per game), 'r' a rate
@@ -219,7 +226,7 @@ const PD_KPIS=[
   {k:'one', l:'1-Points', g:'sc', kind:'n', pf:'one'}, {k:'two', l:'2-Points', g:'sc', kind:'n', pf:'two'}, {k:'goals', l:'Goals', g:'sc', kind:'n', pf:'goals'},
   {k:'pts', l:'Total points', g:'sc', kind:'n', pf:'pts'}, {k:'ppg', l:'Points per game', g:'sc', kind:'r'}, {k:'shots', l:'Shot attempts', g:'sc', kind:'n', pf:'shots'},
   {k:'gatt', l:'Goal attempts', g:'sc', kind:'n'}, {k:'pct', l:'Shooting %', g:'sc', kind:'r', pf:'pct'}, {k:'xp', l:'xP', g:'sc', kind:'x', pf:'xp'}, {k:'fin', l:'Finishing v xP', g:'sc', kind:'r'},
-  {k:'assists', l:'Score assists', g:'pm', kind:'n', pf:'assists'}, {k:'astShots', l:'Shot assists', g:'pm', kind:'n'}, {k:'koT', l:'Kickout targets', g:'pm', kind:'n'}, {k:'koW', l:'Kickouts won', g:'pm', kind:'n'}, {k:'poss', l:'Possessions', g:'pm', kind:'n'},
+  {k:'assists', l:'Score assists', g:'pm', kind:'n', pf:'assists'}, {k:'astShots', l:'Shot assists', g:'pm', kind:'n'}, {k:'koT', l:'Kickout targets', g:'pm', kind:'n'}, {k:'koW', l:'Kickouts won', g:'pm', kind:'n'}, {k:'poss', l:'Possessions', g:'pm', kind:'n'}, {k:'pass', l:'Pass completion', g:'pm', kind:'r'},
   {k:'toW', l:'Turnovers won', g:'wr', kind:'n'}, {k:'toL', l:'Turnovers lost', g:'wr', kind:'n', low:true}, {k:'tck', l:'Tackles', g:'wr', kind:'n'}, {k:'fouls', l:'Fouls conceded', g:'wr', kind:'n', low:true},
   {k:'gp', l:'Games', g:'gt', kind:'n', pf:'gp', noPg:true}, {k:'min', l:'Minutes', g:'gt', kind:'n', pf:'min', noPg:true}, {k:'yel', l:'Yellow cards', g:'gt', kind:'n', low:true}, {k:'blk', l:'Black cards', g:'gt', kind:'n', low:true}, {k:'red', l:'Red cards', g:'gt', kind:'n', low:true},
 ];
@@ -233,7 +240,8 @@ function pdRow(S, key){
     one:p?p.one:0, two:p?p.two:0, goals:p?p.goals:0, pts:p?p.pts:0, total:p?p.total:0, shots:p?p.shots:0, gatt:mine.filter(s=>s.att==='G').length,
     pct:p?p.pct:null, xp:p?p.xp:null, xpShots:p?p.xpShots:0, xpPts:p?p.xpPts:0, assists:p?p.assists:0, astShots:p?p.assistShots:0};
   o.ppg=o.gp?o.pts/o.gp:null; o.fin=o.xp!=null?o.xpPts-o.xp:null;
-  ['koT','koW','toW','toL','fouls','yel','blk','red','tck','poss'].forEach(k=>{ o[k]=x[k]||0; });
+  ['koT','koW','toW','toL','fouls','yel','blk','red','tck','poss','pMade','pLost','hpMade','kpMade'].forEach(k=>{ o[k]=x[k]||0; });
+  o.pass=o.pMade+o.pLost>0?o.pMade/(o.pMade+o.pLost)*100:null; o.minStart=f.minStart||0; o.minSub=f.minSub||0; o.starts=f.starts||0; o.subApps=f.subApps||0;
   return o;
 }
 // the figure a tile shows (null = n/a) and the figure it compares (per game for a count)
@@ -317,7 +325,7 @@ const PD_BARS=[['total','Scores per game'],['shots','Shots per game'],['assists'
 function pdNum(k, v){
   if(v==null) return 'n/a';
   const d=pdKpi(k)||{};
-  if(k==='pct') return Math.round(v)+'%';
+  if(k==='pct'||k==='pass') return Math.round(v)+'%';
   if(k==='ppg') return v.toFixed(2);
   if(k==='xp') return v.toFixed(1);
   if(k==='fin') return mrSigned(v);
@@ -329,10 +337,14 @@ function pdIcon(g){ const P={sc:'<circle cx="12" cy="12" r="8"/><circle cx="12" 
 function pdTileHTML(d, S, row, mode, P, prow){
   const v=pdVal(S, row, d.k), na=S.na[d.k], c=v==null?null:pdCompare(d.k, S, row, mode, P, prow);
   // Minutes over a range where only some games have a team sheet: say from how many, so it is not read as the range's minutes
-  const sub=d.k==='min'&&v!=null&&row&&row.gpMin<row.gp?`<div class="pd-tsub">${row.gpMin} of ${row.gp} games with a team sheet</div>`:'';
-  const tip=na?'n/a — '+na:(v==null?'n/a — he did not play in these games':'');
+  const g1=n=>n+' game'+(n===1?'':'s');
+  const sub=(d.k==='min'&&v!=null&&row&&row.gpMin<row.gp?`<div class="pd-tsub">${row.gpMin} of ${row.gp} games with a team sheet</div>`:'')
+    // STARTER v SUB minutes (Barry, Dec 2026): real minutes from the team sheet, split by whether he started the game or came on
+    +(d.k==='min'&&v!=null&&row&&(row.starts||row.subApps)?`<div class="pd-tsub pd-tinfo pd-tmin">${row.starts?`Started ${ssEsc(g1(row.starts))}: <b>${Math.round(row.minStart)}</b>`:''}${row.starts&&row.subApps?'<br>':''}${row.subApps?`Came on in ${ssEsc(g1(row.subApps))}: <b>${Math.round(row.minSub)}</b>`:''}</div>`:'')
+    +(d.k==='pass'&&v!=null&&row?`<div class="pd-tsub pd-tinfo">${row.pMade} of ${row.pMade+row.pLost} passes${S.X.A.passGames<S.R.n?' · '+S.X.A.passGames+' of '+g1(S.R.n):''}</div>`:'');
+  const tip=na?'n/a — '+na:(v==null?(d.k==='pass'&&row?'n/a — no pass of his is tagged in these games':'n/a — he did not play in these games'):d.k==='pass'?row.hpMade+' handpasses and '+row.kpMade+' kickpasses made, '+row.pLost+' passes lost; only games that tag lost passes are counted':'');
   return `<div class="pd-tile${v==null?' na':''}" data-k="${d.k}"${tip?` title="${ssEsc(tip)}"`:''}>${pdIcon(d.g)}<div class="pd-tl">${ssEsc(d.l)}</div><div class="pd-tv">${ssEsc(pdNum(d.k, v))}</div>${sub}`
-    +`<div class="pd-tc ${c?c.tone:'na'}"${c&&c.ref!=null?` title="${ssEsc(pdCmpTxt(d, pdCmpVal(S,row,d.k))+' v '+pdCmpTxt(d, c.ref)+(mode==='squad'?' (squad average)':' ('+P.season+')'))}"`:''}>${ssEsc(v==null?(na?'ⓘ no data — see note':'did not play'):c.txt)}</div></div>`;
+    +`<div class="pd-tc ${c?c.tone:'na'}"${c&&c.ref!=null?` title="${ssEsc(pdCmpTxt(d, pdCmpVal(S,row,d.k))+' v '+pdCmpTxt(d, c.ref)+(mode==='squad'?' (squad average)':' ('+P.season+')'))}"`:''}>${ssEsc(v==null?(na?'ⓘ no data — see note':d.k==='pass'&&row?'no pass tagged':'did not play'):c.txt)}</div></div>`;
 }
 // the compared figure as text: a count compared per game shows two decimals
 function pdCmpTxt(d, v){ if(v==null) return 'n/a'; return d.kind==='n'&&!d.noPg?(Math.round(v*100)/100).toFixed(2)+' per game':pdNum(d.k, v);
@@ -1254,7 +1266,7 @@ const PD_CSS=`
 .pd-ipop{position:absolute;z-index:40;left:10px;right:10px;max-height:min(60vh,440px);overflow:auto;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:10px 12px;box-shadow:0 16px 40px rgba(0,0,0,.45);font-size:.78rem;line-height:1.5;color:var(--t2);text-align:left;}
 .pd-ipop[hidden]{display:none;} .pd-ipop p{margin:0;} .pd-ipop p+p{margin-top:6px;}
 .pd-finfo{display:flex;align-items:center;justify-content:flex-end;gap:2px;margin:-6px 4px 14px;font-size:.78rem;color:var(--t3);}
-@media print{ .pd-i,.pd-ipop{display:none !important;} } .pd-tsub{font-size:.68rem;color:var(--amber);line-height:1.2;margin:-1px 0 2px;}
+@media print{ .pd-i,.pd-ipop{display:none !important;} } .pd-tsub{font-size:.68rem;color:var(--amber);line-height:1.2;margin:-1px 0 2px;} .pd-tsub.pd-tinfo{color:var(--t2);} .pd-tsub.pd-tinfo b{color:var(--t1);}
 .pd-w{background:transparent;border:1px solid var(--pa);color:var(--pa);border-radius:999px;padding:3px 9px;font:700 11px 'Barlow',sans-serif;cursor:pointer;white-space:nowrap;margin:2px 4px 2px 0;}
 .pd-w:hover,.pd-w:focus-visible{background:var(--pa);color:#0b0b10;} [data-theme="light"] .pd-w:hover,[data-theme="light"] .pd-w:focus-visible,[data-theme="light"] #pane-player-dash .seg button.on{color:#fff;} .pd-grp h4 .pd-w{margin-left:8px;letter-spacing:0;}
 .pd-wrow{margin-top:8px;display:flex;flex-wrap:wrap;gap:2px;} .pd-ws{display:flex;flex-wrap:wrap;gap:2px;} .py-bw{text-align:right;white-space:nowrap;}
@@ -1328,7 +1340,7 @@ const PD_CSS=`
 .pdp-tg{display:grid;grid-template-columns:repeat(auto-fill,minmax(17mm,1fr));gap:1mm;}
 .pdp-tg .pd-tile{padding:.8mm .6mm;border-radius:1.2mm;background:#f5f6f5;border:1px solid #e1e4e1;} .pdp-tg .pd-ic{display:none;}
 .pdp-tg .pd-tl{font-size:6.3pt;color:#3a3a3a;margin:0;} .pdp-tg .pd-tv{font-size:11pt;margin:.2mm 0;color:#141414;} .pdp-tg .pd-tc{font-size:6pt;} .pdp-tg .pd-tile.na{opacity:1;} .pdp-tg .pd-tile.na .pd-tc{display:none;}
-.pdp-tg .pd-tsub{font-size:6pt;color:#8a5a00;margin:0;} .pdp-tg .pd-tc.pos{color:#157a35;} .pdp-tg .pd-tc.neg{color:#b42318;}
+.pdp-tg .pd-tsub{font-size:6pt;color:#8a5a00;margin:0;} .pdp-tg .pd-tsub.pd-tinfo{display:none;} .pdp-tg .pd-tc.pos{color:#157a35;} .pdp-tg .pd-tc.neg{color:#b42318;}
 .pdp-row{display:grid;grid-template-columns:60mm minmax(0,1fr) 44mm 98mm;gap:2mm;height:74mm;flex:none;} .pdp-row .pd-radar{overflow:visible;}
 .pdp-card{border:1px solid #d4d7d4;border-radius:2mm;padding:1.5mm 2mm;min-width:0;overflow:hidden;break-inside:avoid;background:#fff;}
 .pdp-card h4,.pdp-card .td-ct{margin:0 0 1mm;font:800 7.5pt 'Barlow Condensed',sans-serif;letter-spacing:.1em;color:var(--pa);}
