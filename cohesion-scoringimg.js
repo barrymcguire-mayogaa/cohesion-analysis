@@ -250,7 +250,7 @@ async function pdsCanvas(V, o){
   try{ cv.toDataURL('image/png').slice(0,10); }catch(_){ if(!o.noPhoto||!o.noCrest) return pdsCanvas(V, Object.assign({}, o, {noPhoto:true, noCrest:true})); }
   return cv;
 }
-function pdsFileName(V){ const s=x=>String(x||'').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-'); return s((V.row&&V.row.name)||V.name)+'-scoring-'+s(V.rangeTxt)+'.png'; }
+function pdsFileName(V){ const s=x=>String(x||'').replace(/\//g,'-').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-'); return s((V.row&&V.row.name)||V.name)+'-scoring-'+s(V.rangeTxt)+'.png'; }
 async function pdsDownload(btn){
   if(typeof PD_V==='undefined'||!PD_V||!PD_V.row) return;
   const lab=btn&&btn.textContent; if(btn){ btn.disabled=true; btn.textContent='Making image…'; }

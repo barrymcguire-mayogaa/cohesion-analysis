@@ -987,6 +987,8 @@ function ppPages(P){
 // nothing below changes there.
 function ppSingle(){ return typeof window!=='undefined'&&!!window.COH_SINGLE_GAME; }
 function ppFullLab(){ return ppSingle()?'This game':'Full '+PP.season; }
+// a competition's label on the print-out: the CALENDAR YEAR of its games (Barry, Dec 2026: “All-Ireland SFC 2026”, as the Reports' titles); the season stays “2025/26” in the selector
+function ppCompLab(S){ return ppCompName()+' '+(typeof rpYearTxt==='function'?rpYearTxt(S&&S.games, PP.season):PP.season); }
 // ── print-out strings ──
 function ppBarHTML(s, T, col, club){
   const fg=typeof cohInkOn==='function'?cohInkOn(col.bar):'#fff', fg2=typeof cohInkOn==='function'?cohInkOn(col.tag||col.bar):'#111';
@@ -1038,7 +1040,7 @@ function ppKoMaps(T, ctx, slot){
   const m=(S, lab)=>{ const own=S.R.kos.filter(k=>k.team===T), named=own.some(k=>k.takenBy), his=kk?own.filter(k=>pyKey(k.takenBy)===kk):[], k=his.filter(x=>x.x!=null);
     const none=!named?'these games do not name who took the kickouts':!his.length?'no kickout in these games is tagged as taken by '+nm:'none of his kickouts in these games has a landing location';
     return `<div class="pp-kmap" data-kmap="his">${k.length?tkMapSVG(k, null):'<div class="pp-map na">Kickout map n/a<small>'+ssEsc(none)+'</small></div>'}<small>${ssEsc(lab+(k.length?' · '+k.length+' located':''))}</small></div>`; };
-  return `<div class="pp-kmaps">${m(ctx.Sf, ppFullLab())}${ctx.Sc?m(ctx.Sc, ppCompName()+' '+PP.season):''}</div>`;
+  return `<div class="pp-kmaps">${m(ctx.Sf, ppFullLab())}${ctx.Sc?m(ctx.Sc, ppCompLab(ctx.Sc)):''}</div>`;
 }
 function ppCoverHTML(T, ctx, col, list){
   const crest=typeof cohCrestSrc==='function'?cohCrestSrc(T):null, fg=typeof cohInkOn==='function'?cohInkOn(col.bar):'#fff';
@@ -1046,14 +1048,14 @@ function ppCoverHTML(T, ctx, col, list){
   return `<div class="pp-cover" style="--cp:${ssEsc(col.bar)};--cs:${ssEsc(col.tag||col.bar)}"><div class="pp-cband" style="background:${ssEsc(col.bar)};color:${fg}">`
     +(crest?`<img class="pp-ccrest" src="${ssEsc(crest)}" alt="${ssEsc(T)} crest">`:`<div class="pp-ccrest pp-c0" style="border-color:${ssEsc(col.tag||'#fff')}">${ssEsc(pdOppShort(T))}</div>`)
     +`<h1>${ssEsc(titleCase(T))}</h1><h2>Senior Panel · ${n} players</h2></div>${pdStripeHTML(col.tertiary?col:{bands:[col.tag||col.bar]}, 'pp-cbands')}`
-    +`<dl class="pp-cdl"><dt>Competition</dt><dd><span class="pp-ed" contenteditable="true" data-cover="competition" aria-label="Competition" title="The competition printed on the cover — type over it. The games counted are still the ONE COMPETITION picked above.">${ssEsc(PP.cover.competition!=null?PP.cover.competition:ppCompName()+' '+PP.season)}</span></dd><dt>Opponent</dt><dd><span class="pp-ed" contenteditable="true" data-cover="opponent" aria-label="Opponent">${ssEsc(PP.cover.opponent||'')}</span></dd><dt>Date</dt><dd><span class="pp-ed" contenteditable="true" data-cover="date" aria-label="Date">${ssEsc(PP.cover.date||'')}</span></dd></dl>`
+    +`<dl class="pp-cdl"><dt>Competition</dt><dd><span class="pp-ed" contenteditable="true" data-cover="competition" aria-label="Competition" title="The competition printed on the cover — type over it. The games counted are still the ONE COMPETITION picked above.">${ssEsc(PP.cover.competition!=null?PP.cover.competition:ppCompLab(ctx.Sc))}</span></dd><dt>Opponent</dt><dd><span class="pp-ed" contenteditable="true" data-cover="opponent" aria-label="Opponent">${ssEsc(PP.cover.opponent||'')}</span></dd><dt>Date</dt><dd><span class="pp-ed" contenteditable="true" data-cover="date" aria-label="Date">${ssEsc(PP.cover.date||'')}</span></dd></dl>`
     +`<div class="pp-cfoot">${ssEsc(ppSingle()?ppOneGameTxt(T, ctx):'Figures from '+ctx.Sf.games.length+' '+titleCase(T)+' games in '+PP.season+' ('+ctx.Sf.games.map(g=>pdCompShort(g.competition)).filter((x,i,a)=>a.indexOf(x)===i).join(', ')+'), '+(ctx.Sc?ctx.Sc.games.length+' of them '+ppCompName():'')+'.'+(ctx.Sf.rows&&[...ctx.Sf.rows.values()].some(r=>r&&r.min!=null&&r.gpMin<r.gp)?' A bracket after the minutes, e.g. (5/10), = his minutes are known for 5 of his 10 games; the other games have no team sheet.':'')+(ctx.So?' Opponent record: the '+ctx.soN+' uploaded game'+(ctx.soN===1?'':'s')+' v '+titleCase(PP.opp)+'.':'')+' “n/a” = the files do not carry it.')}</div></div>`;
 }
 // the cover's foot for ONE game: which game the figures are from
 function ppOneGameTxt(T, ctx){ const g=ctx.Sf.games[0]||{};
   return 'Figures from this game only: '+(g.title||titleCase(T))+' · '+[g.competition, g.round, g.date].filter(Boolean).join(' · ')+'. “n/a” = the file does not carry it.'; }
 function ppAssistsHTML(T, S, scope){
-  const lab=scope==='comp'?ppCompName()+' '+PP.season:ppFullLab();
+  const lab=scope==='comp'?ppCompLab(S):ppFullLab();
   if(!S) return `<h3 class="pp-h">Assist by Footballer — ${ssEsc(lab)}:</h3><p class="pp-p">n/a — no ${ssEsc(ppCompName())} games in ${ssEsc(PP.season)}.</p>`;
   const A=ppAssists(S), top=A.rows.slice(0,10), x=v=>v==null?'n/a':v.toFixed(1), q=v=>v==null?'n/a':v.toFixed(2);
   return `<h3 class="pp-h">Assist by Footballer — ${ssEsc(lab)}:</h3><p class="pp-p">${ssEsc('Who is providing the '+titleCase(T)+' shooters and free takers with the most shots ('+lab+', '+S.games.length+' game'+(S.games.length===1?'':'s')+'; '+A.tagged+' of '+A.total+' shots name an assist).')}</p>`
