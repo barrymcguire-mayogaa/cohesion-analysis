@@ -537,12 +537,25 @@
     return '<g class="ct-pitch" pointer-events="none"><path d="' + d + '" fill="none" stroke="#000" stroke-opacity="' + (op * 0.45) + '" stroke-width="' + f1(3.4 * k) + '" stroke-linejoin="round"/>'
       + '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-opacity="' + op + '" stroke-width="' + f1(1.7 * k) + '" stroke-linejoin="round"/></g>';
   }
+  // ONE line-up on its own, at whichever usual pitch size suits it best (size {len, wid}: at that size only) → its model or null
+  const SOLO_SIZES = [null, [130, 80], [137.5, 85], [145, 88], [152.5, 90], [145, 80], [137.5, 90]];
+  function soloModel(R, size) { if (!R || !Array.isArray(R.pts)) return null; let b = null;
+    (size && +size.len > 0 && +size.wid > 0 ? [[+size.len, +size.wid]] : SOLO_SIZES).forEach(sz => { const m = model(sz ? Object.assign({}, R, { len: sz[0], wid: sz[1] }) : R); if (m && (!b || m.err < b.err)) b = m; }); return b; }
+  // The click that least agrees with the rest of a line-up (a wrong label, or a slip of the hand): each point is left out in
+  // turn and the others are asked where it should be. → {k, off (px from where the others put it), err (the fit without it)}
+  // or null when no single point stands out (needs 6+ points; the rest must fit at least twice as well without it).
+  function oddClick(R, size) {
+    const M = soloModel(R, size); if (!M || !(M.err >= 5) || R.pts.length < 6) return null; let best = null;
+    R.pts.forEach((q, i) => { const m = model(Object.assign({}, R, { len: M.len, wid: M.wid, kfix: M.k || 0, pts: R.pts.filter((_, j) => j !== i) })); if (!m || !m.kp[q.k]) return;
+      const r = toFrame(m, m.kp[q.k].X, m.kp[q.k].Y), off = r ? Math.hypot((r[0] - q.x) * FW, (r[1] - q.y) * FH) : 1e4; if (!best || m.err < best.err) best = { k: q.k, off, err: m.err }; });
+    return best && best.err < M.err * 0.5 && best.off > 12 ? best : null;
+  }
   // o.size {len, wid}: the pitch's size is already known (from another camera of the same game) — it is not fitted
   function cameraFit(refs, o) {
     refs = (refs || []).filter(R => R && Array.isArray(R.pts) && R.pts.length); if (!refs.length) return null;
     // every line-up must stand on its own first — at whichever pitch size suits it best (the default size can be far enough
     // off to turn a good line-up's own fit to nonsense; this fit only gives the search its starting point)
-    const own = refs.map(R => { let b = null; [null, [130, 80], [137.5, 85], [145, 88], [152.5, 90], [145, 80], [137.5, 90]].forEach(sz => { const m = model(sz ? Object.assign({}, R, { len: sz[0], wid: sz[1] }) : R); if (m && (!b || m.err < b.err)) b = m; }); return b; });
+    const own = refs.map(R => soloModel(R));
     if (own.some(m => !m)) return null;
     const ks = own.map(m => m.k || 0).filter(k => k > 0).sort((a, b) => a - b), k0 = ks.length ? ks[Math.floor(ks.length / 2)] : 0;   // a wide lens: its bend is one more shared number
     const parts = partsOf({ pts: [].concat(...refs.map(R => R.pts)), ln: [].concat(...refs.map(R => R.ln || [])) });
@@ -787,7 +800,128 @@
     const shape = { type: 'pitch', len: fit.len, wid: fit.wid, man: true, pts: pick.map(q => ({ k: q.k, x: +q.x.toFixed(4), y: +q.y.toFixed(4) })) };
     if (o && o.rev) shape.rev = true; return model(shape) ? shape : null;
   }
-  const API = { DEF_LEN, DEF_WID, FW, FH, keypoints, lineDefs, partsOf, cameraFit, camPlace, camPlaceLines, camMatch, LINES_SURE, matchPicture, camPitchShape, lineMask, camProject, camGround, camLinesSvg, camFromH, homography, model, toFrame, toGround, groundDist, groundEllipse, markings, linesSvg, diagramSvg,
+  // ── SEVERAL CAMERA POSITIONS IN ONE VIDEO (Barry, Dec 2026) ──
+  // TV coverage cuts between cameras: its moments are NOT one camera that turns and zooms, and fitting them as one puts every
+  // line-up hundreds of px out (a Croke Park broadcast: a moment whose own clicks fitted to 3 px was shown "216 px, poor").
+  // cameraGroups sorts the line-ups into camera positions: a line-up joins a position only when all of that position's
+  // line-ups still fit together (8 px, or three times a line-up's own fit when its clicks are rough); otherwise it starts a
+  // position of its own. A line-up that cannot be solved at all is listed in `bad` and never spoils the others.
+  //   → {groups:[{idx:[ref numbers], fit (a cameraFit of those refs)}], own:[each ref's own model or null], bad:[ref numbers]}
+  function cameraGroups(refs, o) {
+    refs = refs || []; const own = refs.map(R => (R && Array.isArray(R.pts) && R.pts.length ? soloModel(R, o && o.size) || soloModel(R) : null)), groups = [], bad = [];
+    const fits = (F, idx) => !!F && F.err <= 8 && F.errs.every((e, j) => e <= Math.max(8, 3 * own[idx[j]].err));
+    refs.forEach((R, i) => { if (!own[i]) { bad.push(i); return; } let best = null;
+      groups.forEach(g => { const idx = g.idx.concat([i]); let F = null; try { F = cameraFit(idx.map(j => refs[j]), o); } catch (_) {} if (fits(F, idx) && (!best || F.err < best.F.err)) best = { g, F, idx }; });
+      if (best) { best.g.idx = best.idx; best.g.fit = best.F; return; }
+      let F = null; try { F = cameraFit([R], o); } catch (_) {} if (F) groups.push({ idx: [i], fit: F }); else bad.push(i); });
+    return { groups, own, bad };
+  }
+  // ── LAYING THE WHOLE PITCH OVER THE PICTURE BY HAND (Barry, Dec 2026) ──
+  // A camera state is {cam:{x,y,z,roll,k?}, view:{pan,tilt,f}, len, wid}. camDefault gives a sensible first view of the left
+  // end ('A'), the middle ('H') or the right end ('B') from a main-stand camera; camDrag then moves it so that each PIN — a
+  // spot of the pitch {X, Y} the user dragged to a spot of the picture {x, y (fractions)} — lands where it was dropped. With one
+  // pin the camera only turns; with two it also zooms; from three it may move as well: every number is held back toward where it
+  // was when the drag began, loosely for the easy ones (turn, zoom) and firmly for the camera's position and lean, the more
+  // pins the looser. o.fixCam: the camera's position is already known (another moment of the same camera) — it only turns and zooms.
+  function camDefault(len, wid, part) {
+    len = +len || DEF_LEN; wid = +wid || DEF_WID; const cam = { x: len / 2, y: -32, z: 16, roll: 0 }, tx = part === 'A' ? 24 : part === 'B' ? len - 24 : len / 2, ty = wid * 0.45;
+    const dx = tx - cam.x, dy = ty - cam.y, d = Math.hypot(dx, dy);
+    return { cam, view: { pan: Math.atan2(dx, dy), tilt: Math.atan2(cam.z, d), f: FW * Math.hypot(d, cam.z) / 78 }, len, wid };
+  }
+  function camDrag(st, pins, o) {
+    pins = (pins || []).filter(p => p && Number.isFinite(p.X) && Number.isFinite(p.Y) && Number.isFinite(p.x) && Number.isFinite(p.y)); const n = pins.length; if (!st || !n) return st;
+    const fix = !!(o && o.fixCam), k = st.cam.k || 0;
+    const x0 = [st.cam.x, st.cam.y, st.cam.z, st.view.pan, st.view.tilt, Math.log(st.view.f), st.cam.roll || 0];
+    // how firmly each number is held (px of misfit that one unit of change is worth): metres, radians, log-zoom
+    const pos = fix || n < 3 ? 1e5 : n === 3 ? 4 : n === 4 ? 1.2 : 0.3, W = [pos, pos, pos * 1.5, 0, 0, n < 2 ? 1e6 : n === 2 ? 20 : 0, fix || n < 4 ? 1e6 : n < 6 ? 4000 : 1200];
+    const un = x => ({ cam: { x: x[0], y: x[1], z: Math.max(1, x[2]), roll: clamp(x[6], -0.12, 0.12), k }, view: { pan: x[3], tilt: clamp(x[4], -0.15, 1.5), f: Math.exp(clamp(x[5], 4.5, 12)) } });
+    const res = x => { const P = un(x), out = [];
+      pins.forEach(p => { const r = camProject(P.cam, P.view, p.X, p.Y); if (!r) { out.push(2000, 2000); return; } out.push(r[0] - p.x * FW, r[1] - p.y * FH); });
+      for (let j = 0; j < 7; j++) if (W[j]) out.push(W[j] >= 1e5 ? (x[j] - x0[j]) * 1e5 : W[j] * (x[j] - x0[j])); return out; };
+    const R = lmFit(res, x0, 40), P = un(R.x), rr = res(R.x); let e = 0; for (let i = 0; i < 2 * n; i++) e += rr[i] * rr[i];
+    if (!Number.isFinite(R.cost)) return st;
+    return { cam: P.cam, view: P.view, len: st.len, wid: st.wid, err: Math.sqrt(e / n) };
+  }
+  // the spot of the pitch's MARKINGS drawn nearest a spot of the picture (x, y fractions): {X, Y, d (px away, nominal)} — for
+  // grabbing a drawn line. null when nothing is drawn within `reach` px.
+  function camNearest(st, x, y, reach) {
+    let best = null; const px = x * FW, py = y * FH;
+    markings(st.len, st.wid).forEach(poly => { for (let i = 0; i < poly.length - 1; i++) { const a = poly[i], b = poly[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]), nn = Math.max(1, Math.ceil(L / 0.5));
+      for (let q = 0; q <= nn; q++) { const X = a[0] + (b[0] - a[0]) * q / nn, Y = a[1] + (b[1] - a[1]) * q / nn, r = camProject(st.cam, st.view, X, Y); if (!r) continue; const d = Math.hypot(r[0] - px, r[1] - py); if (!best || d < best.d) best = { X, Y, d }; } } });
+    return best && best.d <= (reach || 1e9) ? best : null;
+  }
+  // which of the pitch a camera state SHOWS (so a saved line-up claims no more than was lined up): {A, B, H, lenKnown}
+  function camSees(st) {
+    const kp = keypoints(st.len, st.wid), see = { A: 0, B: 0, H: 0 };
+    Object.keys(kp).forEach(k => { const r = camProject(st.cam, st.view, kp[k].X, kp[k].Y); if (r && r[0] >= 0 && r[0] <= FW && r[1] >= 0 && r[1] <= FH) see[k[0]]++; });
+    const A = see.A >= 2, B = see.B >= 2, H = see.H >= 1, n = (A ? 1 : 0) + (B ? 1 : 0) + (H ? 1 : 0);
+    return n >= 2 ? { A: true, B: true, H: true, lenKnown: true } : n === 1 && (A || B) ? { A, B, H: false, lenKnown: false } : { A: true, B: true, H: true, lenKnown: false };
+  }
+  // ── THE WHITE LINES IN THE PICTURE: a check, and a snap (Barry, Dec 2026) ──
+  // lineCheck: how much of the pitch as DRAWN lies on white lines FOUND in the picture — a measure of a line-up that does not
+  // depend on the clicks at all. → {P (0–1, by length on the picture), lines (different markings matched), score, n (line pixels found)}
+  // or null when the picture has no lines to judge by. `mask` is a lineMask of the picture (made once per picture).
+  const _snapScore = (P, px, n) => { const R = Math.min(1, px / (n * 0.55)); return 2 * P * R / (P + R + 1e-9); };
+  function lineCheck(mask, st, parts) {
+    if (!mask || !st || !(mask.n >= 60)) return null;
+    const w = mask.w, h = mask.h, T = Math.max(2.5, w / 160), D = mask._Df || (mask._Df = distMap(mask, T));
+    const d = placeScorer({ cam: st.cam }, placePieces({ len: st.len, wid: st.wid, parts: parts || st.parts }, 1), D, w, h, T, mask.det)(st.view.pan, st.view.tilt, st.view.f, true);
+    return { P: d.P, tot: d.tot, lines: Object.keys(d.lines).filter(k => d.lines[k][1] > 12 && d.lines[k][1] / d.lines[k][0] > 0.5).length, score: _snapScore(d.P, d.px, mask.n), n: mask.n };
+  }
+  // camSnap: from a view that is ROUGHLY right (within a few dozen px), every number of the camera — where it stands, where it
+  // points, its zoom and lean, and (o.freeWid) the pitch's width — is walked to where the drawn markings lie best on the white
+  // lines found in the picture. o.fixCam: the camera's position is known — only pan, tilt and zoom move.
+  //   → {ok, why?, st (the snapped state), before, after (lineCheck of each), moved (rms px the drawn pitch moved)}
+  function camSnap(mask, st, o) {
+    o = o || {}; if (!mask || !(mask.n >= 60)) return { ok: false, why: 'no white pitch lines could be found in this picture' };
+    const w = mask.w, h = mask.h, parts = o.parts || st.parts, k = st.cam.k || 0, pcache = {};
+    const pieces = (len, wid, step) => { const key = len + '|' + wid + '|' + step; return pcache[key] || (pcache[key] = placePieces({ len, wid, parts }, step)); };
+    const unc = x => ({ cam: { x: x[3], y: x[4], z: Math.max(1, x[5]), roll: clamp(x[6], -0.12, 0.12), k }, view: { pan: x[0], tilt: clamp(x[1], -0.15, 1.5), f: Math.exp(clamp(x[2], 4.5, 12)) }, len: st.len, wid: o.freeWid ? clamp(x[7], 70, 100) : st.wid });
+    const un = x => { const P = unc(x); P.wid = Math.round(P.wid * 2) / 2; return P; };
+    const scorer = (T, step) => { const D = distMap(mask, T); return x => { const P = un(x), s = placeScorer({ cam: P.cam }, pieces(P.len, P.wid, step), D, w, h, T, mask.det)(P.view.pan, P.view.tilt, P.view.f); return s[2] < w * 0.4 ? 0 : _snapScore(s[0], s[1], mask.n); }; };
+    const x0 = [st.view.pan, st.view.tilt, Math.log(st.view.f), st.cam.x, st.cam.y, st.cam.z, st.cam.roll || 0, st.wid];
+    const free = o.fixCam ? [0, 1, 2] : o.freeWid ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 2, 3, 4, 5, 6];
+    const walk = (x, S, idx, step0, stop) => { let best = S(x);
+      for (let step = step0; step > stop; step *= 0.6) { let moved = true, guard = 0; while (moved && guard++ < 40) { moved = false; const f = Math.exp(x[2]), dd = [step / f, step / f, step / 800, step / 25, step / 25, step / 40, step / 1500, step / 12];
+        for (const j of idx) for (const sg of [-1, 1]) { const y = x.slice(); y[j] += sg * dd[j]; const q = S(y); if (q > best + 1e-6) { best = q; x = y; moved = true; } } } }
+      return x; };
+    const Sf = scorer(Math.max(2.5, w / 160), 1);
+    // way 1: walk each number uphill on wider-then-finer maps
+    let xa = walk(x0.slice(), scorer(w / 20, 3), [0, 1, 2], 30, 6); xa = walk(xa, scorer(w / 40, 3), free, 20, 4); xa = walk(xa, scorer(w / 80, 1), free, 10, 1.5); xa = walk(xa, Sf, free, 4, 0.4);
+    // way 2: every short piece of the drawn markings looks ACROSS itself for the nearest white line (within R px), and the
+    // camera is moved to close all those gaps at once (least squares, far-off pairs counting for less); repeated as R shrinks.
+    // It pulls a whole line onto its white line even when only part of it began nearby, which the walk cannot.
+    const samp = []; markings(st.len, st.wid, parts).forEach((poly, pi) => { for (let i = 0; i < poly.length - 1; i++) { const L = Math.hypot(poly[i + 1][0] - poly[i][0], poly[i + 1][1] - poly[i][1]), n = Math.max(1, Math.round(L / 1.5)); for (let q = 0; q < n; q++) samp.push([pi, i, (q + 0.5) / n]); } });
+    const at = (M, s) => { const a = M[s[0]][s[1]], b = M[s[0]][s[1] + 1]; return [a[0] + (b[0] - a[0]) * s[2], a[1] + (b[1] - a[1]) * s[2], b[0] - a[0], b[1] - a[1]]; };
+    const sx = w / FW, sy = h / FH, lit = (u, v) => u >= 0 && v >= 0 && u < w && v < h && mask.line[v * w + u] === 1;
+    const pull = (x, R) => { const P = unc(x), M = markings(P.len, P.wid, parts), m = [];
+      samp.forEach(s => { const g = at(M, s), p = camProject(P.cam, P.view, g[0], g[1]); if (!p) return; const L = Math.hypot(g[2], g[3]) || 1, p2 = camProject(P.cam, P.view, g[0] + g[2] / L * 0.5, g[1] + g[3] / L * 0.5); if (!p2) return;
+        const tx = p2[0] - p[0], ty = p2[1] - p[1], tl = Math.hypot(tx, ty); if (tl < 1e-6) return; const nx = -ty / tl, ny = tx / tl, u = p[0] * sx, v = p[1] * sy; if (u < 1 || v < 1 || u >= w - 1 || v >= h - 1) return;
+        let hit = null; for (let a = 0; a <= R && hit === null; a++) for (const sg of (a ? [1, -1] : [1])) { if (!lit(Math.round(u + sg * a * nx), Math.round(v + sg * a * ny))) continue;
+          let b = a; while (b < a + 4 && lit(Math.round(u + sg * (b + 1) * nx), Math.round(v + sg * (b + 1) * ny))) b++; hit = sg * (a + b) / 2; break; }
+        if (hit === null) return; m.push([s, p[0] + hit * nx / sx, p[1] + hit * ny / sy, nx, ny]); });
+      if (m.length < 30) return null;
+      const W = [0, 0, 0, o.fixCam ? 1e5 : 0.5, o.fixCam ? 1e5 : 0.5, o.fixCam ? 1e5 : 1, o.fixCam ? 1e5 : 1500, o.freeWid ? 1.5 : 1e5], c = 6, wt = Math.sqrt(60 / m.length);
+      const res = y => { const Q = unc(y), MM = markings(Q.len, Q.wid, parts), out = [];
+        m.forEach(q => { const g = at(MM, q[0]), r = camProject(Q.cam, Q.view, g[0], g[1]); if (!r) { out.push(50 * wt); return; } const d = (r[0] - q[1]) * q[3] + (r[1] - q[2]) * q[4], ad = Math.abs(d); out.push(wt * (ad < c ? d : Math.sign(d) * Math.sqrt(c * (2 * ad - c)))); });
+        for (let j = 0; j < 8; j++) if (W[j]) out.push(W[j] * (y[j] - x0[j])); return out; };
+      const F = lmFit(res, x, 12); return Number.isFinite(F.cost) ? F.x : null; };
+    // tried from the view as given and from a few views a little to each side of it and a little closer / wider (a start that
+    // is a line's width out can settle on the neighbouring line; the best of the tries is the answer)
+    let xb = null, sb = -1; const f0 = Math.exp(x0[2]), nt = o.tries === 1 ? 1 : 7;
+    [[0, 0, 0], [25, 0, 0], [-25, 0, 0], [0, 18, 0], [0, -18, 0], [0, 0, 0.04], [0, 0, -0.04]].slice(0, nt).forEach(d => { let y = x0.slice(); y[0] += d[0] / f0; y[1] += d[1] / f0; y[2] += d[2];
+      for (const R of [w / 16, w / 16, w / 24, w / 24, w / 40, w / 40, w / 80, w / 80, 4, 4, 3, 3]) { const z = pull(y, Math.max(3, Math.round(R))); if (!z) break; y = z; }
+      const q = Sf(y); if (q > sb) { sb = q; xb = y; } });
+    xb = walk(xb, Sf, free, 3, 0.4);
+    const x = Sf(xb) > Sf(xa) ? xb : xa;
+    const st0 = { cam: st.cam, view: st.view, len: st.len, wid: st.wid }, before = lineCheck(mask, st0, parts);
+    const P = un(x), after = lineCheck(mask, P, parts);
+    let s = 0, n = 0; for (let X = 0; X <= st.len; X += st.len / 16) for (let Y = 0; Y <= st.wid; Y += st.wid / 8) { const a = camProject(st0.cam, st0.view, X, Y), b = camProject(P.cam, P.view, X * P.len / st.len, Y * P.wid / st.wid); if (a && b && a[0] > 0 && a[0] < FW && a[1] > 0 && a[1] < FH) { s += (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2; n++; } }
+    const moved = n ? Math.sqrt(s / n) : 0;
+    const why = !after || !before ? 'no white pitch lines could be found in this picture' : after.score <= before.score + 1e-4 ? 'the lines are already as close to the white lines as they can be put' : after.lines < 3 ? 'too few white lines are clear in this picture to snap to' : '';
+    return { ok: !why, why, st: why ? st0 : P, before, after, moved, way: x === xb ? 'pull' : 'walk' };
+  }
+  const API = { DEF_LEN, DEF_WID, FW, FH, keypoints, lineDefs, partsOf, cameraFit, soloModel, oddClick, cameraGroups, camDefault, camDrag, camNearest, camSees, lineCheck, camSnap, camPlace, camPlaceLines, camMatch, LINES_SURE, matchPicture, camPitchShape, lineMask, camProject, camGround, camLinesSvg, camFromH, homography, model, toFrame, toGround, groundDist, groundEllipse, markings, linesSvg, diagramSvg,
     shotChartToMetres, koChartToMetres, chartToPitch, seenEnd, periodOf, attacksLeft, spotEnd,
     hullOf, areaOf, onGrass, positions, figureLines, posMap, posFrameSvg, posMapOnFrame, teamOf };
   root.CohPitch = API;

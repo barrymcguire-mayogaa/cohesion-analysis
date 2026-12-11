@@ -2039,7 +2039,14 @@ async function pcSetup(){
     f=e._fit; }
   if(!f||!f.cam||!Array.isArray(f.views)||!f.views.length) return null;
   const parts=f.lenKnown?{A:true, B:true, H:true, lenKnown:true}:CohPitch.partsOf({pts:[].concat(...refs.map(r=>r.pts||[])), ln:[].concat(...refs.map(r=>r.ln||[]))});
-  return {vid, fit:{len:f.len, wid:f.wid, cam:f.cam, views:f.views, parts}, rev:!!e.rev, still:!!e.still, times:refs.length===f.views.length?refs.map(r=>+r.t||0):null};
+  const main={vid, fit:{len:f.len, wid:f.wid, cam:f.cam, views:f.views, parts}, rev:!!e.rev, still:!!e.still, times:refs.length===f.views.length?refs.map(r=>+r.t||0):null};
+  // SEVERAL CAMERA POSITIONS (Dec 2026): TV coverage cuts between cameras, and the set-up then holds one fit per position
+  // (e.cams, each with the numbers of its own moments). Every position is tried on the picture; the best answer is used.
+  const cams=(Array.isArray(e.cams)?e.cams:[]).map((c,ci)=>{ const cf=c&&c.fit, idx=c&&Array.isArray(c.refs)?c.refs:[]; if(!cf||!cf.cam||!Array.isArray(cf.views)||!cf.views.length) return null;
+    const rs=idx.map(i=>refs[i]).filter(Boolean), cp=cf.lenKnown?{A:true, B:true, H:true, lenKnown:true}:CohPitch.partsOf({pts:[].concat(...rs.map(r=>r.pts||[])), ln:[].concat(...rs.map(r=>r.ln||[]))});
+    return {vid:vid+'#'+ci, fit:{len:cf.len, wid:cf.wid, cam:cf.cam, views:cf.views, parts:cp}, rev:!!e.rev, still:false, times:rs.length===cf.views.length?rs.map(r=>+r.t||0):null}; }).filter(Boolean);
+  main.cams=cams.length>1?cams:[main];
+  return main;
 }
 // the PICTURES of the set-up's moments (for matching a picture when the pitch lines are not enough): each is grabbed once from
 // the same video, on a hidden player of its own, and kept for the visit. [] when they cannot be read.
@@ -2101,14 +2108,25 @@ async function pcAuto(asked){
   PC.busy=true; PC.msg=''; pcRender();
   await new Promise(r=>setTimeout(r,40));                          // let "Lining up…" show
   if(PC!==mine) return;
-  let r=null, shape=null; const job=await pcPlaceStart(img, s);
-  r=job.r;
-  if(r&&job.again&&(!r.ok||r.score<CohPitch.LINES_SURE)&&s.times&&!s.fit.cam.k){   // the lines were not enough, or only just: match the picture against the set-up's own moments
-    PC.busy='pic'; pcRender(); let refs=[]; try{ refs=await pcRefPics(s); }catch(_){}
+  let r=null, shape=null, used=s;
+  // each camera position of the set-up is tried in turn; the first sure answer is taken, else the best that could be placed
+  for(const c of s.cams){
+    const job=await pcPlaceStart(img, c); let rc=job.r;
     if(PC!==mine) return;
-    if(refs.length){ const r2=await job.match(refs); if(r2) r=r2; } }
-  if(PC!==mine) return;
-  try{ if(r&&r.ok) shape=CohPitch.camPitchShape(s.fit, r.view, {rev:s.rev}); }catch(_){}
+    if(rc&&job.again&&(!rc.ok||rc.score<CohPitch.LINES_SURE)&&c.times&&!c.fit.cam.k){   // the lines were not enough, or only just: match the picture against the set-up's own moments
+      PC.busy='pic'; pcRender(); let refs=[]; try{ refs=await pcRefPics(c); }catch(_){}
+      if(PC!==mine) return;
+      if(refs.length){ const r2=await job.match(refs); if(r2) rc=r2; } PC.busy=true; }
+    if(PC!==mine) return;
+    const val=q=>q&&q.ok?1+(q.score||q.match||0):0;
+    if(!r||val(rc)>val(r)){ r=rc; used=c; }
+    if(rc&&rc.ok&&(rc.still||(rc.score||0)>=CohPitch.LINES_SURE||(rc.match||0)>=0.85)) break;
+  }
+  // ✨ the found view is then pulled onto the white lines of THIS picture (the camera stays where the set-up put it; only where
+  // it points and its zoom are tightened) — kept only when it lies better on the lines and has not jumped elsewhere
+  try{ if(r&&r.ok&&!r.still&&CohPitch.camSnap){ const mk=CohPitch.lineMask(img), F=used.fit, R=CohPitch.camSnap(mk, {cam:F.cam, view:r.view, len:F.len, wid:F.wid, parts:F.parts}, {fixCam:true});
+      if(R&&R.ok&&R.moved<45&&R.after.P>R.before.P){ r=Object.assign({}, r, {view:R.st.view, snapped:true}); } } }catch(_){}
+  try{ if(r&&r.ok) shape=CohPitch.camPitchShape(used.fit, r.view, {rev:s.rev}); }catch(_){}
   PC.busy=false;
   if(shape){ PC.pts=shape.pts.map((q,i)=>Object.assign({}, q, {seq:i+1})); PC.ln=[]; PC.len=shape.len; PC.wid=shape.wid; PC.manual=true; PC.auto=true; PC.rev=!!s.rev; PC.sel=null; PC.selL=null; PC.nudge=null;
     PC.msg='⚡ Lined up from this camera’s Pitch set-up'+(r.still?' (a camera that never moves)':r.how==='picture'?' (by matching the picture to the set-up’s moments)':'')+'. Check the lines against the pitch: drag any point that is off, then ✓ Done.'; }
