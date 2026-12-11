@@ -1073,7 +1073,15 @@ body[data-sub=attacking] #tt-attacking,body[data-sub=defending] #tt-defending,bo
 .an-h2t i{display:block;height:100%;border-radius:4px;} .an-h2sp{flex:1;}
 /* head-to-head (10 Dec 2026): keeper pickers, one filter row, a pitch and a target list per keeper */
 .an-h2r{display:contents;} .an-h2r.cur .an-h2l{color:var(--t1);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--accent);}
-.an-h2sw{text-align:center;} .an-h2sw .tt-btn{padding:8px 12px;}
+.an-h2sw{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;} .an-h2sw .tt-btn{padding:8px 12px;} .an-h2sw .chip{padding:7px 10px;font-size:11px;} .an-h2sw small{font-size:.7rem;color:var(--t3);line-height:1.3;}
+.an-h2s b.pos{color:var(--green);} .an-h2s b.neg{color:var(--red);} .an-h2s small.an-h2w{min-width:112px;white-space:nowrap;}
+.an-h2na{grid-column:1/-1;text-align:center;}
+.an-h2mix{min-width:0;} .an-h2mb{display:flex;height:22px;border-radius:5px;overflow:hidden;background:var(--card);}
+.an-h2mb i{display:flex;align-items:center;justify-content:center;min-width:0;font-style:normal;overflow:hidden;} .an-h2mb i span{font:800 12px 'Barlow',sans-serif;color:#0b0b10;white-space:nowrap;}
+.an-h2mb i.cur{box-shadow:inset 0 0 0 2px var(--t1);}
+.an-h2mk{display:flex;gap:4px 14px;flex-wrap:wrap;margin-top:5px;font-size:.8rem;color:var(--t2);} .an-h2mix.l .an-h2mk{justify-content:flex-end;}
+.an-h2mk i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;} .an-h2mk b{color:var(--t1);} .an-h2mk small{color:var(--t3);}
+.an-h2lnt{display:flex;align-items:center;gap:10px;margin-top:8px;padding:7px 10px;border:1px dashed var(--border);border-radius:8px;font-size:.78rem;color:var(--t2);} .an-h2lnt span{flex:1;min-width:0;}
 .an-h2pk{display:block;margin:4px 0 3px;} .an-h2n.l .an-h2pk{text-align:right;}
 .an-h2pk select{max-width:100%;background:var(--card);color:var(--t1);border:1px solid var(--border);border-radius:8px;padding:7px 9px;font:600 13px 'Barlow',sans-serif;cursor:pointer;}
 .an-h2g2{margin-top:16px;padding-top:12px;}
@@ -4031,7 +4039,7 @@ function tkKeepers(T, used, bundleOf){
 // (Barry, 10 Dec 2026) Any two takers can be compared (a picker on each side — new keepers come in every year); each
 // keeper has his own landing pitch, both driven by ONE Outcome / Length filter so the two are always read on the same
 // terms; and each has his top targets, which follow the Length filter.
-const TK_H2={a:'', b:'', res:'both', len:'all'};   // a / b = the two takers' keys ('' = the two with the most kickouts)
+const TK_H2={a:'', b:'', res:'both', len:'all', same:false};   // a / b = the two takers' keys ('' = the two with the most kickouts)
 let TK_H2V=null;                                   // {a, b}: the kickouts drawn on each pitch (the hover cards read them)
 const TK_H2_TOP=5;
 function tkH2Pair(KP){
@@ -4067,30 +4075,69 @@ function tkH2SideHTML(o, k, col){
     +top.map(r=>`<tr data-h2t="${ssEsc(r.key)}"><th scope="row">${ssEsc(r.name)}</th><td>${r.uses}</td><td>${r.won}</td>${anFew(r.uses)?'<td class="tk-ret na">–</td>':tkRetTd(r.pct)}<td class="py-bw">${tkKtWatch('h2t:'+k+':'+r.key, r.kos, r.name+' ('+r.uses+')')}</td></tr>`).join('')
     +'</tbody></table></div>'
     +`<div class="dnote">${ssEsc(tg.length+' of '+byLen.length+' '+lenTxt+'kickout'+(byLen.length===1?'':'s')+(byLen.length===1?' has':' have')+' a target'+(rows.length>top.length?' · '+(rows.length-top.length)+' more target'+(rows.length-top.length===1?'':'s')+' not listed':'')+'.')}</div>`;
+  const lnt=(o.lostNoTgt||[]).filter(tkH2Len);
+  if(lnt.length) h+=`<div class="an-h2lnt"><span>${ssEsc(lnt.length+' lost '+lenTxt+'kickout'+(lnt.length===1?' has':'s have')+' no target tagged — tag Kickout Target in Code Room and '+(lnt.length===1?'it counts':'they count')+' above.')}</span>${tkKtWatch('h2n:'+k, lnt, o.name+'’s lost kickouts with no target')}</div>`;
   return h+'</div>';
 }
+// one keeper's figures over a list of his kickouts (all of them, or only those against the opponents both keepers faced)
+function tkH2Stats(o, keep){
+  const list=keep?o.list.filter(k=>keep.has(k.gid)):o.list, games=new Map(); o.games.forEach((m,id)=>{ if(!keep||keep.has(id)) games.set(id, m); });
+  const mkN=()=>({fN:0, f:0, a:0}), S={key:o.key, name:o.name, list, games, opps:[...games.values()].map(m=>m.opp), n:list.length, won:0,
+    len:{S:{n:0,won:0}, M:{n:0,won:0}, L:{n:0,won:0}}, net:{all:mkN(), S:mkN(), M:mkN(), L:mkN()}, bands:TK_TBANDS.map(b=>({label:b[0], n:0, won:0})), untimed:0, lostNoTgt:[]};
+  list.forEach(k=>{ if(k.won) S.won++;
+    const L=S.len[k.len]; if(L){ L.n++; if(k.won) L.won++; }
+    // what it was worth: the points of the possession that followed — for the kicking team when it won the kickout, against it when it lost
+    if(k.follow){ [S.net.all, S.net[k.len]].forEach(N=>{ if(!N) return; N.fN++; if(k.won) N.f+=k.follow.pts; else N.a+=k.follow.pts; }); }
+    const b=BUNDLES.get(k.gid), M=b&&b.meta&&Array.isArray(b.events)?tkTiming(b.meta, b.events):null, tm=M&&M.get(k);
+    if(tm&&tm.gap!=null&&S.bands[tm.band]){ S.bands[tm.band].n++; if(k.won) S.bands[tm.band].won++; } else S.untimed++;
+    if(!k.won&&!tkTargetOf(k)) S.lostNoTgt.push(k); });
+  return S;
+}
+function tkH2NetTxt(N){ if(!N.fN) return null; const v=(N.f-N.a)/N.fN; return (v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2); }
 function tkH2HHTML(KP, T){
   TK_H2V={a:[], b:[]};
   if(!KP||!KP.total) return '<div class="tt-card tt-empty">n/a — no own kickouts in these games.</div>';
   if(KP.rows.length<2) return `<div class="tt-card tt-empty">${ssEsc(KP.rows.length?'Only one kickout taker is named in these games ('+KP.rows[0].name+', '+KP.rows[0].n+' kickout'+(KP.rows[0].n===1?'':'s')+'), so there is nobody to compare him with. His figures are on the PLAYERS tab.':'No kickout in these games has its taker named, so the goalkeepers cannot be compared. The taker is set in Code Room (Kickout Taken By).')}</div>`;
-  const pair=tkH2Pair(KP), A=pair[0], B=pair[1], col=[AN_COL.a, AN_COL.b];
-  TK_H2.a=A.key; TK_H2.b=B.key;
+  const pair=tkH2Pair(KP), A0=pair[0], B0=pair[1], col=[AN_COL.a, AN_COL.b];
+  TK_H2.a=A0.key; TK_H2.b=B0.key;
+  // SAME OPPONENTS ONLY: the games against the opponents BOTH keepers faced (the fairest read — who he faced matters)
+  const oppsOf=o=>new Set([...o.games.values()].map(m=>ssUC(m.opp))), oa=oppsOf(A0), common=[...oppsOf(B0)].filter(x=>oa.has(x));
+  const same=!!TK_H2.same&&common.length>0, cs=new Set(common);
+  const keepOf=o=>{ if(!same) return null; const g=new Set(); o.games.forEach((m,id)=>{ if(cs.has(ssUC(m.opp))) g.add(id); }); return g; };
+  const A=tkH2Stats(A0, keepOf(A0)), B=tkH2Stats(B0, keepOf(B0));
   const side=(k, n, d, c, bar)=>{ const few=anFew(d);
     return `<div class="an-h2s ${k}${few?' few':''}"><b>${few?'–':ttPctTxt(ovPct(n, d))}</b><small>${n} / ${d}</small>${bar?`<div class="an-h2t" aria-hidden="true">${few?'':`<i style="width:${(ovPct(n,d)||0).toFixed(1)}%;background:${c}"></i>`}</div>`:'<div class="an-h2sp"></div>'}</div>`; };
   // the name is the picker: every named taker is in it (the one on the other side too — choosing him swaps the two)
-  const pick=(o, sd)=>KP.rows.length>2?`<label class="an-h2pk"><span class="py-sr">${sd==='a'?'Left':'Right'} goalkeeper</span><select data-kh2="${sd}" aria-label="${sd==='a'?'Left':'Right'} goalkeeper">${KP.rows.map(r=>`<option value="${ssEsc(r.key)}"${r===o?' selected':''}>${ssEsc(r.name+' · '+r.n+' kickout'+(r.n===1?'':'s'))}</option>`).join('')}</select></label>`:'';
+  const pick=(o, sd)=>KP.rows.length>2?`<label class="an-h2pk"><span class="py-sr">${sd==='a'?'Left':'Right'} goalkeeper</span><select data-kh2="${sd}" aria-label="${sd==='a'?'Left':'Right'} goalkeeper">${KP.rows.map(r=>`<option value="${ssEsc(r.key)}"${r.key===o.key?' selected':''}>${ssEsc(r.name+' · '+r.n+' kickout'+(r.n===1?'':'s'))}</option>`).join('')}</select></label>`:'';
   const who=(o, k, c, sd)=>`<div class="an-h2n ${k}">${typeof cohPlayerBadgeHTML==='function'?cohPlayerBadgeHTML(T, o.name, {cls:'an-h2b', color:c}):''}<div><b>${ssEsc(o.name)}</b>${pick(o, sd)}<small>${o.games.size} game${o.games.size===1?'':'s'} · ${o.n} kickout${o.n===1?'':'s'}</small><small>${ssEsc('v '+o.opps.join(', '))}</small></div></div>`;
-  const line=(lab, f, bar, L)=>{ const a=f(A), b=f(B); return `<div class="an-h2r${L&&TK_H2.len===L?' cur':''}">`+side('l', a[0], a[1], col[0], bar)+`<div class="an-h2l">${lab}</div>`+side('r', b[0], b[1], col[1], bar)+'</div>'; };
-  const swap=`<div class="an-h2sw"><button type="button" class="tt-btn" data-kh2f="swap" data-kh2v="1" aria-label="Swap the two goalkeepers’ sides">⇄ Swap</button></div>`;
-  let h='<div class="tt-card"><div class="an-h2h">'+who(A,'l',col[0],'a')+swap+who(B,'r',col[1],'b')
+  const row=(lab, l, r, L)=>`<div class="an-h2r${L&&TK_H2.len===L?' cur':''}">`+l+`<div class="an-h2l">${lab}</div>`+r+'</div>';
+  const line=(lab, f, bar, L)=>{ const a=f(A), b=f(B); return row(lab, side('l', a[0], a[1], col[0], bar), side('r', b[0], b[1], col[1], bar), L); };
+  // net points per kickout: signed, so no bar — green above zero, red below
+  const netSide=(k, N)=>{ const t=tkH2NetTxt(N), few=anFew(N.fN), v=N.fN?(N.f-N.a)/N.fN:0;
+    return `<div class="an-h2s ${k}${few?' few':''}"><b class="${few||!t?'':v>0?'pos':v<0?'neg':''}">${few||!t?'–':t}</b><small class="an-h2w">${N.fN?'+'+N.f+' −'+N.a+' · '+N.fN+' KO'+(N.fN===1?'':'s'):'n/a'}</small><div class="an-h2sp"></div></div>`; };
+  const netLine=(lab, key, L)=>row(lab, netSide('l', A.net[key]), netSide('r', B.net[key]), L);
+  const anyNet=A.net.all.fN+B.net.all.fN>0, anyTm=A.bands.concat(B.bands).some(b=>b.n);
+  // how he kicked: ONE split bar per keeper (it is one fact — his mix — not three results)
+  const mix=(o, k)=>{ const seg=TK_LENS.map(l=>({k:l[0], name:l[1], n:o.len[l[0]].n})), tot=seg.reduce((x,g)=>x+g.n,0);
+    if(!tot) return `<div class="an-h2mix ${k}"><div class="tt-empty">–</div></div>`;
+    return `<div class="an-h2mix ${k}"><div class="an-h2mb" role="img" aria-label="${ssEsc(o.name+': '+seg.map(g=>g.name.toLowerCase()+' '+Math.round(g.n/tot*100)+'%').join(', '))}">${seg.filter(g=>g.n).map(g=>`<i class="${TK_H2.len===g.k?'cur':''}" style="flex:${g.n} 0 0;background:${AN_COL[g.k]}"><span>${Math.round(g.n/tot*100)}%</span></i>`).join('')}</div>`
+      +`<div class="an-h2mk">${seg.map(g=>`<span><i style="background:${AN_COL[g.k]}"></i>${g.name} <b>${Math.round(g.n/tot*100)}%</b> <small>${g.n}</small></span>`).join('')}</div></div>`; };
+  const mid='<div class="an-h2sw">'+`<button type="button" class="tt-btn" data-kh2f="swap" data-kh2v="1" aria-label="Swap the two goalkeepers’ sides">⇄ Swap</button>`
+    +`<button type="button" class="chip${same?' on':''}" data-kh2f="same" data-kh2v="${same?'0':'1'}" aria-pressed="${same?'true':'false'}"${common.length?'':' disabled aria-disabled="true" title="They faced no opponent in common in these games"'}>Same opponents only</button>`
+    +`<small>${ssEsc(common.length?(same?'Only games v ':'Both faced: ')+[...new Set([...A0.games.values()].map(m=>m.opp).filter(x=>cs.has(ssUC(x))))].join(', '):'No opponent in common')}</small></div>`;
+  let h='<div class="tt-card"><div class="an-h2h">'+who(A,'l',col[0],'a')+mid+who(B,'r',col[1],'b')
     +'<div class="an-h2g">RESULTS — MORE IS BETTER</div>'+line('RETAINED %', o=>[o.won, o.n], 1)
-    +[['S','SHORT'],['M','MEDIUM'],['L','LONG']].map(l=>line(l[1]+' WON %', o=>[o.len[l[0]].won, o.len[l[0]].n], 1, l[0])).join('')
-    +'<div class="an-h2g">HOW HE KICKED — A CHOICE, NOT A SCORE</div>'
-    +[['S','SHORT'],['M','MEDIUM'],['L','LONG']].map(l=>line('KICKED '+l[1], o=>[o.len[l[0]].n, o.n], 0, l[0])).join('')+'</div>';
+    +TK_LENS.map(l=>line(l[1].toUpperCase()+' WON %', o=>[o.len[l[0]].won, o.len[l[0]].n], 1, l[0])).join('')
+    +'<div class="an-h2g">WHAT THEY WERE WORTH — NET POINTS PER KICKOUT</div>'
+    +(anyNet?netLine('ALL KICKOUTS','all')+TK_LENS.map(l=>netLine(l[1].toUpperCase(), l[0], l[0])).join(''):'<div class="an-h2na tt-empty">n/a — no shot source is tagged in these games, so what followed a kickout is not known.</div>')
+    +'<div class="an-h2g">RETAINED % BY RESTART SPEED — TIME FROM THE SHOT TO THE KICKOUT</div>'
+    +(anyTm?TK_TBANDS.map((b,i)=>line(ssEsc(b[0]), o=>[o.bands[i].won, o.bands[i].n], 1)).join(''):'<div class="an-h2na tt-empty">n/a — no kickout here could be timed.</div>')
+    +'<div class="an-h2g">HOW HE KICKED — A CHOICE, NOT A SCORE</div>'+mix(A,'l')+'<div class="an-h2l">SHARE OF HIS KICKOUTS</div>'+mix(B,'r')+'</div>';
   h+='<div class="an-h2g an-h2g2">WHERE THE KICKOUTS LANDED · WHO THEY WENT TO</div>'+tkH2FiltersHTML()
     +'<div class="an-h2m">'+tkH2SideHTML(A, 'a', col[0])+tkH2SideHTML(B, 'b', col[1])+'</div>'+tkMapKeyHTML(null);
   const others=KP.rows.length-2;
-  return h+`<div class="dnote">${ssEsc((others>0?'Shown first: the two takers with the most kickouts of '+T+' in these games; '+others+' other'+(others===1?' is':'s are')+' named — pick any of them under a name.':'The two takers named on '+T+'’s kickouts in these games.')+' A kickout counts for the player named as taking it (Kickout Taken By, set in Code Room; in a Sportscode game, the first player on the kickout row)'+(KP.untagged?'; '+KP.untagged+' of the '+KP.total+' own kickouts have no taker named and are left out':'')+'. Each keeper’s games are named under him, because who he faced matters. RESULTS have bars — more is better. HOW HE KICKED has none — it is a choice, not a score. Fewer than '+AN_FEW+' kickouts of a kind: the count only, in grey.')}</div>`
+  return h+`<div class="dnote">${ssEsc((others>0?'Shown first: the two takers with the most kickouts of '+T+' in these games; '+others+' other'+(others===1?' is':'s are')+' named — pick any of them under a name.':'The two takers named on '+T+'’s kickouts in these games.')+' A kickout counts for the player named as taking it (Kickout Taken By, set in Code Room; in a Sportscode game, the first player on the kickout row)'+(KP.untagged?'; '+KP.untagged+' of the '+KP.total+' own kickouts have no taker named and are left out':'')+'. Each keeper’s games are named under him, because who he faced matters — Same opponents only keeps just the games against teams both of them faced. Fewer than '+AN_FEW+' kickouts of a kind: the count only, in grey.')}</div>`
+    +`<div class="dnote">${ssEsc('Net points per kickout = the points '+T+' scored from the kickouts it won, minus the points the opposition scored from the kickouts it lost, divided by the kickouts — in games with the shot source tagged (the small print: + for, − against, kickouts counted). Restart speed = from the end of the previous shot to the kickout, the same bands as KICKOUT TIMING above'+(A.untimed+B.untimed?'; '+A.untimed+' and '+B.untimed+' of their kickouts could not be timed':'')+'.')}</div>`
     +`<div class="dnote">${ssEsc('The two pitches share one Outcome and Length filter, so they are always compared like for like; positions are from the kicking team’s 20m line (top). Target = the Kickout Target tag, else Kickout Won By on a kickout '+T+' won — so a lost kickout with no target tagged has no target, and retention by target reads high. The target lists follow the Length filter only.')}</div></div>`;
 }
 
@@ -5996,11 +6043,12 @@ function tkH2Render(focusSel){
 }
 function tkH2Set(f, v){
   if(f==='swap'){ const a=TK_H2.a; TK_H2.a=TK_H2.b; TK_H2.b=a; }
+  else if(f==='same') TK_H2.same=(v==='1');
   else if(f==='res') TK_H2.res=(v==='won'||v==='lost')?v:'both';
   else if(f==='len') TK_H2.len=TK_LENS.some(l=>l[0]===v)?v:'all';
   else if(f==='a'||f==='b'){ const o=f==='a'?'b':'a'; if(TK_H2[o]===v) TK_H2[o]=TK_H2[f]; TK_H2[f]=v; }   // the keeper already on the other side: the two swap
   else return;
-  tkH2Render(f==='a'||f==='b'?'[data-kh2="'+f+'"]':'[data-kh2f="'+f+'"][data-kh2v="'+v+'"]');
+  tkH2Render(f==='a'||f==='b'?'[data-kh2="'+f+'"]':f==='same'?'[data-kh2f="same"]':'[data-kh2f="'+f+'"][data-kh2v="'+v+'"]');
 }
 function tkSetFilter(f, v){
   if(f==='res') TK_F.res=(v==='won'||v==='lost')?v:'both';
