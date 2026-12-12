@@ -220,13 +220,17 @@
     // knows them (Kerry green and gold, whatever kit colour was picked for the game); any other team: the game's colour and its second.
     var own=known&&HEX.test(known.primary||'')&&HEX.test(known.secondary||'');
     o.coverColor=own?known.primary:o.homeColor; o.coverColor2=own?known.secondary:o.homeColor2;
+    // the name chips in the page headings wear each county's own colour too (Barry, 12 Dec 2026); the bars and panels below keep the
+    // colours picked for the game, which are what tell the two teams apart when their county colours are alike
+    var k3=String(o.away).toLowerCase().replace(/[^a-z0-9]/g,''), known3=(root.COHESION_COUNTY_COLOURS||{})[k3]||(root.COHESION_TEAM_COLOURS||{})[k3]||null;
+    o.homeChip=own?known.primary:o.homeColor; o.awayChip=(known3&&HEX.test(known3.primary||''))?known3.primary:o.awayColor;
     o.dateText=dateText(o.date); return o; }
   function shade(hex){ var h=String(hex||'').replace('#',''); if(h.length!==6) return '#444444'; return '#'+[0,2,4].map(function(i){ return ('0'+Math.round(parseInt(h.slice(i,i+2),16)*0.55).toString(16)).slice(-2); }).join(''); }
   // splitsHtml: page 2, supplied by the caller (the coaches' dashboard splits page, light look)
   function pages(R, cover, o){ o=o||{}; var c=coverOf(R.meta, cover), list=[{key:'cover', title:'Cover', html:pageCover(R, c)}], n=o.splitsHtml?4:3;
     if(o.splitsHtml) list.push({key:'splits', title:'Splits', html:'<div class="mrp splits" data-page="splits">'+head(R, c, 'Interval breakdown')+'<div class="mr-spl">'+o.splitsHtml+'</div>'+foot(c, 2, n)+'</div>'});
     list.push({key:'possession', title:'Possession', html:pagePossession(R, c, list.length+1, n)}); list.push({key:'attack', title:'Attack & shooting', html:pageAttack(R, c, list.length+1, n)});
-    var vars='--mc:'+c.coverColor+';--mc2:'+c.coverColor2+';--mh:'+c.homeColor+';--mh2:'+c.homeColor2+';--ma:'+c.awayColor+';--mhi:'+ink(c.homeColor)+';--mai:'+ink(c.awayColor);
+    var vars='--mhc:'+c.homeChip+';--mac:'+c.awayChip+';--mhci:'+ink(c.homeChip)+';--maci:'+ink(c.awayChip)+';--mc:'+c.coverColor+';--mc2:'+c.coverColor2+';--mh:'+c.homeColor+';--mh2:'+c.homeColor2+';--ma:'+c.awayColor+';--mhi:'+ink(c.homeColor)+';--mai:'+ink(c.awayColor);
     list.forEach(function(p){ p.html=p.html.replace('<div class="mrp', '<div style="'+vars+'" class="mrp'); }); return list; }
 
   function css(){ return [
@@ -235,7 +239,7 @@
     '.mr-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:84px;flex:none;border-bottom:3px solid #2e394d;padding-bottom:10px}',
     '.mr-ht{font:800 44px "Barlow Condensed",sans-serif;letter-spacing:1px;text-transform:uppercase;line-height:1}.mr-ht small{display:block;font:600 16px Barlow,sans-serif;color:#aab4c5;letter-spacing:.3px;text-transform:none;margin-top:6px}',
     '.mr-hs{display:flex;align-items:center;gap:14px}.mr-hs .sc{font:800 44px "Barlow Condensed",sans-serif;letter-spacing:1px}.mr-hs .sc small{font-size:24px;color:#aab4c5}.mr-hs .v{font:700 22px "Barlow Condensed",sans-serif;color:#aab4c5}',
-    '.mr-hs .chip{font:800 26px "Barlow Condensed",sans-serif;letter-spacing:1.5px;text-transform:uppercase;padding:6px 18px;border-radius:6px}.chip.h,.mr-teams .h,.mr-types th.h{background:var(--mh);color:var(--mhi)}.chip.a,.mr-teams .a,.mr-types th.a{background:var(--ma);color:var(--mai)}',
+    '.mr-hs .chip{font:800 26px "Barlow Condensed",sans-serif;letter-spacing:1.5px;text-transform:uppercase;padding:6px 18px;border-radius:6px}.mr-hs .chip.h{background:var(--mhc)!important;color:var(--mhci)!important}.mr-hs .chip.a{background:var(--mac)!important;color:var(--maci)!important}.chip.h,.mr-teams .h,.mr-types th.h{background:var(--mh);color:var(--mhi)}.chip.a,.mr-teams .a,.mr-types th.a{background:var(--ma);color:var(--mai)}',
     '.mr-crest{height:70px;width:70px;object-fit:contain}.mr-crest.none{display:inline-flex;align-items:center;justify-content:center;border:2px solid #47536b;border-radius:50%;font:800 20px "Barlow Condensed",sans-serif;color:#aab4c5}',
     '.mr-grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 600px 1fr;gap:14px}.mr-grid.atk{grid-template-columns:1fr 560px 1fr}.mr-col{display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0}',
     '.mr-panel{background:#232c3d;border:1px solid #2e394d;border-radius:10px;overflow:hidden;display:flex;flex-direction:column}.mr-panel h3{font:800 21px "Barlow Condensed",sans-serif;letter-spacing:1px;text-transform:uppercase;padding:9px 14px;background:#2c3750;display:flex;justify-content:space-between;align-items:baseline;gap:12px}',
