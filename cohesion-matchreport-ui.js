@@ -14,7 +14,7 @@
  */
 (function(root){
   'use strict';
-  var W=1754, H=1240, SPL_W=1600, SPL_SCALE=1.25;
+  var W=1754, H=1240, SPL_W=1600, SPL_SCALE=1.6, SPL_FIT=.625;
   var FONT_URLS=['https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700;800&display=swap'];
   var esc=function(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
   var sleep=function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
@@ -67,6 +67,15 @@
     var cut=function(cells){ var at=0; [].slice.call(cells).forEach(function(el){ var s=el.colSpan||el.span||1, keep=0; for(var i=at;i<at+s;i++) if(!gone[i]) keep++; at+=s; if(!keep) el.remove(); else if(keep!==s){ if('colSpan' in el) el.colSpan=keep; else el.span=keep; } }); };
     [].forEach.call(table.querySelectorAll('tr'), function(tr){ cut(tr.children); }); var cg=table.querySelector('colgroup'); if(cg) cut(cg.children);
     return names; }
+  // cut the empty margin off a picture, so what is on it can be shown as large as the page allows
+  function edgeColour(d, w, h){ var n={}, best='', top=0; for(var y=3;y<h;y+=5){ [3, w-4].forEach(function(x){ var i=(y*w+x)*4; if(d[i+3]<250) return; var k=d[i]+','+d[i+1]+','+d[i+2]; n[k]=(n[k]||0)+1; if(n[k]>top){ top=n[k]; best=k; } }); }
+    return best?best.split(',').map(Number):[d[0], d[1], d[2]]; }
+  function trim(cv){ try{ var w=cv.width, h=cv.height, d=cv.getContext('2d').getImageData(0, 0, w, h).data, b=edgeColour(d, w, h), x0=w, y0=h, x1=-1, y1=-1;
+      for(var y=0;y<h;y+=2){ var o=y*w*4; for(var x=0;x<w;x+=2){ var i=o+x*4; if(Math.abs(d[i]-b[0])+Math.abs(d[i+1]-b[1])+Math.abs(d[i+2]-b[2])>36){ if(x<x0) x0=x; if(x>x1) x1=x; if(y<y0) y0=y; if(y>y1) y1=y; } } }
+      if(x1<0) return cv; var pad=10; x0=Math.max(0, x0-pad); y0=Math.max(0, y0-pad); x1=Math.min(w, x1+pad+2); y1=Math.min(h, y1+pad+2);
+      if((x1-x0)>w*.97&&(y1-y0)>h*.97) return cv;
+      var out=document.createElement('canvas'); out.width=x1-x0; out.height=y1-y0; var g=out.getContext('2d'); g.fillStyle='rgb('+b.join(',')+')'; g.fillRect(0, 0, out.width, out.height); g.drawImage(cv, -x0, -y0); out._bg='rgb('+b.join(',')+')'; return out;
+    }catch(_){ return cv; } }
   async function splitsPicture(url, fonts, tick){ var fr=document.createElement('iframe'); fr.setAttribute('aria-hidden','true'); fr.tabIndex=-1;
     fr.style.cssText='position:fixed;left:-20000px;top:0;width:'+SPL_W+'px;height:900px;border:0;visibility:hidden;pointer-events:none'; fr.src=url; document.body.appendChild(fr);
     try{ var t0=Date.now(), doc=null, ok=false;
@@ -77,17 +86,24 @@
       try{ fr.contentWindow.eval('TAB="splits";showTab()'); }catch(_){ }
       doc.documentElement.dataset.skin='bright'; var top=doc.querySelector('.top'); if(top) top.style.display='none'; await sleep(350);
       var stage=doc.getElementById('stage'), pane=doc.getElementById('pSplits'), foot=doc.getElementById('foot'), sr=stage.getBoundingClientRect(), k=sr.width/SPL_W||1;
-      var h=Math.ceil((pane.getBoundingClientRect().bottom-sr.top)/k)+(foot?34:10);
-      var css=[].map.call(doc.querySelectorAll('style'), function(s){ return s.textContent; }).join('\n');
-      var clone=stage.cloneNode(true); [].forEach.call(clone.querySelectorAll('.top,#msg,#warn,#pShoot,#pKo,#pTo,#pSrc,#pSheets,script'), function(n){ n.remove(); });
-      var dropped=dropEmptyCols(clone.querySelector('#tbl'));
-      var extra='html,body{width:'+SPL_W+'px!important;height:'+h+'px!important;overflow:hidden!important;margin:0!important}#stage{transform:none!important;left:0!important;top:0!important;height:'+h+'px!important}.new{animation:none!important}.nlist{overflow:hidden!important}.now{display:none!important}.nrow.on{background:#fff!important}';
-      var inner='<html xmlns="http://www.w3.org/1999/xhtml" data-skin="bright" data-theme="dark"><head><style>'+xesc(fonts+css+extra)+'</style></head><body>'+new XMLSerializer().serializeToString(clone)+'</body></html>';
-      return {canvas:await draw(inner, SPL_W, h, SPL_SCALE), dropped:dropped};
+      var css0=[].map.call(doc.querySelectorAll('style'), function(s){ return s.textContent; }).join('\n'), dropped=[];
+      var shoot=async function(scale, more){ var h=Math.ceil((pane.getBoundingClientRect().bottom-sr.top)/k)+(foot?34:10);
+        var clone=stage.cloneNode(true); [].forEach.call(clone.querySelectorAll('.top,#msg,#warn,#pShoot,#pKo,#pTo,#pSrc,#pSheets,script'), function(n){ n.remove(); });
+        dropped=dropEmptyCols(clone.querySelector('#tbl'));
+        var extra='html,body{width:'+SPL_W+'px!important;height:'+h+'px!important;overflow:hidden!important;margin:0!important}#stage{transform:none!important;left:0!important;top:0!important;height:'+h+'px!important}.new{animation:none!important}.nlist{overflow:hidden!important}.now{display:none!important}.nrow.on{background:#fff!important}';
+        var inner='<html xmlns="http://www.w3.org/1999/xhtml" data-skin="bright" data-theme="dark"><head><style>'+xesc(fonts+css0+extra+(more||''))+'</style></head><body>'+new XMLSerializer().serializeToString(clone)+'</body></html>';
+        return trim(await draw(inner, SPL_W, h, scale)); };
+      // the dashboard is made for a wide screen and the page is squarer: a small first picture shows how much of the page's height
+      // it would leave empty, and the table's rows are then given that much more height
+      var more='';
+      try{ var small=await shoot(.5), rows=doc.getElementById('tbl').querySelectorAll('tr').length, spare=small.width*SPL_FIT-small.height, add=Math.max(0, Math.min(9, (spare/.5)*(SPL_W*.5/small.width)/(rows*2)));
+        if(add>=.5){ more='#tbl td,#tbl th{padding-top:calc('+add.toFixed(2)+'px + 3px)!important;padding-bottom:calc('+add.toFixed(2)+'px + 3px)!important}#tbl th.kob{padding:0!important}#tbl th.kob .kobar{padding:'+(4+add).toFixed(2)+'px 4px!important}';
+          var st=doc.createElement('style'); st.textContent=more; doc.head.appendChild(st); await sleep(150); more=''; css0+='\n'+st.textContent; } }catch(_){ }
+      return {canvas:await shoot(SPL_SCALE), dropped:dropped};
     } finally { fr.remove(); } }
 
   // ── what is kept in this browser ─────────────────────────────────────────────────────────────────────────────────
-  var FIELDS=['home','away','competition','venue','date','footer'];
+  var FIELDS=['home','away','competition','venue','date','footer','focus'];
   function stored(id){ var o={}; try{ o=JSON.parse(localStorage.getItem('coh_mrp_'+id)||'{}')||{}; }catch(_){ o={}; } try{ o.image=localStorage.getItem('coh_mrp_img_'+id)||''; }catch(_){ o.image=''; } return o; }
   function keep(id, c){ var o={}; FIELDS.forEach(function(k){ if(c[k]!=null) o[k]=c[k]; }); try{ localStorage.setItem('coh_mrp_'+id, JSON.stringify(o)); }catch(_){ }
     try{ if(c.image) localStorage.setItem('coh_mrp_img_'+id, c.image); else localStorage.removeItem('coh_mrp_img_'+id); return true; }catch(_){ try{ localStorage.removeItem('coh_mrp_img_'+id); }catch(__){ } return false; } }
@@ -101,7 +117,7 @@
   function css(){ if(document.getElementById('mrpCss')) return; var st=document.createElement('style'); st.id='mrpCss'; st.textContent=[
     '.mrp-body{display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px;align-items:start}.mrp-form{position:sticky;top:0;display:flex;flex-direction:column;gap:9px;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px}',
     '.mrp-form h4{margin:0;font:700 14px "Barlow Condensed",sans-serif;letter-spacing:.1em;color:var(--t2);text-transform:uppercase}.mrp-form label{display:flex;flex-direction:column;gap:3px;font:700 10px "Barlow Condensed",sans-serif;letter-spacing:.12em;color:var(--t3);text-transform:uppercase}',
-    '.mrp-form input[type=text],.mrp-form input[type=date]{background:var(--card);border:1px solid var(--border);border-radius:7px;color:var(--t1);font:600 14px Barlow,sans-serif;padding:7px 9px;width:100%;text-transform:none;letter-spacing:0}',
+    '.mrp-form input[type=text],.mrp-form input[type=date],.mrp-form select{background:var(--card);border:1px solid var(--border);border-radius:7px;color:var(--t1);font:600 14px Barlow,sans-serif;padding:7px 9px;width:100%;text-transform:none;letter-spacing:0}',
     '.mrp-form .row{display:flex;gap:6px;flex-wrap:wrap}.mrp-form button{background:var(--card);border:1px solid var(--border);border-radius:7px;color:var(--t1);font:700 12px "Barlow Condensed",sans-serif;letter-spacing:.06em;padding:7px 10px;cursor:pointer;text-transform:uppercase}',
     '.mrp-form p{margin:0;font:500 12px Barlow,sans-serif;color:var(--t3);line-height:1.35}.mrp-form p.warn{color:var(--amber)}',
     '.mrp-pages{display:flex;flex-direction:column;gap:14px;min-width:0}.mrp-pg{position:relative;background:#000;border-radius:6px;overflow:hidden}.mrp-pg canvas,.mrp-pg img{display:block;width:100%;height:auto}',
@@ -120,10 +136,10 @@
       var fonts=''; try{ fonts=await fontsCss(); }catch(_){ m.noFonts=true; }
       await crestFor(m, m.cover.home); await crestFor(m, m.cover.away); if(seq!==m.seq) return;
       if(m.splits===undefined){ m.splits=null;
-        if(m.o.coachUrl){ say('Building the pages… fetching the splits page from the coaches’ dashboard'); try{ m.splits=await splitsPicture(m.o.coachUrl(m.o.game.id), fonts); }catch(e){ m.splitsErr=String(e&&e.message||e); } } }
+        if(m.o.coachUrl){ say('Building the pages… fetching the splits page from the coaches’ dashboard'); try{ m.splitsErr=''; m.splits=await splitsPicture(m.o.coachUrl(m.o.game.id, m.cover.focus==='away'?'away':'home'), fonts); }catch(e){ m.splitsErr=String(e&&e.message||e); } } }
       if(seq!==m.seq||M!==m) return;
       var R=m.R||(m.R=root.cohMatchReport.model(m.o.bundle.events, m.o.bundle.meta, {}));
-      var P=root.cohMatchReport.pages(R, coverNow(m), {splitsHtml:m.splits?'<img src="'+m.splits.canvas.toDataURL('image/png')+'" alt="">':''}), out=[];
+      var P=root.cohMatchReport.pages(R, coverNow(m), {splitsHtml:m.splits?'<img src="'+m.splits.canvas.toDataURL('image/png')+'" alt=""'+(m.splits.canvas._bg?' style="background:'+m.splits.canvas._bg+'"':'')+'>':''}), out=[];
       for(var i=0;i<P.length;i++){ say('Building the pages… '+(i+1)+' of '+P.length); out.push({key:P[i].key, title:P[i].title, canvas:await drawPage(P[i].html, fonts)}); if(seq!==m.seq||M!==m) return; }
       m.pages=out; box.innerHTML=''; out.forEach(function(p, i){ var d=document.createElement('div'); d.className='mrp-pg'; d.dataset.page=p.key; d.appendChild(p.canvas);
         var cap=document.createElement('div'); cap.className='cap'; cap.innerHTML='<span>'+(i+1)+' · '+esc(p.title)+'</span><button type="button" data-png="'+i+'" title="Download this page as an image">PNG</button>'; d.appendChild(cap); box.appendChild(d); });
@@ -150,26 +166,27 @@
       else if(/^png:/.test(a)){ var k=+a.slice(4); m.o.save(await blobOf(m.pages[k].canvas, 'image/png'), names[k]); say('Page '+(k+1)+' downloaded.'); }
     }catch(e){ say('Could not make the download: '+(e&&e.message||e), true); } }
   function open(o){ if(M) close(); css(); if(!root.cohMatchReport) throw new Error('cohesion-matchreport.js is not loaded');
-    var g=o.game||{}, meta=o.bundle.meta||g, base=root.cohMatchReport.coverOf(meta, {}), st=stored(g.id), cover={};
+    var g=o.game||{}, meta=o.bundle.meta||g, base=root.cohMatchReport.coverOf(meta, {}), st=stored(g.id), cover={}; base.focus=o.focus==='away'?'away':'home';
     FIELDS.forEach(function(k){ cover[k]=st[k]!=null?st[k]:(base[k]||''); }); cover.image=st.image||'';
     var el=document.createElement('div'); el.className='mr-modal'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-label','Match report');
     var dl=function(id, list){ return '<datalist id="'+id+'">'+(list||[]).map(function(v){ return '<option value="'+esc(v)+'">'; }).join('')+'</datalist>'; };
     var inp=function(k, label, list, type){ return '<label>'+label+'<input type="'+(type||'text')+'" data-f="'+k+'" value="'+esc(cover[k])+'"'+(list?' list="'+list+'"':'')+' autocomplete="off"></label>'; };
     el.innerHTML='<div class="mr-mcard mp"><div class="mr-mhd"><div class="mr-mt"><b>MATCH REPORT</b><span></span></div><button type="button" class="mr-mx" data-m="close" aria-label="Close">×</button></div>'
-      +'<div class="mr-mbody"><div class="mrp-body"><div class="mrp-form"><h4>Cover</h4>'+inp('home', 'Home team', 'mrpTeams')+inp('away', 'Away team', 'mrpTeams')+inp('competition', 'Competition', 'mrpComps')+inp('venue', 'Venue', 'mrpVenues')+inp('date', 'Date', null, 'date')+inp('footer', 'Line at the foot of each page')
+      +'<div class="mr-mbody"><div class="mrp-body"><div class="mrp-form"><h4>Team of focus</h4><label>The report is for<select data-f="focus"><option value="home"></option><option value="away"></option></select></label><p>The cover takes this team’s colours, and page 2 (the splits) is read from this team’s side.</p><h4>Cover</h4>'+inp('home', 'Home team', 'mrpTeams')+inp('away', 'Away team', 'mrpTeams')+inp('competition', 'Competition', 'mrpComps')+inp('venue', 'Venue', 'mrpVenues')+inp('date', 'Date', null, 'date')+inp('footer', 'Line at the foot of each page')
       +'<label>Cover picture<input type="file" data-f="image" accept="image/*" style="font:500 12px Barlow,sans-serif;color:var(--t2)"></label><div class="row"><button type="button" data-do="noimg">Remove picture</button><button type="button" data-do="reset">Back to the game’s details</button></div>'
-      +'<p>These change the cover and the page headings only — never a figure. They are kept in this browser, for this game.</p><p class="warn mrp-note"></p>'+dl('mrpTeams', o.teams)+dl('mrpComps', o.comps)+dl('mrpVenues', o.venues)+'</div>'
+      +'<p>The cover details change the cover and the page headings only — never a figure. All of this is kept in this browser, for this game.</p><p class="warn mrp-note"></p>'+dl('mrpTeams', o.teams)+dl('mrpComps', o.comps)+dl('mrpVenues', o.venues)+'</div>'
       +'<div class="mrp-pages"><div class="mrp-wait"><div class="mr-spin" style="margin:0 auto 12px"></div>Building the pages…</div></div></div></div>'
       +'<div class="mr-mft"><button type="button" class="primary" data-m="pdf" disabled>Download PDF</button><button type="button" data-m="pngs" disabled>Download images (PNG, one per page)</button><div class="mr-mmsg" role="status"></div></div></div>';
     el.querySelector('.mr-mt span').textContent=(g.title||((g.homeTeam||'?')+' v '+(g.awayTeam||'?')))+(g.date?' · '+g.date:'');
+    var fsel=el.querySelector('select[data-f=focus]'), fnames=function(){ fsel.options[0].textContent=cover.home||'Home team'; fsel.options[1].textContent=cover.away||'Away team'; }; fsel.value=cover.focus==='away'?'away':'home'; cover.focus=fsel.value; fnames();
     var m=M={el:el, o:o, cover:cover, base:base, crests:{}, noCrest:{}, seq:0, pages:null, splits:undefined, busy:false, t:0};
     m.onKey=function(ev){ if(ev.key==='Escape'){ ev.preventDefault(); ev.stopPropagation(); close(); } };
     var later=function(){ clearTimeout(m.t); m.t=setTimeout(function(){ if(M===m) build(m); }, 450); };
     el.addEventListener('click', function(ev){ var t=ev.target; if(t===el){ close(); return; } var b=t.closest('button'); if(!b) return;
       if(b.dataset.m==='close') close(); else if(b.dataset.m) act(m, b.dataset.m); else if(b.dataset.png!=null) act(m, 'png:'+b.dataset.png);
       else if(b.dataset.do==='noimg'){ m.cover.image=''; m.imgNotKept=false; keep(g.id, m.cover); el.querySelector('input[type=file]').value=''; later(); }
-      else if(b.dataset.do==='reset'){ FIELDS.forEach(function(k){ m.cover[k]=base[k]||''; var i=el.querySelector('input[data-f="'+k+'"]'); if(i) i.value=m.cover[k]; }); keep(g.id, m.cover); later(); } });
-    el.addEventListener('input', function(ev){ var t=ev.target, k=t.dataset&&t.dataset.f; if(!k||k==='image') return; m.cover[k]=t.value; keep(g.id, m.cover); later(); });
+      else if(b.dataset.do==='reset'){ var was=m.cover.focus; FIELDS.forEach(function(k){ m.cover[k]=base[k]||''; var i=el.querySelector('[data-f="'+k+'"]'); if(i) i.value=m.cover[k]; }); if(was!==m.cover.focus) m.splits=undefined; fnames(); keep(g.id, m.cover); later(); } });
+    el.addEventListener('input', function(ev){ var t=ev.target, k=t.dataset&&t.dataset.f; if(!k||k==='image') return; m.cover[k]=t.value; if(k==='focus') m.splits=undefined; if(k==='home'||k==='away') fnames(); keep(g.id, m.cover); later(); });
     el.addEventListener('change', async function(ev){ var t=ev.target; if(!t.dataset||t.dataset.f!=='image'||!t.files||!t.files[0]) return;
       try{ m.cover.image=await shrink(t.files[0]); m.imgNotKept=!keep(g.id, m.cover); later(); }catch(e){ say(String(e&&e.message||e), true); } });
     document.addEventListener('keydown', m.onKey, true); document.body.appendChild(el); document.body.classList.add('mr-lock'); try{ el.querySelector('.mr-mx').focus(); }catch(_){ }

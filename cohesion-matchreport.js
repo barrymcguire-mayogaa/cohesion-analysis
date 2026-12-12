@@ -211,13 +211,17 @@
     // (Barry, 12 Dec 2026). A team COHESION has no second colour for gets a darker shade of its main colour.
     var HEX=/^#[0-9a-fA-F]{6}$/, k=String(o.home).toLowerCase().replace(/[^a-z0-9]/g,''), known=(root.COHESION_COUNTY_COLOURS||{})[k]||(root.COHESION_TEAM_COLOURS||{})[k]||null;
     o.homeColor2=HEX.test(c.homeColor2||'')?c.homeColor2:HEX.test(meta.homeColor2||'')?meta.homeColor2:(known&&HEX.test(known.secondary||'')&&String(known.secondary).toLowerCase()!==String(o.homeColor).toLowerCase())?known.secondary:shade(o.homeColor);
+    // the team of focus: the cover takes ITS two colours (Barry, 12 Dec 2026) — the home team unless the away team is chosen
+    var k2=String(o.away).toLowerCase().replace(/[^a-z0-9]/g,''), known2=(root.COHESION_COUNTY_COLOURS||{})[k2]||(root.COHESION_TEAM_COLOURS||{})[k2]||null;
+    o.awayColor2=HEX.test(c.awayColor2||'')?c.awayColor2:HEX.test(meta.awayColor2||'')?meta.awayColor2:(known2&&HEX.test(known2.secondary||'')&&String(known2.secondary).toLowerCase()!==String(o.awayColor).toLowerCase())?known2.secondary:shade(o.awayColor);
+    o.focus=c.focus==='away'?'away':'home'; o.coverColor=o.focus==='away'?o.awayColor:o.homeColor; o.coverColor2=o.focus==='away'?o.awayColor2:o.homeColor2;
     o.dateText=dateText(o.date); return o; }
   function shade(hex){ var h=String(hex||'').replace('#',''); if(h.length!==6) return '#444444'; return '#'+[0,2,4].map(function(i){ return ('0'+Math.round(parseInt(h.slice(i,i+2),16)*0.55).toString(16)).slice(-2); }).join(''); }
   // splitsHtml: page 2, supplied by the caller (the coaches' dashboard splits page, light look)
   function pages(R, cover, o){ o=o||{}; var c=coverOf(R.meta, cover), list=[{key:'cover', title:'Cover', html:pageCover(R, c)}], n=o.splitsHtml?4:3;
     if(o.splitsHtml) list.push({key:'splits', title:'Splits', html:'<div class="mrp splits" data-page="splits">'+head(R, c, 'Interval breakdown')+'<div class="mr-spl">'+o.splitsHtml+'</div>'+foot(c, 2, n)+'</div>'});
     list.push({key:'possession', title:'Possession', html:pagePossession(R, c, list.length+1, n)}); list.push({key:'attack', title:'Attack & shooting', html:pageAttack(R, c, list.length+1, n)});
-    var vars='--mh:'+c.homeColor+';--mh2:'+c.homeColor2+';--ma:'+c.awayColor+';--mhi:'+ink(c.homeColor)+';--mai:'+ink(c.awayColor);
+    var vars='--mc:'+c.coverColor+';--mc2:'+c.coverColor2+';--mh:'+c.homeColor+';--mh2:'+c.homeColor2+';--ma:'+c.awayColor+';--mhi:'+ink(c.homeColor)+';--mai:'+ink(c.awayColor);
     list.forEach(function(p){ p.html=p.html.replace('<div class="mrp', '<div style="'+vars+'" class="mrp'); }); return list; }
 
   function css(){ return [
@@ -261,7 +265,7 @@
     '.mr-foot{flex:none;height:30px;display:flex;justify-content:space-between;align-items:center;font:500 13px Barlow,sans-serif;color:#8f9bb0;border-top:1px solid #2e394d;margin-top:auto}',
     // the cover
     '.mrp.cover{padding:0;background:#2a313c}.cv-img{position:absolute;right:0;top:0;bottom:0;width:590px;background-size:cover;background-position:center}.cv-fade{position:absolute;right:0;top:0;bottom:0;width:590px;background:linear-gradient(90deg,#2a313c 0%,rgba(42,49,60,0) 14%)}',
-    '.cv-band{position:absolute;left:0;top:0;bottom:0}.cv-band.b1{width:352px;background:var(--mh);clip-path:polygon(0 0,100% 0,15px 100%,0 100%)}.cv-band.b2{width:428px;top:auto;height:488px;bottom:0;background:var(--mh2);clip-path:polygon(15px 100%,148px 0,100% 100%)}',
+    '.cv-band{position:absolute;left:0;top:0;bottom:0}.cv-band.b1{width:352px;background:var(--mc);clip-path:polygon(0 0,100% 0,15px 100%,0 100%)}.cv-band.b2{width:428px;top:auto;height:488px;bottom:0;background:var(--mc2);clip-path:polygon(15px 100%,148px 0,100% 100%)}',
     '.cv-txt{position:absolute;left:390px;top:46px;width:740px;text-align:center}.cv-txt h1{font:800 88px Barlow,sans-serif;line-height:1.05}.cv-txt h2{font:800 78px Barlow,sans-serif;line-height:1.1;margin-top:8px}.cv-txt p{font:500 50px Barlow,sans-serif;line-height:1.25;margin-top:26px;color:#f2f4f8}',
     '.cv-crests{position:absolute;left:390px;top:760px;width:740px;display:flex;align-items:center;justify-content:center;gap:56px}.cv-crests .mr-crest{width:250px;height:270px}.cv-crests .mr-crest.none{font-size:60px;border-width:5px}.cv-crests span{font:800 64px Barlow,sans-serif}',
     '.cv-score{position:absolute;left:390px;top:640px;width:740px;text-align:center;font:800 62px "Barlow Condensed",sans-serif;letter-spacing:2px}.cv-score small{font-size:34px;color:#c3cad6}.cv-score i{font-style:normal;margin:0 22px;color:#c3cad6}',
@@ -274,7 +278,7 @@
     '.mr-types tr.hd td{font-size:13.5px;color:#cdd5e2}.mr-types td.x small{font-size:13.5px;color:#cdd5e2}.mr-types .dim{color:#93a0b6}',
     '.mr-src{grid-template-columns:150px 1fr 66px 62px}.mr-src b{text-align:center}.mr-src b small{font-size:13.5px;color:#cdd5e2}.mr-src .of{font-size:14px;color:#dfe5ee;text-align:center}',
     '.mr-ht small{color:#cdd5e2}.mr-hs .sc small,.mr-hs .v{color:#cdd5e2}.mr-foot{font-size:13.5px;color:#b7c0d0}',
-    '.mr-spl{flex:1;min-height:0;background:#262626;border-radius:10px;overflow:hidden;padding:10px}.mr-spl img{width:100%;height:100%;object-fit:contain;display:block}'
+    '.mr-spl{flex:1;min-height:0;background:#262626;border-radius:10px;overflow:hidden;padding:6px}.mr-spl img{width:100%;height:100%;object-fit:contain;display:block}'
   ].join('\n'); }
 
   var api={W:W, H:H, model:model, pages:pages, css:css, coverOf:coverOf, dateText:dateText};

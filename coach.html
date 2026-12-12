@@ -198,7 +198,8 @@ const dash='<td class="d">–</td>';
 const cell=(v,cls)=>v==null||v===''?dash:'<td'+(cls?' class="'+cls+'"':'')+'>'+v+'</td>';
 const mmss=s=>{ if(s==null) return null; s=Math.round(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
 const ko=a=>a?a[0]+'/'+a[1]:null, pc=a=>a&&a[1]?Math.round(100*a[0]/a[1])+'%':null;
-function ourTeam(){ const k=store.get('coh_coach_our_'+GAME_ID); if(k) return k; const h=String(GAME.homeTeam||''), a=String(GAME.awayTeam||''), mine=String((window.cohesionTeamName&&cohesionTeamName())||'').toUpperCase();
+function ourTeam(){ const q=Q.get('our'); if((q==='home'||q==='away')&&GAME) return q==='home'?GAME.homeTeam:GAME.awayTeam;   // the match report asks for one team's view without changing the coach's own choice
+  const k=store.get('coh_coach_our_'+GAME_ID); if(k) return k; const h=String(GAME.homeTeam||''), a=String(GAME.awayTeam||''), mine=String((window.cohesionTeamName&&cohesionTeamName())||'').toUpperCase();
   return mine&&a.toUpperCase()===mine?a:h; }
 function halfLen(){ const k=+store.get('coh_coach_len_'+GAME_ID); return k===30||k===35?k:(+GAME.halfLen===30?30:35); }
 let TAB='splits', SH={team:'us', split:'all', sel:null}, KO={team:'us', split:'all', sel:null}, TO={team:'us', split:'all', sel:null}, SR={team:'us', split:'all', sel:null};

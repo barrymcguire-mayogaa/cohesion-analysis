@@ -7870,7 +7870,7 @@ async function mrModalAct(m, act, btn){
 function mpStem(g){ return [g.homeTeam||'Home','v',g.awayTeam||'Away', ssIsoDate(g.date)||''].filter(Boolean).join('_').replace(/[^A-Za-z0-9_\-]+/g,'_'); }
 // THE MATCH REPORT (cohesion-matchreport-ui.js): cover · the coaches' dashboard splits page · possession · attack & shooting,
 // as one PDF and a PNG per page. Admins and analysts (the REPORT column is theirs). The cover's details stay in this browser.
-function mrCoachUrl(id){ return 'coach.html?game='+encodeURIComponent(id)+'&skin=bright'; }
+function mrCoachUrl(id, focus){ return 'coach.html?game='+encodeURIComponent(id)+'&skin=bright'+(focus==='away'||focus==='home'?'&our='+focus:''); }
 async function mrOpenReport(id, opener){
   if(!mrIsAdmin()||typeof cohMrpUI==='undefined') return;
   mrCloseModal();
@@ -7880,7 +7880,9 @@ async function mrOpenReport(id, opener){
     if(!b||!b.events||!b.events.length){ if(st) st.textContent='This game has no events yet, so there is nothing to report.'; return; }
     const uniq=a=>[...new Set(a.map(x=>String(x||'').trim()).filter(Boolean))].sort((x,y)=>x.localeCompare(y));
     cohMrpUI.open({game:g, bundle:b, opener:opener||null, teams:uniq(GAMES.flatMap(x=>[x.homeTeam, x.awayTeam])), comps:uniq(GAMES.map(x=>[x.competition, x.round].filter(Boolean).join(' '))), venues:uniq(GAMES.map(x=>x.venue)),
-      crest:n=>typeof cohCrestSrc==='function'?cohCrestSrc(n):null, coachUrl:window.MR_COACH_URL||mrCoachUrl, save:mrSave, zip:cohZipStore, stem:mrXmlName(b.meta||g)});
+      crest:n=>typeof cohCrestSrc==='function'?cohCrestSrc(n):null, coachUrl:window.MR_COACH_URL||mrCoachUrl, save:mrSave,
+      // the team of focus starts as the user's own team when it is the away team, else the home team
+      focus:(typeof cohesionTeamName==='function'&&String(cohesionTeamName()||'').trim().toUpperCase()===String((b.meta||g).awayTeam||'').trim().toUpperCase()&&String((b.meta||g).awayTeam||'').trim())?'away':'home', zip:cohZipStore, stem:mrXmlName(b.meta||g)});
   }catch(e){ if(st) st.textContent='Could not open the match report: '+(e&&e.message||e); }
 }
 async function mrOpenPlayers(view, id, opener){
