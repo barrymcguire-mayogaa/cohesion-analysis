@@ -103,7 +103,12 @@
       out.twoMissed=out.twoAtt-out.twos;
       const cnt=b=>mine.filter(e=>base(e)===b).length;
       out.attacks=has.attacks?cnt('ATTACKS'):null;
-      out.contactTackles=has.tackles?mine.filter(e=>base(e)==='TACKLE'&&!/MISSED|FREE CONCEDED|FOUL CONCEDED/.test(UP([e.outcome, lab(e,'Tackle Outcomes')].concat((e.labelsAll&&e.labelsAll['Tackle Outcomes'])||[]).join(' | ')))).length:null;   // every tackle except a NEGATIVE one — any of its outcomes is missed / foul conceded (= the older free conceded). Barry, 6 Dec 2026
+      // CONTACT TACKLES = the tackles whose Tackle Outcome is CONTACT or CHANGE OF DIRECTION (Barry, 12 Dec 2026, after a row-by-row check of
+      // Mayo v Louth: 61 v 65). Only the row's TACKLE OUTCOMES are read — a player tag on the same row ("Free Conceded", "Turnover For") is not
+      // the tackle's outcome. A tackle with no outcome tagged is not counted; one that also holds a negative outcome (missed / free conceded,
+      // his rule of 6 Dec) is not counted either. A row with no Tackle Outcomes label falls back to its plain outcome (Tracker rows).
+      out.contactTackles=has.tackles?mine.filter(e=>{ if(base(e)!=='TACKLE') return false; let o=[].concat((e.labelsAll&&e.labelsAll['Tackle Outcomes'])||[], lab(e,'Tackle Outcomes')||[]).filter(Boolean); if(!o.length) o=[e.outcome||''];
+        const v=UP(o.join(' | ')); return /CONTACT|CHANGE OF DIRECTION/.test(v)&&!/MISSED|FREE CONCEDED|FOUL CONCEDED/.test(v); }).length:null;
       out.hits=has.hits?cnt('HIT'):null;
       const kos=mine.filter(e=>base(e)==='KO'); out.ko={short:[0,0], medium:[0,0], long:[0,0], other:[0,0], total:[0,0]};
       kos.forEach(e=>{ const l=koLen(e), w=koWon(e)?1:0; out.ko[l][0]+=w; out.ko[l][1]++; out.ko.total[0]+=w; out.ko.total[1]++; });
