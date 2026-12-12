@@ -275,7 +275,7 @@ body[data-tab=overview] .wrap,body[data-tab=match-reports] .wrap,body[data-tab=t
 .mr-xmlbtn[hidden]{display:none;}
 .mr-grid{display:grid;grid-template-columns:minmax(0,1.76fr) minmax(0,1fr);gap:24px;margin-top:22px;align-items:start;}
 .mr-tbl{--mr-cols:120px minmax(0,1fr) 84px 64px 76px 110px 64px;background:var(--panel);border-radius:16px;padding:4px 20px 16px 14px;min-width:0;outline:none;}
-.mr-tbl.admin{--mr-cols:108px minmax(0,1fr) 74px 58px 70px 76px 104px 56px;}
+.mr-tbl.admin{--mr-cols:100px minmax(0,1fr) 70px 56px 66px 72px 62px 98px 52px;}
 .mr-tbl:focus-visible{box-shadow:0 0 0 2px rgba(79,195,247,.55);}
 .mr-hd,.mr-row{display:grid;grid-template-columns:var(--mr-cols);align-items:center;column-gap:8px;padding-left:10px;border-left:8px solid transparent;}
 .mr-hd{font:400 16px 'Barlow',sans-serif;letter-spacing:.03em;color:var(--accent);padding-top:10px;padding-bottom:9px;text-transform:uppercase;}
@@ -370,7 +370,7 @@ body.mr-lock{overflow:hidden;}
   .mr-seg button{font-size:20px;padding:4px 10px;min-height:40px;} .mr-seg.sm button{font-size:12px;padding:4px 9px;}
   .mr-xmlbtn{flex:1 1 100%;}
   .mr-tbl{--mr-cols:44px minmax(0,1fr) 40px 32px 32px 34px 34px;padding:2px 8px 12px 0;border-radius:14px;}
-  .mr-tbl.admin{--mr-cols:40px minmax(0,1fr) 36px 30px 30px 30px 30px 30px;}
+  .mr-tbl.admin{--mr-cols:38px minmax(0,1fr) 34px 28px 28px 28px 28px 28px 28px;}
   .mr-tbl.admin .mr-chk{display:none;}   /* phone: no room for the XML tick-box beside the two new columns — the XML icon stays */
   .mr-hd,.mr-row{column-gap:4px;padding-left:6px;border-left-width:5px;}
   .mr-hd{font-size:10.5px;letter-spacing:0;} .mr-tbl .lg{display:none;} .mr-tbl .sm{display:inline;}
@@ -1295,6 +1295,9 @@ body[data-sub=tempo] #tt-tempo{display:block;}
 <script src="cohesion-fullpitch.js"></script>
 <script src="cohesion-gi.js"></script>
 <script src="cohesion-coach.js"></script>
+<script src="cohesion-coachmaps.js"></script>
+<script src="cohesion-matchreport.js"></script>
+<script src="cohesion-matchreport-ui.js"></script>
 <script src="cohesion-benchmark.js"></script>
 <script src="cohesion-benchmark-import.js"></script>
 <script src="cohesion-benchmark-ui.js"></script>
@@ -7562,6 +7565,7 @@ function mrInfographicPDF(canvas, NS){
 // ── rendering (strings only; every interpolated value is escaped) ──
 const MR_SVG='<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
 const MR_ICON={
+  report:MR_SVG+'<rect x="3.5" y="6" width="25" height="20" rx="2.5"/><path d="M3.5 6l5 20"/><path d="M13 12h11M13 16.5h11M13 21h7"/></svg>',
   sheet:MR_SVG+'<rect x="5" y="3" width="22" height="26" rx="2.5"/><path d="M5 16h22"/><circle cx="16" cy="16" r="3.2"/><circle cx="16" cy="7.5" r="1.3" fill="currentColor"/><circle cx="10.5" cy="11" r="1.3" fill="currentColor"/><circle cx="21.5" cy="11" r="1.3" fill="currentColor"/><circle cx="10.5" cy="21.5" r="1.3" fill="currentColor"/><circle cx="21.5" cy="21.5" r="1.3" fill="currentColor"/><circle cx="16" cy="25" r="1.3" fill="currentColor"/></svg>',
   ptable:MR_SVG+'<rect x="3.5" y="5" width="25" height="22" rx="2.5"/><path d="M3.5 11h25M3.5 16.3h25M3.5 21.6h25M12 5v22M20 11v16"/></svg>',
   xml:MR_SVG+'<path d="M8 3h11l6 6v20H8z"/><path d="M19 3v6h6"/><path d="M11.5 14h9M11.5 18h9M11.5 22h9M11.5 26h6"/></svg>',
@@ -7579,7 +7583,7 @@ function mrListHTML(vis, o){
   const admin=!!o.admin, xs=o.xmlSel||new Set();
   let h='<div class="mr-hd" role="row"><div role="columnheader">DATE</div><div role="columnheader">OPPONENT</div><div role="columnheader">RESULT</div>'
     +'<div class="c" role="columnheader"><span class="lg">TEAM SHEET</span><span class="sm">TEAM</span></div><div class="c" role="columnheader"><span class="lg">PLAYERS</span><span class="sm">PLYR</span></div>'
-    +(admin?'<div class="c" role="columnheader">XML</div>':'')
+    +(admin?'<div class="c" role="columnheader">XML</div><div class="c" role="columnheader"><span class="lg">REPORT</span><span class="sm">RPT</span></div>':'')
     +'<div class="c" role="columnheader"><span class="lg">INFOGRAPHIC</span><span class="sm">INFO</span></div><div class="c" role="columnheader">STATS</div></div>';
   if(!vis.length) return h+'<div class="mr-empty">No games match this search.</div>';
   h+=vis.map(r=>{
@@ -7591,7 +7595,8 @@ function mrListHTML(vis, o){
       +`<div class="mr-cell"><button type="button" class="mr-ic" data-act="sheet" title="Team sheet and player cards" aria-label="Team sheet: ${name}">${MR_ICON.sheet}</button></div>`
       +`<div class="mr-cell"><button type="button" class="mr-ic" data-act="ptable" title="Player table (whole team)" aria-label="Player table: ${name}">${MR_ICON.ptable}</button></div>`
       +(admin?`<div class="mr-cell"><label class="mr-chk" title="Select for XML download"><input type="checkbox" data-act="chk"${xs.has(r.id)?' checked':''} aria-label="Select for XML download: ${name}"></label>`
-        +`<button type="button" class="mr-ic" data-act="xml" title="Download XML" aria-label="Download XML: ${name}">${MR_ICON.xml}</button></div>`:'')
+        +`<button type="button" class="mr-ic" data-act="xml" title="Download XML" aria-label="Download XML: ${name}">${MR_ICON.xml}</button></div>`
+        +`<div class="mr-cell"><button type="button" class="mr-ic" data-act="report" title="Match report (PDF and images)" aria-label="Match report: ${name}">${MR_ICON.report}</button></div>`:'')
       +`<div class="mr-cell"><button type="button" class="mr-ic" data-act="info" title="Infographic" aria-label="Infographic: ${name}">${MR_ICON.info}</button></div>`
       +`<div class="mr-cell"><button type="button" class="mr-ic" data-act="stats" title="Stats card" aria-label="Stats card: ${name}">${MR_ICON.stats}</button></div></div>`;
   }).join('');
@@ -7863,6 +7868,21 @@ async function mrModalAct(m, act, btn){
 // The numbers and the drawings are cohesion-matchplayers.js (its header has the counting rules); this is the window:
 // a team switch, the table's dark / light switch, a click on a player for his card, and PNG / PDF of what is on show.
 function mpStem(g){ return [g.homeTeam||'Home','v',g.awayTeam||'Away', ssIsoDate(g.date)||''].filter(Boolean).join('_').replace(/[^A-Za-z0-9_\-]+/g,'_'); }
+// THE MATCH REPORT (cohesion-matchreport-ui.js): cover · the coaches' dashboard splits page · possession · attack & shooting,
+// as one PDF and a PNG per page. Admins and analysts (the REPORT column is theirs). The cover's details stay in this browser.
+function mrCoachUrl(id){ return 'coach.html?game='+encodeURIComponent(id)+'&skin=bright'; }
+async function mrOpenReport(id, opener){
+  if(!mrIsAdmin()||typeof cohMrpUI==='undefined') return;
+  mrCloseModal();
+  const st=ssEl('mrStatus'), g=GAMES.find(x=>x.id===id)||{};
+  try{ if(st) st.textContent='Loading match events…';
+    const b=await fetchBundle(id); if(st) st.textContent='';
+    if(!b||!b.events||!b.events.length){ if(st) st.textContent='This game has no events yet, so there is nothing to report.'; return; }
+    const uniq=a=>[...new Set(a.map(x=>String(x||'').trim()).filter(Boolean))].sort((x,y)=>x.localeCompare(y));
+    cohMrpUI.open({game:g, bundle:b, opener:opener||null, teams:uniq(GAMES.flatMap(x=>[x.homeTeam, x.awayTeam])), comps:uniq(GAMES.map(x=>[x.competition, x.round].filter(Boolean).join(' '))), venues:uniq(GAMES.map(x=>x.venue)),
+      crest:n=>typeof cohCrestSrc==='function'?cohCrestSrc(n):null, coachUrl:window.MR_COACH_URL||mrCoachUrl, save:mrSave, zip:cohZipStore, stem:mrXmlName(b.meta||g)});
+  }catch(e){ if(st) st.textContent='Could not open the match report: '+(e&&e.message||e); }
+}
 async function mrOpenPlayers(view, id, opener){
   mrCloseModal();
   view=view==='ptable'?'ptable':'sheet';
@@ -8004,6 +8024,7 @@ function mrInit(){
     if(a.dataset.act==='xml') mrDownloadXml([id]);
     else if(a.dataset.act==='info'||a.dataset.act==='stats') mrOpenModal(a.dataset.act, id, a);
     else if(a.dataset.act==='sheet'||a.dataset.act==='ptable') mrOpenPlayers(a.dataset.act, id, a);
+    else if(a.dataset.act==='report') mrOpenReport(id, a);
   });
   list.addEventListener('change', e=>{
     const t=e.target; if(!t||t.dataset.act!=='chk') return;
