@@ -35,8 +35,13 @@
     for(k in L) if(k.trim().toLowerCase()===w&&L[k]!=null&&L[k]!=='') return [L[k]]; return []; }
 
   // ── the figures ────────────────────────────────────────────────────────────────────────────────────────────────
+  function metaFor(meta, focus){ if(focus!=='away') return meta; var o={}; for(var k in meta) o[k]=meta[k];
+    o.homeTeam=meta.awayTeam; o.awayTeam=meta.homeTeam; o.homeColor=meta.awayColor; o.awayColor=meta.homeColor; o.homeColor2=meta.awayColor2; o.awayColor2=meta.homeColor2; return o; }
   function model(events, meta, o){
     o=o||{}; var C=root.cohCoach||(typeof require!=='undefined'?require('./cohesion-coach.js'):null); if(!C) throw new Error('cohesion-coach.js is not loaded');
+    // the team of focus goes FIRST everywhere (cover, headings, left-hand panels): with o.focus 'away' the two sides change places,
+    // names, colours and figures together, so a score can never sit under the other team's crest
+    var TRUE_HOME=UP(meta.homeTeam); meta=metaFor(meta, o.focus);
     var m=C.compute(events, meta, {our:meta.homeTeam, halfLen:o.halfLen||(String(meta.section||'')==='club'?30:35)});
     var ft=m.full, HT=UP(meta.homeTeam), AT=UP(meta.awayTeam);
     var side=function(ours){ var s=ours?ft.us:ft.them, T=ours?HT:AT;
@@ -64,7 +69,7 @@
     var xpF=root.xpForShot||(typeof require!=='undefined'?(function(){ try{ return require('./cohesion-xp.js').xpForShot; }catch(_){ return null; } })():null), M=o.xpModel||root.XP_MODEL||(xpF&&xpF.model)||null;
     if(xpF&&M){ var conv='tracker'; try{ if(root.cohesionXpDetectConv) conv=root.cohesionXpDetectConv(events); }catch(_){}
       var level=/^(club|county)$/.test(String(meta.section||'').toLowerCase())?String(meta.section).toLowerCase():null, byId={};
-      events.forEach(function(e){ if(!/SHOT (OPEN|DEAD)/i.test(e.code||'')) return; var r=null; try{ r=xpF(e.labels||{}, UP(e.team)===HT?'home':'away', level, {conv:conv, deadball:/DEAD ?BALL/i.test(e.code||''), model:M}); }catch(_){ r=null; } if(r&&isFinite(r.xp)) byId[String(e.id)]=r.xp; });
+      events.forEach(function(e){ if(!/SHOT (OPEN|DEAD)/i.test(e.code||'')) return; var r=null; try{ r=xpF(e.labels||{}, UP(e.team)===TRUE_HOME?'home':'away', level, {conv:conv, deadball:/DEAD ?BALL/i.test(e.code||''), model:M}); }catch(_){ r=null; } if(r&&isFinite(r.xp)) byId[String(e.id)]=r.xp; });
       [home, away].forEach(function(S){ var t=0, n=0, pts=0; S.shots.forEach(function(x){ var v=byId[String(x.id)]; if(v==null) return; x.xp=v; t+=v; n++; pts+=x.pts; var ty=S.types[UP(x.attempt)]; if(ty){ ty.xp+=v; ty.xpN++; } });
         if(n){ S.xp=t; S.xpN=n; S.xpPts=pts; } }); }
     return {meta:meta, m:m, ft:ft, home:home, away:away, has:m.has};
@@ -211,10 +216,10 @@
     // (Barry, 12 Dec 2026). A team COHESION has no second colour for gets a darker shade of its main colour.
     var HEX=/^#[0-9a-fA-F]{6}$/, k=String(o.home).toLowerCase().replace(/[^a-z0-9]/g,''), known=(root.COHESION_COUNTY_COLOURS||{})[k]||(root.COHESION_TEAM_COLOURS||{})[k]||null;
     o.homeColor2=HEX.test(c.homeColor2||'')?c.homeColor2:HEX.test(meta.homeColor2||'')?meta.homeColor2:(known&&HEX.test(known.secondary||'')&&String(known.secondary).toLowerCase()!==String(o.homeColor).toLowerCase())?known.secondary:shade(o.homeColor);
-    // the team of focus: the cover takes ITS two colours (Barry, 12 Dec 2026) — the home team unless the away team is chosen
-    var k2=String(o.away).toLowerCase().replace(/[^a-z0-9]/g,''), known2=(root.COHESION_COUNTY_COLOURS||{})[k2]||(root.COHESION_TEAM_COLOURS||{})[k2]||null;
-    o.awayColor2=HEX.test(c.awayColor2||'')?c.awayColor2:HEX.test(meta.awayColor2||'')?meta.awayColor2:(known2&&HEX.test(known2.secondary||'')&&String(known2.secondary).toLowerCase()!==String(o.awayColor).toLowerCase())?known2.secondary:shade(o.awayColor);
-    o.focus=c.focus==='away'?'away':'home'; o.coverColor=o.focus==='away'?o.awayColor:o.homeColor; o.coverColor2=o.focus==='away'?o.awayColor2:o.homeColor2;
+    // the cover's two colours are the FIRST team's own colours (the team of focus). A county's own two colours are used when COHESION
+    // knows them (Kerry green and gold, whatever kit colour was picked for the game); any other team: the game's colour and its second.
+    var own=known&&HEX.test(known.primary||'')&&HEX.test(known.secondary||'');
+    o.coverColor=own?known.primary:o.homeColor; o.coverColor2=own?known.secondary:o.homeColor2;
     o.dateText=dateText(o.date); return o; }
   function shade(hex){ var h=String(hex||'').replace('#',''); if(h.length!==6) return '#444444'; return '#'+[0,2,4].map(function(i){ return ('0'+Math.round(parseInt(h.slice(i,i+2),16)*0.55).toString(16)).slice(-2); }).join(''); }
   // splitsHtml: page 2, supplied by the caller (the coaches' dashboard splits page, light look)
@@ -281,7 +286,7 @@
     '.mr-spl{flex:1;min-height:0;background:#262626;border-radius:10px;overflow:hidden;padding:6px}.mr-spl img{width:100%;height:100%;object-fit:contain;display:block}'
   ].join('\n'); }
 
-  var api={W:W, H:H, model:model, pages:pages, css:css, coverOf:coverOf, dateText:dateText};
+  var api={W:W, H:H, model:model, pages:pages, css:css, coverOf:coverOf, metaFor:metaFor, dateText:dateText};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   root.cohMatchReport=api;
 })(typeof window!=='undefined'?window:globalThis);

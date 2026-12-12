@@ -138,7 +138,7 @@
       if(m.splits===undefined){ m.splits=null;
         if(m.o.coachUrl){ say('Building the pages… fetching the splits page from the coaches’ dashboard'); try{ m.splitsErr=''; m.splits=await splitsPicture(m.o.coachUrl(m.o.game.id, m.cover.focus==='away'?'away':'home'), fonts); }catch(e){ m.splitsErr=String(e&&e.message||e); } } }
       if(seq!==m.seq||M!==m) return;
-      var R=m.R||(m.R=root.cohMatchReport.model(m.o.bundle.events, m.o.bundle.meta, {}));
+      var fc=m.cover.focus==='away'?'away':'home', R=m.R=m.Rs[fc]||(m.Rs[fc]=root.cohMatchReport.model(m.o.bundle.events, m.o.bundle.meta, {focus:fc}));
       var P=root.cohMatchReport.pages(R, coverNow(m), {splitsHtml:m.splits?'<img src="'+m.splits.canvas.toDataURL('image/png')+'" alt=""'+(m.splits.canvas._bg?' style="background:'+m.splits.canvas._bg+'"':'')+'>':''}), out=[];
       for(var i=0;i<P.length;i++){ say('Building the pages… '+(i+1)+' of '+P.length); out.push({key:P[i].key, title:P[i].title, canvas:await drawPage(P[i].html, fonts)}); if(seq!==m.seq||M!==m) return; }
       m.pages=out; box.innerHTML=''; out.forEach(function(p, i){ var d=document.createElement('div'); d.className='mrp-pg'; d.dataset.page=p.key; d.appendChild(p.canvas);
@@ -166,27 +166,33 @@
       else if(/^png:/.test(a)){ var k=+a.slice(4); m.o.save(await blobOf(m.pages[k].canvas, 'image/png'), names[k]); say('Page '+(k+1)+' downloaded.'); }
     }catch(e){ say('Could not make the download: '+(e&&e.message||e), true); } }
   function open(o){ if(M) close(); css(); if(!root.cohMatchReport) throw new Error('cohesion-matchreport.js is not loaded');
-    var g=o.game||{}, meta=o.bundle.meta||g, base=root.cohMatchReport.coverOf(meta, {}), st=stored(g.id), cover={}; base.focus=o.focus==='away'?'away':'home';
+    var g=o.game||{}, meta=o.bundle.meta||g, st=stored(g.id), cover={}, focus0=o.focus==='away'?'away':'home', UPn=function(s){ return String(s||'').trim().toUpperCase(); };
+    // the first team on every page is the team of focus, so the game's details are read with that team first
+    var baseFor=function(f){ var b=root.cohMatchReport.coverOf(root.cohMatchReport.metaFor(meta, f), {}); b.focus=f; return b; };
+    var base=baseFor(st.focus==='away'||st.focus==='home'?st.focus:focus0);
     FIELDS.forEach(function(k){ cover[k]=st[k]!=null?st[k]:(base[k]||''); }); cover.image=st.image||'';
+    // names kept the other way round (from before the team of focus went first, or typed over to swap the teams) are put back with their teams
+    if(UPn(cover.home)===UPn(base.away)&&UPn(cover.away)===UPn(base.home)&&UPn(base.home)!==UPn(base.away)){ var sw=cover.home; cover.home=cover.away; cover.away=sw; }
     var el=document.createElement('div'); el.className='mr-modal'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-label','Match report');
     var dl=function(id, list){ return '<datalist id="'+id+'">'+(list||[]).map(function(v){ return '<option value="'+esc(v)+'">'; }).join('')+'</datalist>'; };
     var inp=function(k, label, list, type){ return '<label>'+label+'<input type="'+(type||'text')+'" data-f="'+k+'" value="'+esc(cover[k])+'"'+(list?' list="'+list+'"':'')+' autocomplete="off"></label>'; };
     el.innerHTML='<div class="mr-mcard mp"><div class="mr-mhd"><div class="mr-mt"><b>MATCH REPORT</b><span></span></div><button type="button" class="mr-mx" data-m="close" aria-label="Close">×</button></div>'
-      +'<div class="mr-mbody"><div class="mrp-body"><div class="mrp-form"><h4>Team of focus</h4><label>The report is for<select data-f="focus"><option value="home"></option><option value="away"></option></select></label><p>The cover takes this team’s colours, and page 2 (the splits) is read from this team’s side.</p><h4>Cover</h4>'+inp('home', 'Home team', 'mrpTeams')+inp('away', 'Away team', 'mrpTeams')+inp('competition', 'Competition', 'mrpComps')+inp('venue', 'Venue', 'mrpVenues')+inp('date', 'Date', null, 'date')+inp('footer', 'Line at the foot of each page')
+      +'<div class="mr-mbody"><div class="mrp-body"><div class="mrp-form"><h4>Team of focus</h4><label>The report is for<select data-f="focus"><option value="home"></option><option value="away"></option></select></label><p>The cover takes this team’s colours, and page 2 (the splits) is read from this team’s side.</p><h4>Cover</h4>'+inp('home', 'First team (the team of focus)', 'mrpTeams')+inp('away', 'Second team', 'mrpTeams')+inp('competition', 'Competition', 'mrpComps')+inp('venue', 'Venue', 'mrpVenues')+inp('date', 'Date', null, 'date')+inp('footer', 'Line at the foot of each page')
       +'<label>Cover picture<input type="file" data-f="image" accept="image/*" style="font:500 12px Barlow,sans-serif;color:var(--t2)"></label><div class="row"><button type="button" data-do="noimg">Remove picture</button><button type="button" data-do="reset">Back to the game’s details</button></div>'
       +'<p>The cover details change the cover and the page headings only — never a figure. All of this is kept in this browser, for this game.</p><p class="warn mrp-note"></p>'+dl('mrpTeams', o.teams)+dl('mrpComps', o.comps)+dl('mrpVenues', o.venues)+'</div>'
       +'<div class="mrp-pages"><div class="mrp-wait"><div class="mr-spin" style="margin:0 auto 12px"></div>Building the pages…</div></div></div></div>'
       +'<div class="mr-mft"><button type="button" class="primary" data-m="pdf" disabled>Download PDF</button><button type="button" data-m="pngs" disabled>Download images (PNG, one per page)</button><div class="mr-mmsg" role="status"></div></div></div>';
     el.querySelector('.mr-mt span').textContent=(g.title||((g.homeTeam||'?')+' v '+(g.awayTeam||'?')))+(g.date?' · '+g.date:'');
-    var fsel=el.querySelector('select[data-f=focus]'), fnames=function(){ fsel.options[0].textContent=cover.home||'Home team'; fsel.options[1].textContent=cover.away||'Away team'; }; fsel.value=cover.focus==='away'?'away':'home'; cover.focus=fsel.value; fnames();
-    var m=M={el:el, o:o, cover:cover, base:base, crests:{}, noCrest:{}, seq:0, pages:null, splits:undefined, busy:false, t:0};
+    var fsel=el.querySelector('select[data-f=focus]'), fnames=function(){ var aw=cover.focus==='away'; fsel.options[0].textContent=(aw?cover.away:cover.home)||'Home team'; fsel.options[1].textContent=(aw?cover.home:cover.away)||'Away team'; }; cover.focus=base.focus; fsel.value=cover.focus; fnames();
+    var m=M={el:el, o:o, cover:cover, base:base, Rs:{}, crests:{}, noCrest:{}, seq:0, pages:null, splits:undefined, busy:false, t:0};
     m.onKey=function(ev){ if(ev.key==='Escape'){ ev.preventDefault(); ev.stopPropagation(); close(); } };
     var later=function(){ clearTimeout(m.t); m.t=setTimeout(function(){ if(M===m) build(m); }, 450); };
     el.addEventListener('click', function(ev){ var t=ev.target; if(t===el){ close(); return; } var b=t.closest('button'); if(!b) return;
       if(b.dataset.m==='close') close(); else if(b.dataset.m) act(m, b.dataset.m); else if(b.dataset.png!=null) act(m, 'png:'+b.dataset.png);
       else if(b.dataset.do==='noimg'){ m.cover.image=''; m.imgNotKept=false; keep(g.id, m.cover); el.querySelector('input[type=file]').value=''; later(); }
-      else if(b.dataset.do==='reset'){ var was=m.cover.focus; FIELDS.forEach(function(k){ m.cover[k]=base[k]||''; var i=el.querySelector('[data-f="'+k+'"]'); if(i) i.value=m.cover[k]; }); if(was!==m.cover.focus) m.splits=undefined; fnames(); keep(g.id, m.cover); later(); } });
-    el.addEventListener('input', function(ev){ var t=ev.target, k=t.dataset&&t.dataset.f; if(!k||k==='image') return; m.cover[k]=t.value; if(k==='focus') m.splits=undefined; if(k==='home'||k==='away') fnames(); keep(g.id, m.cover); later(); });
+      else if(b.dataset.do==='reset'){ var was=m.cover.focus, base=baseFor(focus0); FIELDS.forEach(function(k){ m.cover[k]=base[k]||''; var i=el.querySelector('[data-f="'+k+'"]'); if(i) i.value=m.cover[k]; }); if(was!==m.cover.focus) m.splits=undefined; fnames(); keep(g.id, m.cover); later(); } });
+    el.addEventListener('input', function(ev){ var t=ev.target, k=t.dataset&&t.dataset.f; if(!k||k==='image') return; if(k==='focus'&&t.value!==m.cover.focus){ m.splits=undefined; var x=m.cover.home; m.cover.home=m.cover.away; m.cover.away=x; el.querySelector('input[data-f=home]').value=m.cover.home; el.querySelector('input[data-f=away]').value=m.cover.away; }
+      m.cover[k]=t.value; if(k==='home'||k==='away'||k==='focus') fnames(); keep(g.id, m.cover); later(); });
     el.addEventListener('change', async function(ev){ var t=ev.target; if(!t.dataset||t.dataset.f!=='image'||!t.files||!t.files[0]) return;
       try{ m.cover.image=await shrink(t.files[0]); m.imgNotKept=!keep(g.id, m.cover); later(); }catch(e){ say(String(e&&e.message||e), true); } });
     document.addEventListener('keydown', m.onKey, true); document.body.appendChild(el); document.body.classList.add('mr-lock'); try{ el.querySelector('.mr-mx').focus(); }catch(_){ }
