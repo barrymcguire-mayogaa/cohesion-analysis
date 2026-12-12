@@ -115,6 +115,7 @@ body[data-tab=momentum] #pane-momentum,body[data-tab=players] #pane-players,body
 body[data-tab=player-dash] #sharedBar{display:none;}
 body[data-tab=reports] #sharedBar{display:none;}
 body:not([data-tab=compare]) .only-compare{display:none !important;}
+body[data-tab=compare].bm-on .fg:has(#fCompBox){display:none;}   /* Benchmark ticks its own competitions */
 body:not([data-tab=overview]):not([data-tab=team-trends]):not([data-tab=momentum]) .only-basis{display:none !important;}
 body:not([data-tab=overview]):not([data-tab=match-reports]):not([data-tab=team-trends]):not([data-tab=momentum]):not([data-tab=players]) .only-team{display:none !important;}
 body[data-tab=player-dash] #ovCtl.only-team{display:flex !important;}   /* PLAYER DASHBOARD: the TEAM box too */
@@ -1199,10 +1200,10 @@ body[data-sub=tempo] #tt-tempo{display:block;}
   </div>
   <!-- COMPARE controls (the former Season Stats page) -->
   <div class="filters only-compare" id="cmpModeRow">
-    <div class="fg"><label>COMPARE</label><div class="seg"><button id="mTeams" class="on" onclick="setMode('teams')">Team v Team</button><button id="mSets" onclick="setMode('sets')">Same team, two game sets</button></div></div>
+    <div class="fg"><label>COMPARE</label><div class="seg"><button id="mTeams" class="on" onclick="setMode('teams')">Team v Team</button><button id="mSets" onclick="setMode('sets')">Same team, two game sets</button><button id="mBench" onclick="setMode('bench')" style="display:none" title="Rank every team across the competitions you tick">Benchmark</button></div></div>
     <div class="fg" id="fTypesWrap"><label>GAME TYPES <span class="fnote" id="fTypesNote"></span></label><div class="chips" id="fTypes"></div></div>
   </div>
-  <div class="only-compare">
+  <div class="only-compare" id="cmpCtl">
   <div class="filters" id="teamsCtl">
     <div class="fg"><label>TEAM A</label><select id="fTeamA"></select></div>
     <div class="fg"><label>TEAM B</label><select id="fTeamB"><option value="__baseline__">— Baseline (all teams avg) —</option></select></div>
@@ -1268,6 +1269,7 @@ body[data-sub=tempo] #tt-tempo{display:block;}
   </div>
   <div class="pane" id="pane-reports"><div id="rpCtlWrap"></div><div id="rpStatus" role="status"></div><div id="rpPages"></div></div>
   <div class="pane" id="pane-compare">
+  <div id="bmPane" style="display:none"></div>
   <div class="board" id="board">
     <div class="head2">
       <div class="tname a" id="nameA"></div><div class="vs"><span id="vsLbl">HEAD-TO-HEAD</span><br><span class="gcount" id="gcA"></span></div><div class="tname b" id="nameB"></div>
@@ -1292,6 +1294,10 @@ body[data-sub=tempo] #tt-tempo{display:block;}
 <script src="cohesion-xp.js"></script>
 <script src="cohesion-fullpitch.js"></script>
 <script src="cohesion-gi.js"></script>
+<script src="cohesion-coach.js"></script>
+<script src="cohesion-benchmark.js"></script>
+<script src="cohesion-benchmark-import.js"></script>
+<script src="cohesion-benchmark-ui.js"></script>
 <script src="cohesion-sources.js"></script>
 <script src="cohesion-periods.js"></script>
 <script src="cohesion-minutes.js"></script>
@@ -2305,6 +2311,7 @@ function anSetTab(tab, sub){
   TAB=AN_MINE?'player-dash':AN_TABS.includes(tab)?tab:'overview';   // MY CLUB GAMES: this tab only
   if(TT_SUBS.includes(sub)) TT_SUB=sub;
   document.body.dataset.tab=TAB; document.body.dataset.sub=TT_SUB;
+  try{ if(TAB==='compare') bmSyncBtn(); }catch(_){ }
   try{ if(typeof GAMES!=='undefined'&&GAMES&&GAMES.length) renderGamesList(); }catch(_){ }   // the list follows the tab: the chosen team's games, or every game on Compare
   document.querySelectorAll('#tabs a').forEach(a=>{ const on=a.dataset.tab===TAB; a.classList.toggle('on',on); if(on) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
   document.querySelectorAll('#ttTabs a').forEach(a=>{ const on=a.dataset.sub===TT_SUB; a.classList.toggle('on',on); if(on) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
@@ -2346,6 +2353,7 @@ async function boot(){
     const years=[...new Set(GAMES.map(ssSeasonOf).filter(y=>/^\d{4}(\/\d{2})?$/.test(y)))].sort().reverse();
     ssEl('fYear').innerHTML='<option value="">All</option>'+years.map(y=>`<option>${y}</option>`).join('');
     GAMES_READY=true;
+    bmSyncBtn();
     renderTypeChips(); renderComps();
     applyFilters();
     if(AN_MINE){ ssEl('status').textContent=''; return; }
@@ -2383,13 +2391,34 @@ function clearFilters(){
   renderTypeChips(); renderComps(); applyFilters();
 }
 function setMode(m){
-  MODE=m==='sets'?'sets':'teams';
+  MODE=m==='sets'?'sets':m==='bench'&&bmAllowed()?'bench':'teams';
   ssEl('mTeams').classList.toggle('on', MODE==='teams');
   ssEl('mSets').classList.toggle('on', MODE==='sets');
+  ssEl('mBench').classList.toggle('on', MODE==='bench');
   ssEl('teamsCtl').style.display=MODE==='teams'?'':'none';
   ssEl('setsCtl').style.display=MODE==='sets'?'':'none';
+  // BENCHMARK (cohesion-benchmark-ui.js): its own page under the mode row — no Team A / B, no ⚡ Compare, and the
+  // competitions are ticked on the Benchmark itself (they include the Compare-only XMLs' competitions)
+  document.body.classList.toggle('bm-on', MODE==='bench');
+  ssEl('cmpCtl').style.display=MODE==='bench'?'none':'';
+  ssEl('bmPane').style.display=MODE==='bench'?'':'none';
+  if(MODE==='bench'){ ssEl('board').style.display='none'; bmMount(); BM_SHOWN=true; cohBmUI.show(); renderTypeChips(); renderGamesList(); return; }
+  if(ssEl('board').dataset.ran==='1') ssEl('board').style.display='block';
   renderTypeChips(); applyFilters();
 }
+// COMPARE › BENCHMARK (Barry, 12 Dec 2026): staff only — admins, analysts and coaches ('notes'); a player never sees it.
+let BM_SHOWN=false, BM_MOUNTED=false, BM_T=0;
+function bmAllowed(){ try{ return !AN_MINE&&typeof cohBmUI!=='undefined'&&typeof cohesionCan==='function'&&!!cohesionCan('notes'); }catch(_){ return false; } }
+// one player, one line: the site's own name key (cohesion-photos.js cohPlayerKey: case, spaces, apostrophes) with accents and full stops dropped too
+function bmNameKey(n){ const t=String(n||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\./g,''); return typeof cohPlayerKey==='function'?cohPlayerKey(t):t.toLowerCase(); }
+function bmSyncBtn(){ try{ ssEl('mBench').style.display=bmAllowed()?'':'none'; }catch(_){ } }
+function bmGames(){ return ssFilterGames(GAMES, Object.assign(curFilter(), {compsOff:null}), typeOfG).filter(g=>!EXCLUDED.has(g.id)); }
+function bmMount(){ if(BM_MOUNTED) return; BM_MOUNTED=true;
+  cohBmUI.mount(ssEl('bmPane'), {games:bmGames, loadBundles:(games, st)=>loadBundles(games, st), section:()=>cohesionSection(), authFetch:cohesionAuthFetch,
+    canUpload:()=>{ try{ return !!cohesionCan('upload'); }catch(_){ return false; } },
+    crest:T=>typeof cohCrestSrc==='function'?cohCrestSrc(T):null, nameKey:bmNameKey,
+    myTeam:()=>{ const s=ssEl('fTeamA'); return s?s.value:''; }}); }
+function bmRefreshSoon(){ if(MODE!=='bench'||TAB!=='compare'||!BM_SHOWN) return; clearTimeout(BM_T); BM_T=setTimeout(()=>cohBmUI.refresh(), 250); }
 function typeSelectHTML(g){
   const src=ssTypeSource(g, SESSION_TYPES), cur=src==='auto'?'':typeOfG(g);
   return `<select class="tsel" data-id="${ssEsc(g.id)}" onchange="setGameType(this)" title="${IS_EDITOR?'Change and save this game\'s type':'Change this game\'s type for this session'}">`
@@ -2400,7 +2429,7 @@ function typeSelectHTML(g){
 // Only the LIST is cut: the figures still come from selectedGames(), which each tab already cuts to its team.
 function gListGames(){ const fg=filteredGames(), s=ssEl('fTeamO'), T=s&&s.value;
   return (T&&(TAB==='overview'||TAB==='match-reports'||TAB==='team-trends'||TAB==='momentum'||TAB==='players'))?fg.filter(g=>ssTeamIn(g,T)):fg; }
-function applyFilters(){ refreshTeams(); renderGamesList(); }
+function applyFilters(){ refreshTeams(); renderGamesList(); bmRefreshSoon(); }
 function renderGamesList(){
   const fg=gListGames();
   const nSel=fg.filter(g=>!EXCLUDED.has(g.id)).length;
@@ -2651,7 +2680,7 @@ function render(nameA, ra, nameB, rb, games, opt){
   const board=ssEl('board');
   board.style.setProperty('--colA', cols.a);
   board.style.setProperty('--colB', cols.b);
-  board.style.display='block';
+  board.style.display='block'; board.dataset.ran='1';
   ssEl('nameA').textContent=nameA;
   ssEl('nameB').textContent=nameB;
   ssEl('vsLbl').textContent=opt.mode==='sets'?'SET v SET':'HEAD-TO-HEAD';
