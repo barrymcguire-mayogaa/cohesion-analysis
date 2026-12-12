@@ -34,6 +34,12 @@
  *   cohFullPitch.koSrc(row, events, meta, opts)     → null | {ko (the kickout), spot {x,y}|null (null = not located yet)}
  *   cohFullPitch.srcSpot(row, events, meta, opts)   → null | {x, y, ko:bool} — the row's own spot, else its kickout's landing
  *   opts.conv 'sportscode_rot' = an older timeline whose label pairs are turned 90° (as every map reads them)
+ *
+ * KICKOUTS ON THE FULL PITCH (12 Dec 2026, Barry): Code Room places a kickout's landing on this pitch too. What is STORED
+ * does not change — the kickout chart's pair (X-KOs / Y-KOs: X as that chart is seen, Y = % of 137 m from the kicking goal),
+ * so every map, the Tracker and older games read it as before:
+ *   cohFullPitch.koLanding(ko, conv)   → {x, y} | null   the landing in the KICKER's full-pitch frame
+ *   cohFullPitch.koFull(px, py)        the chart pair → the kicker's frame        cohFullPitch.koChart({x, y})   the reverse
  */
 (function(root){
   'use strict';
@@ -92,7 +98,10 @@
     return {ko:k, spot:p}; }
   function srcSpot(row, events, meta, opts){ var p=read(row); if(p) return {x:p.x, y:p.y, ko:false}; if(kindOf(row)!=='src') return null;
     var k=koSrc(row, events, meta, opts); return k&&k.spot?{x:k.spot.x, y:k.spot.y, ko:true}:null; }
-  var api={koSrc:koSrc, srcSpot:srcSpot, LEN:LEN, WID:WID, L45:L45, F45:F45, art:art, thirdOf:thirdOf, fromScreen:fromScreen, toScreen:toScreen, kindOf:kindOf, read:read, write:write, metres:function(y){ return Math.round(cl(y)*LEN/100); }};
+  // the kickout chart's stored pair (canonical: X as the chart is seen, Y = % of 137 m from the kicking goal) ⇄ the kicker's full-pitch frame
+  function koFull(px, py){ return {x:r1(cl(100-px)), y:r1(cl(py*1.37/LEN*100))}; }
+  function koChart(p){ return {x:r1(cl(100-p.x)), y:r1(cl(p.y*LEN/137))}; }
+  var api={koLanding:landing, koFull:koFull, koChart:koChart, koSrc:koSrc, srcSpot:srcSpot, LEN:LEN, WID:WID, L45:L45, F45:F45, art:art, thirdOf:thirdOf, fromScreen:fromScreen, toScreen:toScreen, kindOf:kindOf, read:read, write:write, metres:function(y){ return Math.round(cl(y)*LEN/100); }};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   root.cohFullPitch=api;
 })(typeof window!=='undefined'?window:globalThis);

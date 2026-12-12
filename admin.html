@@ -1031,6 +1031,39 @@ function getCompetitionValue(){
   return (document.getElementById('competitionCustom').value || '').trim();
 }
 
+// ── TEAM COLOURS FROM THE TEAM NAME (Barry, 12 Dec 2026) ─────────────────────────────────────────────────────────
+// A team name COHESION knows (the 32 counties, London, New York — crests/counties.js — and the clubs in crests/index.js)
+// fills in that team's MAIN colour as it is typed. When the two teams' colours are too alike to tell apart on a chart,
+// the AWAY team gets its second colour. A colour picked by hand, carried in the file (a Code Room export, a Gaelic
+// Tracker file) or belonging to a game being re-parsed is never overwritten (acLock).
+const AC_LOCK={home:false, away:false}, AC_ALIKE=100;
+function acSlug(n){ return String(n==null?'':n).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,''); }
+function acColoursOf(name){ const k=acSlug(name); if(!k) return null; const c=(window.COHESION_COUNTY_COLOURS||{})[k]||(window.COHESION_TEAM_COLOURS||{})[k];
+  return c&&/^#[0-9a-fA-F]{6}$/.test(c.primary||'')?{primary:c.primary.toLowerCase(), secondary:/^#[0-9a-fA-F]{6}$/.test(c.secondary||'')?c.secondary.toLowerCase():null}:null; }
+function acDist(a, b){ const h=x=>[1,3,5].map(i=>parseInt(String(x).slice(i,i+2),16)), p=h(a), q=h(b); return Math.sqrt(p.reduce((t,v,i)=>t+(v-q[i])*(v-q[i]),0)); }
+// the pair for two team names → {home, away, clash} (a side COHESION does not know is null); homeNow = the home colour in use
+function acPick(homeName, awayName, homeNow){
+  const h=acColoursOf(homeName), a=acColoursOf(awayName), out={home:h?h.primary:null, away:a?a.primary:null, clash:false};
+  const hc=/^#[0-9a-fA-F]{6}$/.test(homeNow||'')?homeNow:out.home;
+  if(a&&hc&&acDist(a.primary, hc)<AC_ALIKE&&a.secondary&&acDist(a.secondary, hc)>=AC_ALIKE){ out.away=a.secondary; out.clash=true; }
+  return out; }
+function acLock(side){ AC_LOCK[side]=true; acNote(side, ''); }
+function acNote(side, txt){ const f=document.getElementById(side+'ColorHex'), h=f&&f.closest('.field')&&f.closest('.field').querySelector('.help'); if(!h) return;
+  if(!h.dataset.base) h.dataset.base=h.textContent; h.textContent=txt||h.dataset.base; }
+function acSet(side, hex, note){ const c=document.getElementById(side+'Color'), f=document.getElementById(side+'ColorHex'); if(!c||!f) return; c.value=hex; f.value=hex; f.style.borderColor=''; acNote(side, note); }
+function acFill(){
+  const hn=(document.getElementById('homeTeam')||{}).value||'', an=(document.getElementById('awayTeam')||{}).value||'';
+  if(!AC_LOCK.home){ const h=acColoursOf(hn); if(h) acSet('home', h.primary, 'Filled in from the team name — change it if you wish'); else acNote('home', ''); }
+  if(!AC_LOCK.away){ const p=acPick(hn, an, (document.getElementById('homeColor')||{}).value);
+    if(p.away) acSet('away', p.away, p.clash?'Their second colour: the main one is too like the home team’s — change it if you wish':'Filled in from the team name — change it if you wish'); else acNote('away', ''); }
+}
+document.addEventListener('DOMContentLoaded', ()=>{
+  ['home','away'].forEach(s=>{ const t=document.getElementById(s+'Team'), c=document.getElementById(s+'Color'), f=document.getElementById(s+'ColorHex');
+    if(t) t.addEventListener('input', acFill);
+    if(c) c.addEventListener('input', ()=>{ acLock(s); if(f) f.value=c.value; if(s==='home') acFill(); });
+    if(f) f.addEventListener('input', ()=>{ acLock(s); if(s==='home') acFill(); }); });
+});
+window.addEventListener('load', acFill);   // the colour lists load at the end of the page; the home box starts with a name
 function syncColor(side, hex){
   const clean = hex.trim();
   if(/^#[0-9a-fA-F]{6}$/.test(clean)){
@@ -1468,8 +1501,9 @@ function selectReparseGame(idx){
   // Pre-fill game details
   document.getElementById('homeTeam').value = g.homeTeam || '';
   document.getElementById('awayTeam').value = g.awayTeam || '';
-  if(g.homeColor){ document.getElementById('homeColor').value=g.homeColor; document.getElementById('homeColorHex').value=g.homeColor; }
-  if(g.awayColor){ document.getElementById('awayColor').value=g.awayColor; document.getElementById('awayColorHex').value=g.awayColor; }
+  if(g.homeColor){ document.getElementById('homeColor').value=g.homeColor; document.getElementById('homeColorHex').value=g.homeColor; acLock('home'); }
+  if(g.awayColor){ document.getElementById('awayColor').value=g.awayColor; document.getElementById('awayColorHex').value=g.awayColor; acLock('away'); }
+  acFill();   // a side with no colour stored takes its team's
   if(g.competition){
     const sel=document.getElementById('competition');
     let matched=false;
@@ -1827,7 +1861,8 @@ function prefillFromCarry(carry){
   const hEl=document.getElementById('homeTeam'), aEl=document.getElementById('awayTeam');
   if(!aEl.value.trim()&&carry.homeTeam&&carry.awayTeam){ hEl.value=carry.homeTeam; aEl.value=carry.awayTeam; }   // fixture not entered yet (the home box starts with a default name)
   const c=cohXmlCarryFor(carry, hEl.value, aEl.value);
-  [['home',c.homeColor],['away',c.awayColor]].forEach(([s,v])=>{ if(/^#[0-9a-fA-F]{6}$/.test(v||'')){ document.getElementById(s+'Color').value=v; document.getElementById(s+'ColorHex').value=v; } });
+  [['home',c.homeColor],['away',c.awayColor]].forEach(([s,v])=>{ if(/^#[0-9a-fA-F]{6}$/.test(v||'')){ document.getElementById(s+'Color').value=v; document.getElementById(s+'ColorHex').value=v; acLock(s); } });
+  acFill();   // a side the file carries no colour for takes its team's
   // A Code Room session coded on a YouTube link: its video and the coded period starts (the times on that video's
   // clock). Each goes only into a box still empty — anything already typed stands.
   if(yt){
@@ -1848,12 +1883,13 @@ function prefillFromGT(d){
   if(d.awayTeamName) document.getElementById('awayTeam').value = d.awayTeamName;
   if(d.homeColor && /^#[0-9a-fA-F]{6}$/.test(d.homeColor)){
     document.getElementById('homeColor').value = d.homeColor;
-    document.getElementById('homeColorHex').value = d.homeColor;
+    document.getElementById('homeColorHex').value = d.homeColor; acLock('home');
   }
   if(d.awayColor && /^#[0-9a-fA-F]{6}$/.test(d.awayColor)){
     document.getElementById('awayColor').value = d.awayColor;
-    document.getElementById('awayColorHex').value = d.awayColor;
+    document.getElementById('awayColorHex').value = d.awayColor; acLock('away');
   }
+  acFill();   // a side the file gives no colour for takes its team's
   if(d.date){
     try{ document.getElementById('gameDate').value = new Date(d.date).toISOString().slice(0,10); }catch(_){}
   }
@@ -4396,6 +4432,7 @@ async function callBatchUpload(games) {
 </script>
 <script src="cohesion-notify.js"></script>
 <script src="cohesion-theme.js"></script>
+<script src="crests/index.js"></script>
 <script src="crests/counties.js"></script>
 <script src="cohesion-teamband.js"></script>
 </body>

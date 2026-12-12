@@ -755,6 +755,7 @@ body.crfit .crsv{flex:1;min-height:0;}
             <div class="tlrb" id="sideBtn" style="display:none;" onclick="crSideFill()" title="Fill missing shot labels — every located shot with no Shot Side gets one from its zone (Zones 1·4·7 Left Side, 2·5·8 Centre, 3·6·9 Right Side), and every deadball shot with no Shot Pressure gets Low Pressure. You see what will change first; a label already tagged is never changed.">↔ Fill shot labels</div>
             <div class="tlrb" id="buildRowsBtn" style="display:none;" onclick="crBuildRows()" title="Build rows — for a game that holds its shot sources only as a label on each shot (a Gaelic Insights file) and has no ATTACKS rows: writes the SCORE / SHOT SOURCE rows from those labels, and an ATTACKS row for every possession that ended in a shot or was lost in the attacking third. The list first; one Undo; nothing saved until you Save.">✚ Build rows</div>
             <div class="tlrb" id="srcStretchBtn" style="display:none;" onclick="crSrcStretch()" title="Stretch sources — a SCORE / SHOT SOURCE row sitting on its shot's own window (a single event) goes back to the start of the Team Possession that covers the shot, so it runs the full length like a possession. You see the list first; a source that already starts before its shot is left alone.">⇤ Stretch sources</div>
+            <div class="tlrb" id="koLineBtn" style="display:none;" onclick="crKlAll()" title="Line up kickouts — every located kickout in this game: the SCORE / SHOT SOURCE row that came from it gets the kickout's landing as its spot and starts at the kickout; a lost kickout's TOs row gets the landing, its third and the kickout's time, and is made when it is missing. You see the list first and tick what to change; one Undo takes it all back.">🥅⇄ Line up kickouts</div>
             <div class="tlrb" id="locBtn" style="display:none;" onclick="crLocToggle()" title="Locate — step through every shot or kickout with no pitch location, and every turnover with no third (Alt+← → ↓ ↑)">📍 Locate</div>
             <div class="tlrb" id="lcBtn" onclick="crLCToggle()" title="Label check — do all the events in a row have a label? Required-label rules (Cmd/Ctrl+Shift+L)">✓ Labels</div>
             <div class="tlzwrap" id="tlZoomWrap" style="display:none;">
@@ -1648,7 +1649,7 @@ function renderList(){
     if(!crLCPass(e)) return false;              // Label check: "Show only missing"
     return true;
   });
-  crGiBtnSync(); crLocBtnSync(); crKoFixBtnSync(); crPTagBtnSync(); crKoDupBtnSync(); crEtFixBtnSync(); crASBtnSync(); crSideBtnSync(); crSrcStretchBtnSync(); crBuildRowsBtnSync();
+  crGiBtnSync(); crLocBtnSync(); crKlBtnSync(); crKoFixBtnSync(); crPTagBtnSync(); crKoDupBtnSync(); crEtFixBtnSync(); crASBtnSync(); crSideBtnSync(); crSrcStretchBtnSync(); crBuildRowsBtnSync();
   const fb=document.getElementById('flagBtn');
   if(fb){ const nf=EVENTS.filter(crIsFlagged).length;
     fb.style.display=(nf||crFlagOnly)?'':'none'; fb.textContent='⚑ '+nf;
@@ -2773,6 +2774,7 @@ function crShotMap(){
 // and derives BOTH Kickout Zones and Kickout Locations (short/medium/long).
 function crKoMap(){
   if(!draft) return;
+  if(crKoFullOn()&&EVENTS.some(x=>x._rowId===activeId)) return crKoMapFull();   // 🥅 the full pitch (12 Dec 2026); the chart below when it is not loaded
   if(YTP&&YTP.pauseVideo) YTP.pauseVideo();
   let px=draft.x, py=draft.y;   // LABEL space (Y = full-pitch % from the kicking goal)
   const ov=document.createElement('div');
@@ -2826,6 +2828,70 @@ ${CR_PITCH_KO}
   };
 }
 
+// 🥅 Edit / Locate: a kickout's landing on the FULL pitch, as on the video. The same draft fields as the chart (draft.x / y in
+// the chart's own pair, Kickout Zones + Kickout Locations from crKoZoneOf), so Save changes and every reader are unchanged.
+function crKoMapFull(){
+  const ev=EVENTS.find(x=>x._rowId===activeId); if(!draft||!ev) return;
+  if(YTP&&YTP.pauseVideo) YTP.pauseVideo();
+  const T=crFullTeam(ev), nice=esc(crTeamNice(T)), left=crFullLeft(ev), per=CohPitch.periodOf(ev.half), FP=cohFullPitch;
+  let px=draft.x, py=draft.y;
+  const ov=document.createElement('div');
+  ov.style.cssText='position:fixed;inset:0;display:flex;align-items:flex-start;justify-content:flex-end;padding:64px 20px 0 0;z-index:10005;pointer-events:none;';
+  const box='background:var(--panel);color:var(--t1);border:1px solid var(--accent);border-radius:14px;padding:20px;width:560px;max-width:calc(100vw - 40px);font-family:Barlow,sans-serif;pointer-events:auto;box-shadow:0 18px 48px rgba(0,0,0,.6);max-height:calc(100vh - 84px);overflow-y:auto;';
+  const bt='padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--t1);font:700 12px \'Barlow Condensed\',sans-serif;cursor:pointer;';
+  const close=()=>{ if(ov.parentNode) document.body.removeChild(ov); };
+  if(left==null){
+    const et=(per==='et1'||per==='et2')&&!crDirOf();
+    ov.innerHTML=`<div id="koBox" style="${box}"><div style="font:800 17px 'Barlow Condensed',sans-serif;letter-spacing:.5px;">Kickout landing</div>
+      <div style="font-size:13px;color:var(--t2);margin:6px 0 12px;line-height:1.5;">${et?'The game’s direction of play is not set. Set the 1st half first (⇆ Direction, above the video).':'Which goal are <b>'+nice+'</b> attacking in the <b>'+esc(ev.half||'')+'</b>, as the main camera sees it? Asked once: it is saved as this game’s ⇆ Direction of play.'}</div>
+      <div style="display:flex;gap:8px;">${et?'':`<button id="koL" style="flex:1;${bt}">◀ The goal on the LEFT</button><button id="koR" style="flex:1;${bt}">The goal on the RIGHT ▶</button>`}<button id="koX" style="${bt}color:var(--t2);">Cancel</button></div>
+      <div id="koMsg" style="margin-top:8px;font-size:12px;color:var(--orange);"></div></div>`;
+    document.body.appendChild(ov);
+    ov.querySelector('#koX').onclick=close;
+    const ans=async side=>{ const opp=x=>x==='left'?'right':'left', d=crDirOf(); let dir=null;
+      if(per==='h1'||per==='h2'){ dir={team:crTeamNice(T), h1:per==='h1'?side:opp(side)}; if(d&&d.et1) dir.et1=String(d.team).toUpperCase()===T?d.et1:opp(d.et1); }
+      else if(d){ const forT=per==='et1'?side:opp(side); dir={team:d.team, h1:d.h1, et1:String(d.team).toUpperCase()===T?forT:opp(forT)}; }
+      if(!dir) return; ov.querySelector('#koMsg').textContent='Saving…';
+      const err=await crDirStore(dir); if(err){ ov.querySelector('#koMsg').textContent='Not saved: '+err; return; }
+      close(); crKoMapFull(); if(crLoc.open){ crLoc.mapOv=document.body.lastElementChild; crLocWire(crLoc.mapOv); } };
+    if(!et){ ov.querySelector('#koL').onclick=()=>ans('left'); ov.querySelector('#koR').onclick=()=>ans('right'); }
+    return;
+  }
+  const txt=()=>{ const d=crKoZoneOf(px, py), f=FP.koFull(px, py); return d.zone+' · '+d.loc+' · '+FP.metres(f.y)+' m out'; };
+  const s0=px!=null&&py!=null?crKoToScreen(px, py, left):null;
+  ov.innerHTML=`<div id="koBox" style="${box}"><div style="font:800 17px 'Barlow Condensed',sans-serif;letter-spacing:.5px;">Kickout landing</div>
+    <div style="font-size:12px;color:var(--t2);margin:2px 0 10px;">As on the video: ${nice} kicking out from the goal on the ${left?'right':'left'}. Click where the kickout landed. <b id="koZone" style="color:var(--accent);">${s0?esc(txt()):''}</b></div>
+    ${crRotNoteHtml()}
+    <svg id="koSvg" viewBox="0 0 ${FP.LEN} ${FP.WID}" style="width:100%;background:#256e17;border-radius:10px;cursor:crosshair;display:block;">${FP.art({})}
+      <text x="${FP.LEN/2}" y="6.5" text-anchor="middle" font-size="4.6" font-weight="800" fill="#fff" fill-opacity=".85" font-family="Barlow Condensed,sans-serif">${left?'◀ ':''}${nice.toUpperCase()} KICKOUT${left?'':' ▶'}</text>
+      <circle id="koDot" cx="${s0?s0.sx*FP.LEN/100:0}" cy="${s0?s0.sy*FP.WID/100:0}" r="2.2" fill="#ffd700" stroke="#000" stroke-width=".5" style="display:${s0?'':'none'};"/></svg>
+    <div style="display:flex;gap:8px;margin-top:14px;">
+      <button id="koGo" style="flex:1;padding:10px;border-radius:8px;border:1px solid var(--green);background:var(--green);color:#fff;font:700 12px 'Barlow Condensed',sans-serif;cursor:pointer;" ${s0?'':'disabled'}>Save landing</button>
+      <button id="koClear" style="${bt}">Clear</button><button id="koX" style="${bt}color:var(--t2);">Cancel</button></div>
+    <div style="margin-top:10px;font-size:11px;color:var(--t3);">The same pitch as turnovers and sources. Saving the kickout offers to line up its source and its turnover. Old kickouts in the wrong place? <a id="koFixLink" style="color:var(--accent);cursor:pointer;text-decoration:underline;">Check this game's kickout chart scale</a></div></div>`;
+  document.body.appendChild(ov);
+  const svg=ov.querySelector('#koSvg');
+  svg.addEventListener('click', e=>{ const r=svg.getBoundingClientRect(), sx=Math.max(0,Math.min(100,((e.clientX-r.left)/r.width)*100)), sy=Math.max(0,Math.min(100,((e.clientY-r.top)/r.height)*100));
+    const c=crKoFromScreen(sx, sy, left); px=c.x; py=c.y; const s=crKoToScreen(px, py, left), d=ov.querySelector('#koDot');
+    d.setAttribute('cx', s.sx*FP.LEN/100); d.setAttribute('cy', s.sy*FP.WID/100); d.style.display='';
+    ov.querySelector('#koZone').textContent=txt(); ov.querySelector('#koGo').disabled=false; });
+  ov.querySelector('#koX').onclick=close;
+  ov.querySelector('#koFixLink').onclick=()=>{ close(); crKoFixOpen(); };
+  ov.querySelector('#koClear').onclick=()=>{
+    draft.x=null; draft.y=null;
+    ['Kickout Zones','Kickout Locations'].forEach(g=>{ const i=draft.groups.findIndex(r=>r.g===g); if(i>=0) draft.groups.splice(i,1); });
+    draft.groups=draft.groups.filter(r=>!/^[xy][-_ ]/i.test(r.g));
+    close(); refreshSave(); renderPanel();
+  };
+  ov.querySelector('#koGo').onclick=()=>{
+    if(px==null) return;
+    draft.x=Math.round(px*10)/10; draft.y=Math.round(py*10)/10;
+    const d=crKoZoneOf(px,py);
+    [['Kickout Zones',d.zone],['Kickout Locations',d.loc]].forEach(([g,v])=>{ const i=draft.groups.findIndex(r=>r.g===g); if(i>=0) draft.groups[i].v=v; else draft.groups.push({g,v}); });
+    crSyncCoordGroups('ko');
+    close(); refreshSave(); renderPanel();
+  };
+}
 // ── 🗺 Edit mode: the full pitch for a turnover / a source (the draft's X-TOs / Y-TOs or X-Source / Y-Source) ──
 function crFullDraftEv(){ const e=EVENTS.find(x=>x._rowId===activeId); return e&&draft?Object.assign({}, e, {code:draft.code}):null; }
 function crFP(){ return typeof cohFullPitch!=='undefined'&&cohFullPitch?cohFullPitch:null; }   // cohesion-fullpitch.js, when it is loaded
@@ -6488,7 +6554,17 @@ function renderCodePitch(){
   const box=document.getElementById('codePitch'); if(!box) return;
   if(!codePitch){ box.style.display='none'; box.innerHTML=''; return; }
   const ko=codePitch.kind==='ko';
+  const kr=ko&&crKoFullOn()?EVENTS.find(e=>e._rowId===codePitch.rowId):null, kl=kr?crFullLeft(kr):null;   // 🥅 the full pitch when the direction of play is known
+  codePitch.full=kl!=null; codePitch.left=kl;
   box.style.display='';
+  if(codePitch.full){ const FP=cohFullPitch, nice=esc(crTeamNice(crFullTeam(kr)));
+    box.innerHTML='<div class="cl-h">📍 Kickout landing <span style="color:var(--t3);font-weight:400;text-transform:none;">— one click on the pitch · optional</span>'
+      +'<span style="float:right;cursor:pointer;color:var(--t3);" onclick="codePitchClear()" title="Dismiss — tag stays, just without a location">✕</span></div>'
+      +'<div style="display:flex;gap:10px;align-items:flex-start;">'
+      +'<svg id="cpSvg" viewBox="0 0 '+FP.LEN+' '+FP.WID+'" style="width:300px;max-width:100%;background:#256e17;border-radius:8px;cursor:crosshair;display:block;flex:none;" onclick="codePitchClick(event)">'+FP.art({})
+      +'<g id="cpMark" style="display:none;"><circle id="cpDot" r="2.2" fill="#ffd700" stroke="#000" stroke-width=".5"/></g></svg>'
+      +'<div id="cpInfo" style="font-size:11px;color:var(--t2);line-height:1.55;">As on the video: '+nice+' kicking out from the goal on the '+(kl?'right':'left')+'. Click where it landed.</div></div>';
+    return; }
   box.innerHTML='<div class="cl-h">'+(ko?'📍 Kickout landing':'📍 Shot location')
     +' <span style="color:var(--t3);font-weight:400;text-transform:none;">— one click on the pitch · optional</span>'
     +'<span style="float:right;cursor:pointer;color:var(--t3);" onclick="codePitchClear()" title="Dismiss — tag stays, just without a location">✕</span></div>'
@@ -6506,18 +6582,27 @@ function codePitchClick(ev){
   const px=Math.max(0,Math.min(100,((ev.clientX-r.left)/r.width)*100));
   const vy=Math.max(0,Math.min(100,((ev.clientY-r.top)/r.height)*100));
   // KO chart stores Y in full-pitch % (the tracker's convention); shots store the view fraction
-  const py=codePitch.kind==='ko'?Math.round(koViewToLabel(vy)*10)/10:vy;
   const row=EVENTS.find(e=>e._rowId===codePitch.rowId);
   if(!row){ codePitchClear(); return; }                        // tag was undone
+  if(codePitch.kind==='ko'&&codePitch.full){                    // 🥅 the full pitch → the chart's own pair
+    const c=crKoFromScreen(px, vy, codePitch.left), d=crApplyLocToRow(row, 'ko', c.x, c.y); crSyncKoTOLoc(row);
+    const dt=document.getElementById('cpDot'); if(dt){ dt.setAttribute('cx', px*cohFullPitch.LEN/100); dt.setAttribute('cy', vy*cohFullPitch.WID/100); document.getElementById('cpMark').style.display=''; }
+    const inf=document.getElementById('cpInfo'); if(inf) inf.innerHTML='<b style="color:var(--green);">✓ '+esc(d)+'</b><br>Click again to adjust.';
+    crBackup(); crUpdatePending(); renderList();
+    const fl=document.getElementById('codeFlash'); if(fl&&fl.textContent) fl.textContent=fl.textContent.replace(/ · 📍.*$/,'')+' · 📍 '+d;
+    crKlOffer(row); return; }
+  const py=codePitch.kind==='ko'?Math.round(koViewToLabel(vy)*10)/10:vy;
   if(codePitch.kind==='shot') crLocClicked(row._rowId, px, py);
   const desc=crApplyLocToRow(row, codePitch.kind, px, codePitch.kind==='shot'?cr45Y(row.labels, py):py);   // a '45 goes onto the 45 m line
   const dot=document.getElementById('cpDot');
   if(dot){ dot.setAttribute('cx',px); dot.setAttribute('cy',codePitch.kind==='ko'?koPlotY(py):row.y*0.75); document.getElementById('cpMark').style.display=''; }
   const info=document.getElementById('cpInfo');
   if(info) info.innerHTML='<b style="color:var(--green);">✓ '+esc(desc)+'</b><br>Click again to adjust.';
+  if(codePitch.kind==='ko') crSyncKoTOLoc(row);
   crBackup(); crUpdatePending(); renderList();
   const f=document.getElementById('codeFlash');
   if(f&&f.textContent) f.textContent=f.textContent.replace(/ · 📍.*$/,'')+' · 📍 '+desc;
+  if(codePitch.kind==='ko') crKlOffer(row);
 }
 // Write a location onto an EVENT row exactly as Edit mode's maps do: x/y,
 // zone label(s), and the X-/Y- coord pair (updated in place if the event
@@ -6577,6 +6662,12 @@ function crStepLocKind(row, pad){
 // with none set the step asks it first and saves it (crStepDir) — a spot is never stored on a guess. Stored in the frame
 // of ONE team (a turnover: the team that LOST the ball; a source: the shooting team) as X-TOs / Y-TOs or X-Source /
 // Y-Source, and a turnover's 'Turnover Locations' third is written from it (the thirds change at the 45 m lines).
+// 🥅 KICKOUTS ON THE FULL PITCH (Barry, 12 Dec 2026): a kickout's landing is clicked on the same pitch as a turnover and a
+// source, drawn as on the video. What is stored is unchanged (the kickout chart's pair, crApplyLocToRow), so the zones, the
+// lengths, every map and the Tracker read it as before. Shots stay on the shot map (xP and the Tracker are built on it).
+function crKoFullOn(){ return !!(crFP()&&cohFullPitch.koChart&&window.CohPitch); }
+function crKoFromScreen(sx, sy, left){ return cohFullPitch.koChart(cohFullPitch.fromScreen(sx, sy, left)); }
+function crKoToScreen(px, py, left){ const f=cohFullPitch.koFull(px, py); return cohFullPitch.toScreen(f.x, f.y, left); }
 function crFullTeam(row){ const k=cohFullPitch.kindOf(row); return String((k==='to'&&typeof cohToTeams==='function'?cohToTeams(row, GAME).loser:row&&row.team)||'').toUpperCase(); }
 function crFullLeft(row){ return (window.CohPitch&&row)?CohPitch.attacksLeft(crDirOf(), crFullTeam(row), row.half):null; }
 function crFullApply(row, sx, sy){
@@ -6672,10 +6763,14 @@ function crStepPitchClick(ev){
 function crStepLoc(px, vy){
   const st=crStep&&crStep.steps[crStep.i], row=crStep&&crStep.row; if(!st||!row) return;
   if(st.kind==='to'||st.kind==='src'){ const d=crFullApply(row, px, vy); if(d==null) return; crStepAfter('📍 '+d); crStepNext(); return; }
+  if(st.kind==='ko'&&crKoFullOn()){ const left=crFullLeft(row); if(left==null) return;   // 🥅 the full pitch, as on the video → the chart's own pair
+    const c=crKoFromScreen(px, vy, left), d=crApplyLocToRow(row, 'ko', c.x, c.y); crSyncKoTOLoc(row); crStepAfter('📍 '+d); crStepNext(); crKlOffer(row); return; }
   const py=st.kind==='ko'?Math.round(koViewToLabel(vy)*10)/10:vy;
   if(st.kind==='shot') crLocClicked(row._rowId, px, py);
   const desc=crApplyLocToRow(row, st.kind, px, st.kind==='shot'?cr45Y(row.labels, py):py);
+  if(st.kind==='ko') crSyncKoTOLoc(row);
   crStepAfter('📍 '+desc); crStepNext();
+  if(st.kind==='ko') crKlOffer(row);
 }
 function crStepThird(v){
   const st=crStep&&crStep.steps[crStep.i], row=crStep&&crStep.row; if(!st||st.kind!=='third'||!row) return;
@@ -6774,7 +6869,7 @@ function crStepRender(){
   let q, body;
   if(st.k==='loc'){
     q=st.kind==='ko'?'Where did the kickout land?':st.kind==='shot'?'Where was it struck from?':st.kind==='to'?'Where was the ball lost?':st.kind==='src'?'Where was possession won?':'Which third was the ball lost in?';
-    if(st.kind==='to'||st.kind==='src'){
+    if(st.kind==='to'||st.kind==='src'||(st.kind==='ko'&&crKoFullOn())){
       const T=crFullTeam(row), left=crFullLeft(row), nice=esc(crTeamNice(T)), per=CohPitch.periodOf(row.half);
       if(left==null&&(per==='et1'||per==='et2')&&!crDirOf())
         body='<div class="crst-thirds"><div class="crst-sub" style="margin:0 0 8px;">The game’s direction of play is not set. Set the 1st half first.</div><button class="crst-third" onclick="crDirOpen()">⇆ Direction of play…</button></div>';
@@ -6783,7 +6878,7 @@ function crStepRender(){
           +'<button class="crst-third" onclick="crStepDir(\'left\')">◀ The goal on the LEFT</button><button class="crst-third" onclick="crStepDir(\'right\')">The goal on the RIGHT ▶</button><div class="crst-sub" id="crstDirMsg"></div></div>';
       else body='<div class="crst-pitch full"><svg id="crstSvg" viewBox="0 0 '+cohFullPitch.LEN+' '+cohFullPitch.WID+'" onclick="crStepPitchClick(event)">'+cohFullPitch.art({thirds:st.kind==='to'})
           +'<text x="'+(cohFullPitch.LEN/2)+'" y="6.5" text-anchor="middle" font-size="4.6" font-weight="800" fill="#fff" fill-opacity=".85" font-family="Barlow Condensed,sans-serif" letter-spacing=".4">'+(left?'◀ ':'')+nice.toUpperCase()+' ATTACK'+(left?'':' ▶')+'</text></svg>'
-          +'<div class="crst-sub">As on the video: '+nice+' attacking the goal on the '+(left?'left':'right')+'.'+(st.kind==='to'?' The thirds change at the 45 m lines.':' Click where '+nice+' won the ball.')+'</div></div>';
+          +'<div class="crst-sub">As on the video: '+nice+' attacking the goal on the '+(left?'left':'right')+'.'+(st.kind==='to'?' The thirds change at the 45 m lines.':st.kind==='ko'?' Their own goal is on the '+(left?'right':'left')+'. Click where the kickout landed.':' Click where '+nice+' won the ball.')+'</div></div>';
     } else if(st.kind==='third'){
       const opts=st.group.options, cur=cohLabelVal(row, st.group.name), order=['ATTACKING','MIDDLE','DEFENSIVE'];
       const sorted=opts.map((o,i)=>({o,i})).sort((a,b)=>{ const f=x=>{ const j=order.findIndex(w=>String(x.o).toUpperCase().includes(w)); return j<0?9:j; }; return f(a)-f(b)||a.i-b.i; });
@@ -10012,6 +10107,7 @@ function saveEvent(){
   const st=document.getElementById('epStatus'); if(st){ st.className='status ok'; st.textContent=(_tf&&_tf.made?'Tackle saved. This is the FOUL row made for it — set its Foul Areas and save. ':'')+'Queued ✓ — saved to Cohesion when you close the session'; }
   crKprSubCheck(e);                               // a SUB that takes off the keeper in goal asks about the new keeper
   crAlignOffer(e, _alPrev);                       // moved in time: the rows at its old time — move them too?
+  if(crKlIsKo(e)){ const a=crKlLanding(_alPrev), b=crKlLanding(e); if(b&&!crKlSame(a, b)) crKlOffer(e); else crKlBtnSync(); }   // 🥅⇄ its landing was set or moved: its source and its turnover
 }
 
 // ── Shot outcome companions ──────────────────────────────────
@@ -10262,7 +10358,123 @@ function crSyncKoTOLoc(row){
   const loc=crKoLocToThird(row);
   comp.labels=comp.labels||{};
   { const tg=crGN('Turnover Locations'); if(loc) comp.labels[tg]=loc; else delete comp.labels[tg]; }
+  { const p=crKlLanding(row); if(p&&crFP()&&cohFullPitch.kindOf(comp)==='to') cohFullPitch.write(comp.labels, 'to', p.x, p.y, crAlUp(comp.team)!==crAlUp(GAME&&GAME.homeTeam), crGN); }   // 🥅 its spot = the landing (12 Dec 2026)
   if(!comp._new) comp._dirty=true;
+}
+// ── 🥅⇄ A KICKOUT'S SPOT AND THE ROWS THAT GO WITH IT (Barry, 12 Dec 2026) ─────────────────────────────────────────
+// When a kickout's landing is set or moved, the rows that belong to that kickout are offered in one list (ticked, like the
+// "move its related rows too?" list): Change ticked / Only the kickout.
+//   · the SCORE / SHOT SOURCE row that came from it (OWN KICKOUT / OPP KICKOUT, paired by cohFullPitch.koSrc): the landing
+//     is WRITTEN as its spot (X-Source / Y-Source, seen from the shooting team's end) and the row STARTS at the kickout —
+//     its end stays at its shot;
+//   · a LOST kickout's TOs row (the kicker's, KICKOUT LOST): the landing as its spot, its third (crKoLocToThird — the one
+//     rule for a lost kickout's third) and the kickout's time; the row is MADE when the game has none for that kickout.
+// The TOs row Code Room made WITH the kickout in this session is kept in step without asking (crSyncKoTOLoc, as its third
+// always was). 🥅⇄ Line up kickouts does the same for every located kickout of the game: one list, one Undo.
+// A team's TOs row means that team LOST the ball; a Turnover Won row is never made.
+const CR_KL_T=2;   // a row less than 2 s from its kickout is at its time already (as ⇔ Align's CR_ALIGN_AT)
+const crKlConv=()=>(crRot()?'sportscode_rot':'tracker');
+function crKlLanding(ko){ try{ return crFP()&&cohFullPitch.koLanding&&ko?cohFullPitch.koLanding(ko, crKlConv()):null; }catch(_){ return null; } }
+const crKlSame=(a,b)=>!!(a&&b&&Math.abs(a.x-b.x)<=0.15&&Math.abs(a.y-b.y)<=0.15);
+function crKlIsKo(e){ return !!(e&&e.team&&!e.playerRow&&codePitchKind(e.code)==='ko'); }
+function crKlThirdKey(x){ return Object.keys((x&&x.labels)||{}).find(k=>/^turnover locations$/i.test(k.trim()))||crGN('Turnover Locations'); }
+// what would change for ONE kickout → [{ko, x|null, type:'source'|'turnover'|'newto', spot|null, t|null, third|null, own}]
+// every source row paired with a kickout, once: Map(kickout → [{r, k}])
+function crKlSrcMap(){ const M=new Map(); if(!crFP()||!GAME) return M;
+  EVENTS.forEach(r=>{ if(r.playerRow||cohFullPitch.kindOf(r)!=='src') return; let k=null;
+    try{ k=cohFullPitch.koSrc(r, EVENTS, GAME, {conv:crKlConv()}); }catch(_){ k=null; }
+    if(k&&k.ko&&k.spot){ if(!M.has(k.ko)) M.set(k.ko, []); M.get(k.ko).push({r, k}); } });
+  return M; }
+function crKlPlan(ko, M){
+  const out=[]; if(!GAME||!crKlIsKo(ko)||!crFP()) return out;
+  const p=crKlLanding(ko); if(!p) return out;
+  const T=crAlUp(ko.team), H=crAlUp(GAME.homeTeam), A=crAlUp(GAME.awayTeam); if(T!==H&&T!==A) return out;
+  const pos=crAlPos(ko);
+  ((M||crKlSrcMap()).get(ko)||[]).forEach(({r, k})=>{
+    const cur=cohFullPitch.read(r), spot=crKlSame(cur, k.spot)?null:k.spot, d=crAlPos(r)-pos, t=(Math.abs(d)>=CR_KL_T&&crAlEnd(r)-pos>=1)?pos:null;
+    if(spot||t!=null) out.push({ko, x:r, type:'source', spot, t, own:!!cur}); });
+  if(typeof cohKoWon==='function'&&cohKoWon(ko)===false){
+    const third=crKoLocToThird(ko)||cohFullPitch.thirdOf(p.y);
+    const cands=EVENTS.filter(x=>x!==ko&&x.half===ko.half&&crAlignRel(ko, 'ko', x)==='turnover');
+    const gi=String((ko.labels||{})['GI Source ID']||''), kos=EVENTS.filter(o=>o!==ko&&o.half===ko.half&&crKlIsKo(o)&&crAlUp(o.team)===T);
+    const near=cands.filter(x=>{ const d=Math.abs(crAlPos(x)-pos); return d<=CR_ALIGN_NEAR&&!kos.some(o=>Math.abs(crAlPos(x)-crAlPos(o))<d); }).sort((a,b)=>Math.abs(crAlPos(a)-pos)-Math.abs(crAlPos(b)-pos))[0];
+    const to=cands.find(x=>x._shotComp!=null&&String(x._shotComp)===String(ko._rowId))||(gi&&cands.find(x=>String((x.labels||{})['GI Source ID']||'')===gi))||near||null;
+    if(to){ const cur=cohFullPitch.read(to), spot=crKlSame(cur, p)?null:p, has=crAlUp((to.labels||{})[crKlThirdKey(to)]), th=third&&has!==third?third:null, d=crAlPos(to)-pos, t=Math.abs(d)>=CR_KL_T?pos:null;
+      if(spot||th||t!=null) out.push({ko, x:to, type:'turnover', spot, t, third:th, own:!!cur}); }
+    else out.push({ko, x:null, type:'newto', spot:p, t:pos, third, own:false});
+  }
+  return out;
+}
+function crKlPlanAll(){ const M=crKlSrcMap(); return EVENTS.filter(crKlIsKo).reduce((a, ko)=>a.concat(crKlPlan(ko, M)), []); }
+// make the changes — ONE Undo (new rows out, changed rows back)
+function crKlApply(items){
+  if(!items||!items.length) return 0;
+  const H=crAlUp(GAME.homeTeam), snaps=[], ids=[], r3=v=>Math.round(v*1000)/1000;
+  items.forEach(it=>{ const ko=it.ko, pos=crAlPos(ko);
+    if(it.type==='newto'){ const n0=undoStack.length, tl={'Turnover Outcomes':'KICKOUT LOST'}; if(it.third) tl[crGN('Turnover Locations')]=it.third;
+      const c=crPushCompanion(ko, 'TOs', tl); undoStack.length=n0; ids.push(c._rowId);
+      cohFullPitch.write(c.labels, 'to', it.spot.x, it.spot.y, crAlUp(c.team)!==H, crGN); return; }
+    const x=it.x; if(!x||!EVENTS.includes(x)) return;
+    snaps.push({id:x._rowId, data:crClone(x)}); x.labels=x.labels||{};
+    if(it.spot) cohFullPitch.write(x.labels, it.type==='source'?'src':'to', it.spot.x, it.spot.y, crAlUp(it.type==='source'?x.team:ko.team)!==H, crGN);
+    if(it.third) x.labels[crKlThirdKey(x)]=it.third;
+    if(it.t!=null){ const d=crAlPos(x)-it.t; x.driveT=it.t; if(x.start!=null) x.start=Math.max(0, r3(x.start-d)); if(it.type!=='source'&&x.end!=null) x.end=Math.max(0, r3(x.end-d)); }
+    if(!x._new) x._dirty=true; });
+  const n=snaps.length+ids.length; if(!n) return 0;
+  undoStack.push({type:'merge', rowIds:ids, snaps, dels:[], label:'line up '+n+' row'+(n===1?'':'s')+' with '+(items.length&&new Set(items.map(i=>i.ko)).size===1?(items[0].ko.code||'the kickout'):'their kickouts')});
+  EVENTS.sort((a,b)=>(a.driveT??0)-(b.driveT??0)||(a.start??0)-(b.start??0));
+  if(draft&&activeId!=null&&snaps.some(q=>String(q.id)===String(activeId))&&!(typeof isDirty==='function'&&isDirty())){ draft=null; pick(activeId); }
+  refreshDatalists(); crBackup(); crUpdatePending(); renderList(); crKlBtnSync();
+  const f=document.getElementById('codeFlash'); if(f) f.textContent='🥅⇄ '+n+' row'+(n===1?'':'s')+' lined up with '+(ids.length?'the kickout'+(new Set(items.map(i=>i.ko)).size===1?'':'s')+' ('+ids.length+' TOs row'+(ids.length===1?'':'s')+' made)':'the kickout'+(new Set(items.map(i=>i.ko)).size===1?'':'s'))+' — Save to keep, Undo to take back.';
+  return n;
+}
+// one line of the list: what the row is, and what changes
+function crKlRowHtml(it, i, all){
+  const ko=it.ko, T=crTeamNice(crAlUp(it.type==='source'?it.x.team:ko.team)), m=it.spot?cohFullPitch.metres(it.spot.y):null, bits=[];
+  if(it.type==='newto') bits.push('<b>new row</b> at '+fmt(it.t)+(it.third?' · '+esc(it.third):'')+' · '+m+' m from '+esc(T)+'’s goal');
+  else { if(it.spot) bits.push('spot → <b>'+m+' m</b> from '+esc(T)+'’s goal'+(it.own?' <span style="color:var(--orange);">(it has a spot of its own now)</span>':''));
+    if(it.third) bits.push('third → <b>'+esc(it.third)+'</b>');
+    if(it.t!=null) bits.push((it.type==='source'?'starts ':'time ')+fmt(crAlPos(it.x))+' → <b>'+fmt(it.t)+'</b>'+(it.type==='source'?' (ends '+fmt(crAlEnd(it.x))+', as now)':'')); }
+  const name=it.type==='newto'?esc(ko.team+' TOs')+' <span style="color:var(--t3);font-size:11px;">KICKOUT LOST — not in the game yet</span>':esc(it.x.code||'')+' <span style="color:var(--t3);font-size:11px;">'+(it.type==='source'?'its source':'its turnover')+' · '+fmt(crAlPos(it.x))+'</span>';
+  const tick=!(all&&it.own&&it.spot&&it.t==null&&!it.third);   // the whole-game list: a row with its own spot and nothing else to change starts unticked (it may have been placed by hand)
+  return `<label style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--border);cursor:pointer;"><input type="checkbox" data-kl="${i}"${tick?' checked':''} style="margin-top:3px;">`
+    +`<span style="flex:1;min-width:0;"><b>${name}</b>${all?' <span style="color:var(--t3);font-size:11px;">← '+esc(ko.code||'')+' '+fmt(crAlPos(ko))+'</span>':''}<br><span style="font-size:12px;color:var(--t2);">${bits.join(' · ')}</span></span></label>`;
+}
+function crKlDlg(items, o){
+  document.querySelectorAll('#klOv').forEach(x=>x.remove());
+  const ov=document.createElement('div'); ov.id='klOv';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10007;display:flex;align-items:center;justify-content:center;';
+  ov.innerHTML=`<div style="background:var(--panel);color:var(--t1);border:1px solid var(--border);border-radius:14px;padding:20px;width:min(620px,92vw);max-height:84vh;display:flex;flex-direction:column;font-family:Barlow,sans-serif;">
+    <div style="font:800 16px 'Barlow Condensed',sans-serif;letter-spacing:.5px;margin-bottom:4px;">${esc(o.title)}</div>
+    <div style="font-size:12.5px;color:var(--t2);margin-bottom:10px;">${o.note}</div>
+    <div id="klList" style="overflow:auto;min-height:0;">${items.map((it,i)=>crKlRowHtml(it, i, !!o.all)).join('')}</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+      <button class="cbtn" id="klNo">${esc(o.no)}</button>
+      <button class="cbtn" id="klGo" style="border-color:var(--accent);color:var(--accent);">🥅⇄ Change ticked</button>
+    </div></div>`;
+  ov.addEventListener('click', e=>{ if(e.target===ov) ov.remove(); });
+  document.body.appendChild(ov);
+  ov.querySelector('#klNo').onclick=()=>ov.remove();
+  ov.querySelector('#klGo').onclick=()=>{ const on=[...ov.querySelectorAll('[data-kl]')].filter(c=>c.checked).map(c=>items[+c.dataset.kl]); ov.remove(); crKlApply(on); };
+}
+// a kickout's landing was just set or moved: its rows, when anything would change
+function crKlOffer(ko){
+  crKlBtnSync();
+  let items=[]; try{ items=crKlPlan(ko); }catch(_){ items=[]; }
+  if(!items.length) return;
+  crKlDlg(items, {title:(ko.code||'Kickout')+' at '+fmt(crAlPos(ko))+' — line up its rows too?', no:'Only the kickout',
+    note:'The kickout’s landing is set. '+(items.length===1?'This row belongs':'These rows belong')+' to it. Ticked rows are changed; untick any that should stay. A source row takes the landing as where possession was won and starts at the kickout (its end stays at its shot). One Undo takes it back.'});
+}
+function crKlBtnSync(){
+  const b=document.getElementById('koLineBtn'); if(!b) return;
+  let n=0; try{ n=GAME&&crFP()?crKlPlanAll().length:0; }catch(_){ n=0; }
+  b.style.display=n?'':'none'; b.textContent='🥅⇄ Line up kickouts ('+n+')';
+}
+function crKlAll(){
+  const items=crKlPlanAll(); if(!items.length){ crKlBtnSync(); return; }
+  const kos=new Set(items.map(i=>i.ko)).size;
+  crKlDlg(items, {all:true, title:'Line up the sources and turnovers of '+kos+' kickout'+(kos===1?'':'s')+'?', no:'Cancel',
+    note:items.length+' row'+(items.length===1?'':'s')+' would change. A source row takes its kickout’s landing as where possession was won and starts at the kickout; a lost kickout’s TOs row takes the landing, its third and the kickout’s time, and is made where the game has none. A row that already has a spot of its own and nothing else to change starts unticked. Nothing is saved until you Save; one Undo takes it all back.'});
 }
 // Turnover outcomes: losing possession to a FREE AGAINST means the team in
 // possession fouled — log their FOUL on the turnover's window (deleted with
