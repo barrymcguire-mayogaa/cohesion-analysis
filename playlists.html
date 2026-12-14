@@ -1252,9 +1252,9 @@ setInterval(()=>{
     if(cst===1) for(const cm of cms){
       if(cm.t==null||shownCms.has(cm.id)||cmIsReply(it,cm)) continue;   // a reply is read under its comment: no stop of its own
       if(cm.t<(it.start||0)-1) continue;                   // trimmed out of the clip
-      if(cm.vid&&curVideoId&&cm.vid!==curVideoId) continue;   // pinned on another camera
+      if(cm.vid&&curVideoId&&!vidSame(cm.vid,curVideoId)) continue;   // pinned on another camera
       if(ct>=cm.t-0.3 && ct<=Math.min(cm.t+1.5, Math.ceil(it.end)+0.4)){
-        const group=cms.filter(x=>x.t!=null&&!shownCms.has(x.id)&&!cmIsReply(it,x)&&Math.abs(x.t-cm.t)<=0.75&&(!x.vid||!curVideoId||x.vid===curVideoId));
+        const group=cms.filter(x=>x.t!=null&&!shownCms.has(x.id)&&!cmIsReply(it,x)&&Math.abs(x.t-cm.t)<=0.75&&(!x.vid||!curVideoId||vidSame(x.vid,curVideoId)));
         group.forEach(x=>shownCms.add(x.id));
         YTP.pauseVideo&&YTP.pauseVideo();
         YTP.seekTo&&YTP.seekTo(cm.t,true);                    // exact frame, every play
@@ -1450,6 +1450,8 @@ function plSwitchAngle(i){
 // to the clip it was opened on — auto-advance never steals a half-typed
 // comment (it only rebinds when the composer is idle).
 let cmIdx=null, cmAnchor=null, shownCms=new Set();
+// the same camera? (a comment made on a Bunny video before 15 Dec 2026 kept only the first 20 characters of the video's id)
+function vidSame(a,b){ a=String(a||'').toLowerCase(); b=String(b||'').toLowerCase(); return a===b||(a.length===20&&b.length>20&&b.startsWith(a))||(b.length===20&&a.length>20&&a.startsWith(b)); }
 function cmFmt(s){ s=Math.max(0,Math.round(s)); return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2); }
 // Clicking into the composer pauses the clip and pins the comment to that
 // exact moment — on playback the clip pauses there so everyone reads it.
@@ -1476,7 +1478,7 @@ function cmShowAnchor(){
 function cmDisarm(){ cmAnchor=null; CM_DRAFT=null; CM_STILL=null; cmShowAnchor(); paintCmDraft(); hideDraftOnFrame(); }   // a drawing needs its moment
 function cmSeek(t,vid){
   if(playIdx<0||playIdx!==cmIdx||!YTP||!YTP.seekTo) return;
-  if(vid&&curVideoId&&vid!==curVideoId) return;   // pinned on another camera angle
+  if(vid&&curVideoId&&!vidSame(vid,curVideoId)) return;   // pinned on another camera angle
   YTP.seekTo(t,true); YTP.pauseVideo&&YTP.pauseVideo();
 }
 function myName(){ try{ const u=netlifyIdentity.gotrue&&netlifyIdentity.gotrue.currentUser(); return (u&&u.user_metadata&&u.user_metadata.full_name)||((u&&u.email)||'').split('@')[0]||''; }catch(_){ return ''; } }
@@ -1954,7 +1956,7 @@ async function teleUploadStill(dataUrl, ref){
 // ── showing a moment: its drawing(s), held, with a lower third ──
 function initialsOf(n){ return (window.CohTele?CohTele.initials(n):String(n||'?').slice(0,2)).slice(0,2); }
 function momentAt(it, t, vid){
-  const near=x=>x.t!=null&&Math.abs(x.t-t)<=0.75&&(!x.vid||!vid||x.vid===vid);
+  const near=x=>x.t!=null&&Math.abs(x.t-t)<=0.75&&(!x.vid||!vid||vidSame(x.vid,vid));
   const cms=(Array.isArray(it.comments)?it.comments:[]).filter(near);
   const staff=getDraws(it).filter(d=>Math.abs(d.t-t)<=0.75&&(!d.videoId||!vid||d.videoId===vid));
   return {cms, staff, n:cms.filter(c=>c.drawing).length+staff.length};
@@ -2004,7 +2006,7 @@ function cmFocus(id, opts){
   document.querySelectorAll('#cmList .cmitem').forEach(x=>x.classList.toggle('focus', x.dataset.id===id));
   if(opts.scroll){ const el=document.querySelector('#cmList .cmitem[data-id="'+CSS.escape(id)+'"]'); if(el){ el.scrollIntoView({block:'center',behavior:'smooth'}); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } }
   if(cm.t==null||playIdx!==cmIdx||!YTP||!YTP.seekTo) return;
-  if(cm.vid&&curVideoId&&cm.vid!==curVideoId) return;            // pinned on another camera angle
+  if(cm.vid&&curVideoId&&!vidSame(cm.vid,curVideoId)) return;            // pinned on another camera angle
   if(YTP.pauseVideo) YTP.pauseVideo(); YTP.seekTo(cm.t,true);
   shownCms.add(cm.id);
   const m=momentAt(it, cm.t, curVideoId), all=SHOW_ALL||opts.all;
@@ -2026,7 +2028,7 @@ function paintTimeline(){
   tl.querySelectorAll('.tl-m').forEach(x=>x.remove());
   if(!CUR||!it){ tl.style.display='none'; return; }
   const s=it.start||0, e=(it.end!=null?it.end:s+8), L=Math.max(0.5,e-s);
-  const cms=(Array.isArray(it.comments)?it.comments:[]).filter(c=>c.t!=null&&!cmIsReply(it,c)&&(!c.vid||!curVideoId||c.vid===curVideoId)), draws=getDraws(it).filter(d=>!d.videoId||!curVideoId||d.videoId===curVideoId);
+  const cms=(Array.isArray(it.comments)?it.comments:[]).filter(c=>c.t!=null&&!cmIsReply(it,c)&&(!c.vid||!curVideoId||vidSame(c.vid,curVideoId))), draws=getDraws(it).filter(d=>!d.videoId||!curVideoId||d.videoId===curVideoId);
   tl.style.display=(cms.length||draws.length)?'block':'none';
   const tr=document.getElementById('tlTrack');
   const at=t=>'calc(14px + (100% - 28px) * '+Math.max(0,Math.min(1,(t-s)/L)).toFixed(4)+')';

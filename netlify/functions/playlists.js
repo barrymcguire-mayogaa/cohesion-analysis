@@ -810,7 +810,7 @@ exports.handler = async (event, context) => {
       if (action === 'comment') {
         let text = String(body.text || '').trim().slice(0, 1000);
         let t = Number(body.t); t = body.t != null && Number.isFinite(t) && t >= 0 ? Math.round(t * 10) / 10 : null;
-        const vid = t != null && typeof body.vid === 'string' && body.vid ? body.vid.slice(0, 20) : null;
+        const vid = t != null && typeof body.vid === 'string' && body.vid ? body.vid.slice(0, 40) : null;   // 40: a Bunny video id is 36 long (20 cut it short, so the page took the comment for another camera's)
         const dr = T.cleanDrawing(body.drawing);
         if (dr.error) return J(400, { error: dr.error });
         if (dr.drawing && (!it || t == null)) return J(400, { error: 'A drawing is pinned to a moment on a clip — pause the clip where you want to draw' });
