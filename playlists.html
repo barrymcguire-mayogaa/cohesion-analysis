@@ -308,8 +308,42 @@ header{height:54px;background:var(--panel);border-bottom:1px solid var(--border)
 .cmchip i{font-style:normal;cursor:pointer;opacity:.75;}
 .cmchip i:hover{opacity:1;}
 .cmchip.dr{border-color:var(--c,var(--accent));color:var(--c,var(--accent));}
-.cmjump{color:var(--accent);cursor:pointer;font-size:10.5px;margin-left:6px;}
-.cmjump:hover{text-decoration:underline;}
+.cmhead{display:flex;align-items:baseline;gap:8px;min-width:0;}
+.cmitem .cma{font-size:13.5px;letter-spacing:.3px;margin-right:0;}
+.cmitem .cmts{font-size:11px;white-space:nowrap;}
+.cmjump{margin-left:auto;flex:none;font:700 12px 'Barlow',sans-serif;color:var(--t1);cursor:pointer;padding:2px 8px;border-radius:5px;font-variant-numeric:tabular-nums;}
+.cmjump:hover{background:var(--hover);}
+.cmitem.focus .cmjump{background:var(--c,var(--accent));color:#0a0c12;}
+.cmitem .cmt{margin-top:3px;}
+.cmitem .cmops{display:flex;margin:6px 0 0;gap:6px;align-items:center;}
+.cmitem .cmop{border-color:transparent;background:none;padding:2px 6px 2px 0;color:var(--t3);}
+.cmitem .cmop.rp{color:var(--t2);font-size:12px;}
+.cmitem .cmop:hover{color:var(--accent);border-color:transparent;}
+.cmitem .cmop.del:hover{color:var(--red);}
+.lt-rep{font:600 11.5px 'Barlow',sans-serif;color:rgba(255,255,255,.72);margin-top:3px;}
+.ctags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;}
+.ctag{font:700 10.5px 'Barlow Condensed',sans-serif;letter-spacing:.4px;color:var(--accent);background:var(--accent-bg);border:1px solid var(--accent);border-radius:10px;padding:1px 8px;white-space:nowrap;}
+.clip.tfhide{display:none;}
+.tagfilt{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--panel);z-index:2;}
+.tagfilt span{font:700 10.5px 'Barlow Condensed',sans-serif;letter-spacing:1px;text-transform:uppercase;color:var(--t3);}
+.tagfilt select{flex:1;min-width:0;background:var(--card);color:var(--t1);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font:13px 'Barlow',sans-serif;}
+.tagbar{width:100%;display:none;flex-wrap:wrap;gap:6px;align-items:center;}
+.tagbar .tb-l{font:700 10.5px 'Barlow Condensed',sans-serif;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-right:2px;}
+.tagbar .tb-none{font-size:12px;color:var(--t3);}
+.tagbar .ctag{font-size:12px;padding:2px 10px;}
+.tagbar .tb-add{margin-left:auto;}
+.ctpick{position:fixed;inset:0;z-index:400;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;}
+.ctp-box{width:min(420px,100%);max-height:min(560px,90vh);display:flex;flex-direction:column;gap:10px;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.5);}
+.ctp-hd{font:800 16px 'Barlow Condensed',sans-serif;letter-spacing:.5px;color:var(--t1);}
+.ctp-hd span{display:block;font:500 12px 'Barlow',sans-serif;color:var(--t3);letter-spacing:0;margin-top:2px;}
+.ctp-box input#ctpQ{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;color:var(--t1);font:13px 'Barlow',sans-serif;outline:none;}
+.ctp-list{overflow:auto;flex:1;min-height:80px;border:1px solid var(--border);border-radius:8px;}
+.ctp-row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--border);cursor:pointer;font-size:14px;color:var(--t1);}
+.ctp-row:last-child{border-bottom:none;}
+.ctp-row.on{background:var(--accent-bg);}
+.ctp-none{padding:14px;font-size:12px;color:var(--t3);}
+.ctp-note{font-size:11.5px;color:var(--t3);line-height:1.45;}
+.ctp-btns{display:flex;justify-content:flex-end;gap:8px;}
 .cmdrawbtn{flex:none;}
 .cmrow{position:relative;flex-wrap:wrap;}
 .offbar{display:none;align-items:center;gap:10px;margin:0 0 12px;padding:10px 14px;border-radius:10px;border:1px solid var(--orange);background:rgba(255,152,0,.1);color:var(--t1);font:600 12.5px 'Barlow',sans-serif;}
@@ -518,6 +552,7 @@ body.pl-offline .cmrow,body.pl-offline .cmops,body.pl-offline #cmDrawBtn,body.pl
           <span class="npt" id="nowPlaying">Select a clip on the left to start.</span>
           <span id="plAngleGrp" style="display:none;gap:4px;align-items:center;"></span>
           <div class="npn" id="npNote"></div>
+          <div class="tagbar" id="tagBar" style="display:none;"></div>
         </div>
         <div class="cmnew" id="cmNew" style="display:none;">
           <div class="cmnew-hd"><b>＋ New comment on this clip</b><span>Pause where you want it — your comment and drawing pin to that moment</span></div>
@@ -696,7 +731,7 @@ function openPlaylist(id, startClip){
   document.getElementById('nowPlaying').textContent='Select a clip on the left to start.';
   const nn=document.getElementById('npNote'); if(nn) nn.textContent='';
   cmIdx=null; const cw=document.getElementById('cmWrap'); if(cw) cw.style.display='none';
-  AT_PEOPLE=null; CM_DRAFT=null; CM_STILL=null; hideMoment(); if(drawMode) cancelDraw();
+  AT_PEOPLE=null; CM_DRAFT=null; CM_STILL=null; TAG_FILTER=''; ctpClose(); hideMoment(); if(drawMode) cancelDraw();
   const ci=document.getElementById('cmInput'); if(ci) ci.value='';
   renderClips();
   renderPlComments();
@@ -748,23 +783,89 @@ function renderClips(){
   const cb=document.getElementById('coverBtn'); if(cb) cb.style.display=CAN_EDIT?'':'none';
   const cx=document.getElementById('coverRm'); if(cx) cx.style.display=(CAN_EDIT&&COVER)?'':'none';
   if(!ITEMS.length){ w.innerHTML='<div class="pl-empty">No clips yet. Add them with “Add to playlist” on a clip in the Dashboard or Analysis'+(IS_REAL_ADMIN||sessionStorage.getItem('cohesion_auth')==='analyst'?', or select events in Code Room':'')+'.</div>'; renderSaveBar(); return; }
-  w.innerHTML=ITEMS.map((it,i)=>{
+  w.innerHTML=tagFilterHtml()+ITEMS.map((it,i)=>{
     const noteLine = it.note
       ? `<div class="nt" id="nt${i}" ${CAN_EDIT?`onclick="event.stopPropagation();editNote(${i})" title="Click to edit the note"`:''}>${esc(it.note)}</div>`
       : (CAN_EDIT?`<div class="nt ghost" id="nt${i}" onclick="event.stopPropagation();editNote(${i})">add note…</div>`:'');
     return `
-    <div class="clip ${i===playIdx?'on':''}" data-i="${i}" ${CAN_EDIT?'draggable="true"':''} onclick="playClip(${i})" title="Click to play this clip">
+    <div class="clip ${i===playIdx?'on':''}${tagShown(it)?'':' tfhide'}" data-i="${i}" ${CAN_EDIT?'draggable="true"':''} onclick="playClip(${i})" title="Click to play this clip">
       <span class="idx">${i+1}</span>
       ${CAN_EDIT?'<span class="grip" title="Drag to reorder" onclick="event.stopPropagation()">⠿</span>':''}
       <span class="lblwrap">
         <span class="lbl" id="lbl${i}" ${CAN_EDIT?`onclick="event.stopPropagation();renameClip(${i})" title="Click to rename"`:''}>${esc(it.label||it.code||'Clip '+(i+1))}</span>
         <div class="smeta">${esc(it.gameTitle||'')}${it.angle?' · 🎥 '+esc(it.angle):''} · ${fmt(it.start)}–${fmt(it.end)}${(it.comments&&it.comments.length)?' · '+it.comments.length+' comment'+(it.comments.length===1?'':'s'):''}${(()=>{const nd=Array.isArray(it.draws)?it.draws.length:(it.draw?1:0);return nd?' · ✏'+(nd>1?'×'+nd:''):'';})()}</div>
         ${noteLine}
+        ${tagChips(it)}
       </span>
       ${CAN_EDIT?`<button class="cbt x" onclick="event.stopPropagation();removeClip(${i})" title="Remove from playlist">✕</button>`:''}
     </div>`;}).join('');
   if(CAN_EDIT) initDrag();
-  renderSaveBar();
+  renderSaveBar(); renderTagBar();
+}
+// ── players tagged on a clip: chips on the clip, a filter over the list, a 🔔 for the person tagged ──
+let TAG_FILTER='';
+function tagsOf(it){ return Array.isArray(it&&it.tags)?it.tags.filter(t=>t&&t.id):[]; }
+function tagShown(it){ return !TAG_FILTER||tagsOf(it).some(t=>String(t.id)===TAG_FILTER); }
+function tagChips(it){ const T=tagsOf(it); return T.length?'<div class="ctags">'+T.map(t=>'<span class="ctag">'+esc(t.name)+'</span>').join('')+'</div>':''; }
+function tagFilterHtml(){
+  const m=new Map(); ITEMS.forEach(it=>tagsOf(it).forEach(t=>{ const k=String(t.id), o=m.get(k)||{name:t.name,n:0}; o.n++; m.set(k,o); }));
+  if(TAG_FILTER&&!m.has(TAG_FILTER)) TAG_FILTER='';
+  if(!m.size) return '';
+  const L=[...m.entries()].sort((a,b)=>a[1].name.localeCompare(b[1].name));
+  return '<div class="tagfilt" onclick="event.stopPropagation()"><span>Player</span><select id="tagFiltSel" onchange="setTagFilter(this.value)" title="Show only the clips a player is tagged on"><option value="">All clips ('+ITEMS.length+')</option>'
+    +L.map(([id,o])=>'<option value="'+esc(id)+'"'+(id===TAG_FILTER?' selected':'')+'>'+esc(o.name)+' ('+o.n+')</option>').join('')+'</select></div>';
+}
+function setTagFilter(v){ TAG_FILTER=String(v||''); renderClips(); }
+// the next / previous clip that the player filter shows (-1: none that way)
+function stepIdx(i,d){ for(let j=i+d;j>=0&&j<ITEMS.length;j+=d){ if(tagShown(ITEMS[j])) return j; } return -1; }
+function renderTagBar(){
+  const b=document.getElementById('tagBar'); if(!b) return;
+  const it=ITEMS[playIdx]; if(!CUR||!it){ b.style.display='none'; b.innerHTML=''; return; }
+  const T=tagsOf(it), can=CAN_EDIT&&!OFFLINE;
+  if(!T.length&&!can){ b.style.display='none'; b.innerHTML=''; return; }
+  b.style.display='flex';
+  b.innerHTML='<span class="tb-l">Players on this clip</span>'+(T.length?T.map(t=>'<span class="ctag">'+esc(t.name)+'</span>').join(''):'<span class="tb-none">nobody tagged yet</span>')
+    +(can?'<button class="vbtn tb-add" onclick="ctpOpen()" title="Tag players on this clip — each one is told (🔔) and the playlist can be filtered by player">＋ Tag players</button>':'');
+}
+let CTP=null;
+async function ctpOpen(){
+  const i=playIdx, it=ITEMS[i]; if(!it||!CUR||!CAN_EDIT) return;
+  if(!it.cid){ alert('Save the playlist first (💾 Save) — then this new clip can have players tagged on it.'); return; }
+  ctpClose();
+  const people=(await atPeople()).slice(), mineId=(()=>{ try{ const u=netlifyIdentity.currentUser(); return u&&u.id?{id:String(u.id), name:myName()||'Me'}:null; }catch(_){ return null; } })();
+  if(mineId&&!people.some(p=>String(p.id)===mineId.id)) people.push(mineId);
+  tagsOf(it).forEach(t=>{ if(!people.some(p=>String(p.id)===String(t.id))) people.push({id:t.id,name:t.name}); });
+  people.sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  if(!people.length){ alert('Nobody else can see this playlist yet — share it first (Sharing), then tag players on its clips.'); return; }
+  CTP={i, cid:it.cid, sel:new Set(tagsOf(it).map(t=>String(t.id))), people};
+  const d=document.createElement('div'); d.className='ctpick'; d.id='clipTagPick';
+  d.innerHTML='<div class="ctp-box" onclick="event.stopPropagation()"><div class="ctp-hd">Tag players on this clip<span>'+esc(it.label||it.code||'Clip')+'</span></div>'
+    +'<input id="ctpQ" placeholder="Search a name…" autocomplete="off" oninput="ctpPaint()">'
+    +'<div class="ctp-list" id="ctpList"></div>'
+    +'<div class="ctp-note">Only people who can see this playlist are listed. Each person newly tagged is told.</div>'
+    +'<div class="ctp-btns"><button class="vbtn" onclick="ctpClose()">Cancel</button><button class="vbtn cmpost" id="ctpSave2" onclick="cctpSave2()">Save tags</button></div></div>';
+  d.onclick=ctpClose; document.body.appendChild(d); ctpPaint();
+  setTimeout(()=>{ const q=document.getElementById('ctpQ'); if(q) q.focus(); },30);
+}
+function ctpPaint(){
+  const L=document.getElementById('ctpList'); if(!L||!CTP) return;
+  const q=(document.getElementById('ctpQ').value||'').trim().toLowerCase();
+  const rows=CTP.people.filter(p=>!q||String(p.name).toLowerCase().includes(q));
+  L.innerHTML=rows.length?rows.map(p=>'<label class="ctp-row'+(CTP.sel.has(String(p.id))?' on':'')+'"><input type="checkbox" '+(CTP.sel.has(String(p.id))?'checked':'')+' onchange="ctpToggle(\''+esc(String(p.id))+'\',this.checked)"><span>'+esc(p.name)+'</span></label>').join(''):'<div class="ctp-none">No name matches.</div>';
+}
+function ctpToggle(id,on){ if(!CTP) return; if(on) CTP.sel.add(id); else CTP.sel.delete(id); ctpPaint(); }
+function ctpClose(){ const d=document.getElementById('clipTagPick'); if(d) d.remove(); CTP=null; }
+async function cctpSave2(){
+  const P=CTP; if(!P||!CUR) return;
+  const b=document.getElementById('ctpSave2'); if(b){ b.disabled=true; b.textContent='Saving…'; }
+  try{
+    const j=await plAuthFetch({action:'tagClip', id:CUR.id, clipId:P.cid, people:[...P.sel]});
+    const i=ITEMS.findIndex(x=>x&&x.cid===P.cid);
+    if(i>=0){ if(j.tags&&j.tags.length) ITEMS[i].tags=j.tags; else delete ITEMS[i].tags;
+      const ci=CUR.data&&Array.isArray(CUR.data.items)?CUR.data.items.find(x=>x&&x.cid===P.cid):null; if(ci){ if(j.tags&&j.tags.length) ci.tags=j.tags; else delete ci.tags; } }
+    ctpClose(); renderClips();
+    const st=document.getElementById('plStatus'); if(st){ st.textContent=j.tags&&j.tags.length?'Tagged: '+j.tags.map(t=>t.name).join(', '):'Tags removed'; st.style.color='var(--green)'; }
+  }catch(e){ alert('Could not save the tags: '+e.message); if(b){ b.disabled=false; b.textContent='Save tags'; } }
 }
 function renameClip(i){
   const el=document.getElementById('lbl'+i); if(!el||el.querySelector('input')) return;
@@ -938,6 +1039,7 @@ function playClip(i){
     curVideoId=it.videoId; LAST_LOAD=Date.now();
     document.getElementById('nowPlaying').textContent=(i+1)+'/'+ITEMS.length+' — '+(it.label||it.code||'Clip')+(it.gameTitle?' · '+it.gameTitle:'')+(it.angle?' · 🎥 '+it.angle:'');
     const nn=document.getElementById('npNote'); if(nn) nn.textContent=it.note||'';
+    renderTagBar();
     // present-mode overlay
     document.getElementById('poIdx').textContent=(i+1)+' / '+ITEMS.length+(it.gameTitle?'  ·  '+it.gameTitle.toUpperCase():'')+(it.angle?'  ·  '+it.angle.toUpperCase():'');
     document.getElementById('poLbl').textContent=it.label||it.code||'Clip '+(i+1);
@@ -1032,9 +1134,10 @@ function onState(e){
     if(MOMENT&&Date.now()<MOMENT.holdUntil){ if(YTP&&YTP.pauseVideo) YTP.pauseVideo(); if(YTP&&YTP.seekTo&&MOMENT.t!=null) YTP.seekTo(MOMENT.t,true); return; }
     if(MOMENT) hideMoment();                        // pressing play dismisses the drawing / comment stop
   }
-  if(e.data===0 && playAll){        // segment ended → next
-    if(playIdx+1<ITEMS.length) playClip(playIdx+1);
-    else if(loop && ITEMS.length) playClip(0);
+  if(e.data===0 && playAll){        // segment ended → next (of the clips the player filter shows)
+    const nx=stepIdx(playIdx,1);
+    if(nx>=0) playClip(nx);
+    else if(loop && ITEMS.length) playClip(Math.max(0,stepIdx(-1,1)));
     else { playAll=false; paintPlayAll(); }
   }
 }
@@ -1073,6 +1176,12 @@ function seekRel(d){
 setInterval(()=>{
   if(!YTP||!YTP.getCurrentTime||playIdx<0) return;
   const it=ITEMS[playIdx]; if(!it||it.end==null) return;
+  // a stop already shown is ready again once the clip is PLAYING from before it (rewound, or dragged back on the bar)
+  if(!drawMode && YTP.getPlayerState && YTP.getPlayerState()===1){
+    const back=YTP.getCurrentTime()||0;
+    if(shownCms.size) (Array.isArray(it.comments)?it.comments:[]).forEach(c=>{ if(c.t!=null&&shownCms.has(c.id)&&back<c.t-0.6) shownCms.delete(c.id); });
+    if(shownDraws.size) getDraws(it).forEach((d,di)=>{ if(shownDraws.has(di)&&back<d.t-0.6) shownDraws.delete(di); });
+  }
   // telestration stops: pause at each drawing's moment (once per play-through)
   if(!drawMode){
     const draws=getDraws(it);
@@ -1096,11 +1205,11 @@ setInterval(()=>{
     const cms=Array.isArray(it.comments)?it.comments:[];
     const cst=YTP.getPlayerState?YTP.getPlayerState():-1, ct=YTP.getCurrentTime()||0;
     if(cst===1) for(const cm of cms){
-      if(cm.t==null||shownCms.has(cm.id)) continue;
+      if(cm.t==null||shownCms.has(cm.id)||cmIsReply(it,cm)) continue;   // a reply is read under its comment: no stop of its own
       if(cm.t<(it.start||0)-1) continue;                   // trimmed out of the clip
       if(cm.vid&&curVideoId&&cm.vid!==curVideoId) continue;   // pinned on another camera
       if(ct>=cm.t-0.3 && ct<=Math.min(cm.t+1.5, Math.ceil(it.end)+0.4)){
-        const group=cms.filter(x=>x.t!=null&&!shownCms.has(x.id)&&Math.abs(x.t-cm.t)<=0.75&&(!x.vid||!curVideoId||x.vid===curVideoId));
+        const group=cms.filter(x=>x.t!=null&&!shownCms.has(x.id)&&!cmIsReply(it,x)&&Math.abs(x.t-cm.t)<=0.75&&(!x.vid||!curVideoId||x.vid===curVideoId));
         group.forEach(x=>shownCms.add(x.id));
         YTP.pauseVideo&&YTP.pauseVideo();
         YTP.seekTo&&YTP.seekTo(cm.t,true);                    // exact frame, every play
@@ -1111,14 +1220,15 @@ setInterval(()=>{
   if(trimMode) return;   // trimming: the handles go past the clip's saved end on purpose
   if((YTP.getCurrentTime()||0)>Math.ceil(it.end)+0.4){
     if(playAll){
-      if(playIdx+1<ITEMS.length) playClip(playIdx+1);
-      else if(loop&&ITEMS.length) playClip(0);
+      const nx=stepIdx(playIdx,1);
+      if(nx>=0) playClip(nx);
+      else if(loop&&ITEMS.length) playClip(Math.max(0,stepIdx(-1,1)));
       else { playAll=false; paintPlayAll(); YTP.pauseVideo&&YTP.pauseVideo(); }
     } else if(YTP.pauseVideo) YTP.pauseVideo();
   }
 },500);
-function nextClip(){ if(playIdx+1<ITEMS.length) playClip(playIdx+1); else if(loop&&ITEMS.length) playClip(0); }
-function prevClip(){ if(playIdx>0) playClip(playIdx-1); else if(loop&&ITEMS.length) playClip(ITEMS.length-1); }
+function nextClip(){ const j=stepIdx(playIdx,1); if(j>=0) playClip(j); else if(loop&&ITEMS.length) playClip(Math.max(0,stepIdx(-1,1))); }
+function prevClip(){ const j=stepIdx(playIdx,-1); if(j>=0) playClip(j); else if(loop&&ITEMS.length){ const l=stepIdx(ITEMS.length,-1); playClip(l>=0?l:ITEMS.length-1); } }
 function toggleLoop(){ loop=!loop; document.getElementById('loopBtn').classList.toggle('on',loop); }
 
 // ── Clip trimmer (admin): Hudl/Apple-style drag handles on a filmstrip
@@ -1351,6 +1461,7 @@ function cmOrdered(it){
 }
 // threads: a reply hangs under the comment it answers (one level); a reply whose comment is gone stands on its own
 function cmTops(it){ const L=Array.isArray(it&&it.comments)?it.comments:[], ids=new Set(L.map(c=>String(c.id))); return cmOrdered(it).filter(c=>!c.parent||!ids.has(String(c.parent))); }
+function cmIsReply(it, c){ return !!(c&&c.parent&&(Array.isArray(it&&it.comments)?it.comments:[]).some(x=>String(x.id)===String(c.parent))); }
 function cmRepliesOf(it, id){ return (Array.isArray(it&&it.comments)?it.comments:[]).filter(c=>c.parent&&String(c.parent)===String(id)); }
 function cmMove(id, d){
   const it=ITEMS[cmIdx]; if(!it||!CAN_EDIT) return;
@@ -1360,23 +1471,31 @@ function cmMove(id, d){
   markDirty(); renderComments(cmIdx);
   const st=document.getElementById('plStatus'); if(st){ st.textContent='Comment order changed — remember 💾 Save'; st.style.color='var(--orange)'; }
 }
+function cmAgo(ts){
+  const t=Date.parse(ts); if(!Number.isFinite(t)) return '';
+  const m=Math.round((Date.now()-t)/60000);
+  if(m<1) return 'just now'; if(m<60) return m+' minute'+(m===1?'':'s')+' ago';
+  const h=Math.round(m/60); if(h<24) return h+' hour'+(h===1?'':'s')+' ago';
+  const d=Math.round(h/24); if(d<7) return d+' day'+(d===1?'':'s')+' ago';
+  return new Date(t).toLocaleDateString('en-IE',{day:'numeric',month:'short',year:new Date(t).getFullYear()===new Date().getFullYear()?undefined:'numeric'});
+}
 function cmItemHtml(cm, it, isClip, k, n, isReply){
   const mine=!!cm.mine, col=cm.color||'#4fc3f7';
   const canDrawOps=isClip&&teleOn()&&cm.t!=null;
-  const ops='<span class="cmops">'
-    +(isClip?'<span class="cmop" onclick="event.stopPropagation();replyTo(\''+esc(cm.author).replace(/'/g,'&#39;')+'\',\''+esc(cm.id)+'\')">Reply</span>':'')
+  const ops='<div class="cmops">'
+    +(isClip&&!OFFLINE?'<span class="cmop rp" onclick="event.stopPropagation();replyTo(\''+esc(cm.author).replace(/'/g,'&#39;')+'\',\''+esc(cm.id)+'\')">↳ Reply</span>':'')
     +(cm.canEdit?'<span class="cmop" onclick="event.stopPropagation();'+(isClip?'editComment':'editPlComment')+'(\''+esc(cm.id)+'\')">Edit</span>':'')
     +(canDrawOps&&cm.canEdit?'<span class="cmop" onclick="event.stopPropagation();cmDrawEdit(\''+esc(cm.id)+'\')">'+(cm.drawing?'✏ Redraw':'✏ Add drawing')+'</span>':'')
     +(canDrawOps&&cm.drawing&&cm.canDelete&&!cm.canEdit?'<span class="cmop del" onclick="event.stopPropagation();cmDrawRemove(\''+esc(cm.id)+'\')">Remove drawing</span>':'')
     +(cm.canDelete?'<span class="cmop del" onclick="event.stopPropagation();'+(isClip?'deleteComment':'deletePlComment')+'(\''+esc(cm.id)+'\')">'+(mine?'Delete':'Remove')+'</span>':'')
-    +(isClip&&CAN_EDIT&&n>1?'<span class="cmmv" title="Move this comment up or down the list (💾 Save to keep the order)"><span class="'+(k===0?'off':'')+'" onclick="event.stopPropagation();cmMove(\''+esc(cm.id)+'\',-1)">▲</span><span class="'+(k===n-1?'off':'')+'" onclick="event.stopPropagation();cmMove(\''+esc(cm.id)+'\',1)">▼</span></span>':'')
-    +'</span>';
-  const when=cm.ts?new Date(cm.ts).toLocaleDateString('en-IE',{day:'numeric',month:'short'}):'';
-  const at=(isClip&&cm.t!=null)?'<span class="cmjump" title="Show this comment\'s moment">⏱ '+cmFmt(cm.t-(it.start||0))+'</span>':'';
+    +(isClip&&!isReply&&CAN_EDIT&&n>1?'<span class="cmmv" title="Move this comment up or down the list (💾 Save to keep the order)"><span class="'+(k===0?'off':'')+'" onclick="event.stopPropagation();cmMove(\''+esc(cm.id)+'\',-1)">▲</span><span class="'+(k===n-1?'off':'')+'" onclick="event.stopPropagation();cmMove(\''+esc(cm.id)+'\',1)">▼</span></span>':'')
+    +'</div>';
+  const when=cm.ts?cmAgo(cm.ts):'', full=cm.ts?new Date(cm.ts).toLocaleString('en-IE',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+  const at=(isClip&&cm.t!=null)?'<span class="cmjump" title="The video stops here — click to go to this moment">'+cmFmt(cm.t-(it.start||0))+'</span>':'';
   return '<div class="cmitem'+(isReply?' reply':'')+'" data-id="'+esc(cm.id)+'" style="--c:'+esc(col)+'"'+(isClip?' onclick="cmClick(event,\''+esc(cm.id)+'\')" title="'+(cm.t!=null?'Show this moment'+(cm.drawing?' and its drawing':''):'')+'"':'')+'>'
     +'<span class="cmav" aria-hidden="true">'+esc(initialsOf(cm.author))+'</span>'
-    +'<span class="cma">'+esc(cm.author||'user')+'</span><span class="cmts">'+when+(cm.edited?' · edited':'')+'</span>'+at+(cm.drawing?'<span class="cmdr">✏ drawing</span>':'')+ops
-    +'<div class="cmt" id="'+(isClip?'cmt-':'pct-')+esc(cm.id)+'">'+cmTextHtml(cm)+'</div></div>';
+    +'<div class="cmhead"><span class="cma">'+esc(cm.author||'user')+'</span><span class="cmts" title="'+esc(full)+'">'+esc(when)+(cm.edited?' · edited':'')+'</span>'+(cm.drawing?'<span class="cmdr" title="This comment has a drawing">✏ drawing</span>':'')+at+'</div>'
+    +'<div class="cmt" id="'+(isClip?'cmt-':'pct-')+esc(cm.id)+'">'+cmTextHtml(cm)+'</div>'+ops+'</div>';
 }
 function cmClick(ev, id){ if(ev.target.closest('input,.cmops')) return; if(drawMode) return; cmFocus(id); }
 let PENDING_CM=null;   // a 🔔 mention link: open this comment once its clip is showing
@@ -1803,7 +1922,7 @@ function showMoment(m){
   const card=document.getElementById('ltCard');
   card.innerHTML=(m.cards||[]).map(c=>c.staff
     ?'<div class="lt-row" style="--c:'+STAFF_DEF+'"><span class="lt-av">✏</span><div><div class="lt-who">'+esc(c.caption||"Coach's drawing")+'</div></div></div>'
-    :'<div class="lt-row" style="--c:'+esc(c.color||'#4fc3f7')+'"><span class="lt-av">'+esc(initialsOf(c.author))+'</span><div style="min-width:0;"><div class="lt-who">'+esc(c.author||'user')+(c.drawing?' · ✏':'')+'</div>'+(c.text?'<div class="lt-tx">'+cmTextHtml(c)+'</div>':'')+'</div></div>').join('');
+    :'<div class="lt-row" style="--c:'+esc(c.color||'#4fc3f7')+'"><span class="lt-av">'+esc(initialsOf(c.author))+'</span><div style="min-width:0;"><div class="lt-who">'+esc(c.author||'user')+(c.drawing?' · ✏':'')+'</div>'+(c.text?'<div class="lt-tx">'+cmTextHtml(c)+'</div>':'')+(()=>{ const nr=c.id!=null?cmRepliesOf(ITEMS[playIdx],c.id).length:0; return nr?'<div class="lt-rep">↳ '+nr+(nr===1?' reply':' replies')+' below</div>':''; })()+'</div></div>').join('');
   const all=document.getElementById('ltAll');
   if(all){ const more=m.allCount>(m.layers||[]).length&&m.allCount>1; all.style.display=more?'':'none'; all.textContent='◎ All drawings here ('+m.allCount+')'; }
   document.getElementById('drawGo').style.display='flex';
@@ -1862,7 +1981,7 @@ function paintTimeline(){
   tl.querySelectorAll('.tl-m').forEach(x=>x.remove());
   if(!CUR||!it){ tl.style.display='none'; return; }
   const s=it.start||0, e=(it.end!=null?it.end:s+8), L=Math.max(0.5,e-s);
-  const cms=(Array.isArray(it.comments)?it.comments:[]).filter(c=>c.t!=null&&(!c.vid||!curVideoId||c.vid===curVideoId)), draws=getDraws(it).filter(d=>!d.videoId||!curVideoId||d.videoId===curVideoId);
+  const cms=(Array.isArray(it.comments)?it.comments:[]).filter(c=>c.t!=null&&!cmIsReply(it,c)&&(!c.vid||!curVideoId||c.vid===curVideoId)), draws=getDraws(it).filter(d=>!d.videoId||!curVideoId||d.videoId===curVideoId);
   tl.style.display=(cms.length||draws.length)?'block':'none';
   const tr=document.getElementById('tlTrack');
   const at=t=>'calc(14px + (100% - 28px) * '+Math.max(0,Math.min(1,(t-s)/L)).toFixed(4)+')';

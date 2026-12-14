@@ -32,6 +32,9 @@
  *                                     and <@user-id> tokens in text (@mentions; only people who can see the playlist)
  *   every comment carries             color (assigned here at create, stable), drawing, mentions:[{id, name}], stillUrl
  *   { action:'mentionable', id }                         -> people {id, name} who can see this playlist (the @ picker)
+ *   { action:'tagClip', id, clipId|clipIdx, people:[user ids] } -> the players TAGGED on a clip (its editors only; only people
+ *                                     who can see the playlist). Kept on the clip as tags:[{id, name}]; the people newly
+ *                                     tagged get the bell (playlist_log 'tag') and the email digest (kind 'tag')
  *   { action:'players', id, clipId }                     -> the clip's game's known players (name tags): team sheets +
  *                                                           tagged names of both teams (netlify/lib/team.js knownPlayers)
  *   { action:'still', id, dataBase64, commentId? | clipId + t }   -> a freeze-frame JPEG for a comment's moment or a
@@ -128,8 +131,9 @@ function matchItems(incoming, stored) {
     if (!cid || usedCid.has(cid)) cid = newCid();
     usedCid.add(cid);
     const out = Object.assign({}, it, { cid });
-    delete out.comments;
+    delete out.comments; delete out.tags;
     if (m && Array.isArray(m.comments) && m.comments.length) out.comments = m.comments;
+    if (m && Array.isArray(m.tags) && m.tags.length) out.tags = m.tags;   // the players tagged on the clip (action 'tagClip'): kept from the stored clip, never taken from a save
     pairs.push({ item: out, from: m });
   });
   return { pairs, removed: stored.filter(s => !used.has(s)) };
@@ -610,6 +614,39 @@ exports.handler = async (event, context) => {
       return J(200, { ok: true, available: true, people });
     }
 
+    // ── players tagged on a clip: name chips on the clip, a filter on the page, and a 🔔 for each person newly tagged ──
+    if (action === 'tagClip') {
+      if (body.id == null || (body.clipIdx == null && !body.clipId)) return J(400, { error: 'id and clipId are required' });
+      const row = await loadRow(body.id);
+      if (!R.canView(row, u)) return forbid('no access to this playlist');
+      if (!R.canEdit(row, u)) return forbid('only people who can edit this playlist tag players on its clips');
+      const data = metaObj(row.data) || {}; row.data = data;
+      const items = Array.isArray(data.items) ? data.items : [];
+      const idx = body.clipId ? items.findIndex(x => x && x.cid === body.clipId) : Number(body.clipIdx);
+      const it = items[idx];
+      if (!it) return J(400, { error: 'No clip at that position — the playlist may have changed. Reload and retry.' });
+      const want = [...new Set((Array.isArray(body.people) ? body.people : []).map(p => String((p && p.id) || p || '')).filter(Boolean))].slice(0, 40);
+      const had = R.arr(it.tags).filter(t => t && t.id).map(t => ({ id: String(t.id), name: str(t.name || 'Member', 80) }));
+      let tags = [], users = null;
+      if (want.length) {
+        users = await listUsers(context);
+        if (!users) return J(503, { error: 'The people list is not available right now (Netlify Identity) — try again in a moment.' });
+        const ok = viewersOf(row, users);
+        tags = want.map(id => ok.find(x => String(x.id) === id)).filter(Boolean).map(x => ({ id: String(x.id), name: str(x.name || 'Member', 80) }));
+      }
+      if (!it.cid) ensureCids(items);
+      if (tags.length) it.tags = tags; else delete it.tags;
+      const { error } = await writeRow('update', { data }, body.id);
+      if (error) return J(500, { error: error.message });
+      const hadIds = new Set(had.map(t => t.id)), nowIds = new Set(tags.map(t => t.id));
+      const added = tags.filter(t => !hadIds.has(t.id)), removed = had.filter(t => !nowIds.has(t.id));
+      if (added.length || removed.length) await logAction(row, u, 'tag', { clip: clipName(it), clipId: it.cid,
+        peopleIds: added.filter(t => t.id !== u.id).map(t => t.id), people: added.map(t => t.name), removed: removed.map(t => t.name) });
+      const mails = added.filter(t => t.id !== u.id).map(t => (users || []).find(x => String(x.id) === t.id)).filter(Boolean).map(x => x.email);
+      const queued = await enqueue(row, u, 'tag', mails, clipName(it));
+      return J(200, { ok: true, clipId: it.cid, tags, notified: queued });
+    }
+
     // ── telestration: the players a name tag can name — the clip's game, both teams (team sheets + tagged names) ──
     if (action === 'players') {
       if (body.id == null) return J(400, { error: 'id is required' });
@@ -907,7 +944,7 @@ exports.handler = async (event, context) => {
       return answer();
     }
 
-    return J(400, { error: 'action must be list, save, append, share, delete, comment, commentEdit, commentDelete, directory, mentionable, players, still, seen, unread, prefs or log' });
+    return J(400, { error: 'action must be list, save, append, share, delete, comment, commentEdit, commentDelete, directory, mentionable, tagClip, players, still, seen, unread, prefs or log' });
 
   } catch (error) {
     console.error('playlists error:', error);

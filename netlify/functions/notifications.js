@@ -10,6 +10,8 @@
  *   mention   someone @MENTIONED HIM in a comment (playlist_comments.mentions, supabase/telestration.sql), on a playlist
  *             he can still see, while the comment still exists (read from the same recent-comments query: no extra query) → 'Colm Coach mentioned you on “Kickouts”'
  *             → playlists.html?pl=<id>&cid=<clip id>&cm=<comment id> (that clip, that comment, the reply box focused)
+ *   tag       someone TAGGED HIM ON A CLIP (playlist_log 'tag' entries naming his id; the clip must still carry his tag)
+ *             → 'Colm Coach tagged you on a clip in “Kickouts”' → playlists.html?pl=<id>&cid=<clip id>
  *   share     a playlist SHARED WITH HIM — by name (Named people) or with one of his groups (Groups); never a whole-
  *             section share (playlist_log 'create' / 'share' entries; only people / groups ADDED by that entry; the
  *             playlist must still be shared with him now) → playlists.html?pl=<id>
@@ -48,7 +50,7 @@ const supabase = createClient(
 
 const J = (code, obj) => ({ statusCode: code, body: JSON.stringify(obj) });
 const DAY = 24 * 3600 * 1000, WINDOW = 30 * DAY, MAX_ITEMS = 60, MAX_KEYS = 200;
-const KEY_RE = /^[gcsim]:[A-Za-z0-9_.:-]{1,120}$/;
+const KEY_RE = /^[gcsimt]:[A-Za-z0-9_.:-]{1,120}$/;
 const missingTable = e => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /relation .* does not exist|could not find the table/i.test(e.message || ''));
 const missingColumn = e => !!e && (e.code === '42703' || e.code === 'PGRST204' || /column .* does not exist|could not find the '.*' column/i.test(e.message || ''));
 async function safe(p) { try { const r = await p; return r || { data: null, error: null }; } catch (e) { return { data: null, error: { message: e.message } }; } }
@@ -157,8 +159,10 @@ function addedBy(entry) {
   const hadP = new Set(from.level === 'people' ? ids(from) : []), hadG = new Set(from.level === 'groups' ? grp(from) : []);
   return { people: to.level === 'people' ? ids(to).filter(x => !hadP.has(x)) : [], groups: to.level === 'groups' ? grp(to).filter(x => !hadG.has(x)) : [] };
 }
-async function shareItems(u, floor, rowsOf) {
-  const r = await safe(supabase.from('playlist_log').select('playlist_id, actor_email, actor_name, action, details, created_at').in('action', ['create', 'share']).gt('created_at', iso(floor)).order('created_at', { ascending: true }));
+// the log is read ONCE per call, for the shares and the clip tags together (compute credits)
+const logRead = floor => safe(supabase.from('playlist_log').select('playlist_id, actor_email, actor_name, action, details, created_at').in('action', ['create', 'share', 'tag']).gt('created_at', iso(floor)).order('created_at', { ascending: true }));
+async function shareItems(u, floor, rowsOf, logOf) {
+  const r0 = await logOf(), r = { error: r0.error, data: (r0.data || []).filter(e => e.action !== 'tag') };
   if (r.error || !(r.data || []).some(e => String(e.actor_email || '').toLowerCase() !== u.email)) return [];
   const rows = await rowsOf();
   const byId = new Map(rows.map(p => [String(p.id), p])), best = new Map();
@@ -175,6 +179,29 @@ async function shareItems(u, floor, rowsOf) {
   return [...best.values()].map(x => ({ key: 's:' + x.p.id, type: 'share', ts: x.t,
     text: x.by + ' shared playlist ' + quote(x.p.name || 'Playlist') + ' with ' + (x.group ? 'your group ' + groupLabel(x.group) : 'you'),
     url: 'playlists.html?pl=' + encodeURIComponent(x.p.id), section: sectionOf(x.p.data) }));
+}
+
+// ── 3b. clips he has been tagged on ──────────────────────────────────────
+async function tagItems(u, floor, rowsOf, logOf) {
+  if (!u.id) return [];
+  const r0 = await logOf(), r = { error: r0.error, data: (r0.data || []).filter(e => e.action === 'tag') };
+  if (r.error || !(r.data || []).some(e => String(e.actor_email || '').toLowerCase() !== u.email)) return [];
+  const rows = await rowsOf();
+  const byId = new Map(rows.map(p => [String(p.id), p])), best = new Map();
+  (r.data || []).forEach(e => {
+    if (String(e.actor_email || '').toLowerCase() === u.email) return;
+    const d = metaObj(e.details) || {};
+    if (!Array.isArray(d.peopleIds) || !d.peopleIds.map(String).includes(u.id) || !d.clipId) return;
+    const p = byId.get(String(e.playlist_id)); if (!p) return;                  // deleted since
+    if (!R.canView(p, u) || !u.sections.includes(sectionOf(p.data))) return;
+    const clip = R.arr((metaObj(p.data) || {}).items).find(x => x && x.cid === d.clipId);
+    if (!clip || !R.arr(clip.tags).some(t => t && String(t.id) === u.id)) return;   // the clip is gone, or his tag was taken off
+    const t = ms(e.created_at); if (t <= floor) return;
+    best.set(p.id + '.' + d.clipId, { p, t, by: str(e.actor_name, 60) || 'Someone', cid: String(d.clipId), clip: str(clip.label || clip.code || d.clip || 'Clip', 80) });
+  });
+  return [...best.entries()].map(([k, x]) => ({ key: 't:' + k, type: 'tag', ts: x.t,
+    text: x.by + ' tagged you on a clip in ' + quote(x.p.name || 'Playlist'), sub: x.clip,
+    url: 'playlists.html?pl=' + encodeURIComponent(x.p.id) + '&cid=' + encodeURIComponent(x.cid), section: sectionOf(x.p.data) }));
 }
 
 // ── 4. admins: invites accepted ──────────────────────────────────────────
@@ -221,9 +248,11 @@ exports.handler = async (event, context) => {
       // the playlists are read once, and only when there is a recent comment / share by someone else to check
       let rowsP = null;
       const rowsOf = () => rowsP || (rowsP = safe(supabase.from('playlists').select('*')).then(pr => pr.error ? [] : (pr.data || [])));
+      let logP = null; const logOf = () => logP || (logP = logRead(floor));
       const items = games.concat(
         st.stored ? await commentItems(u, floor, rowsOf, st) : [],
-        st.stored ? await shareItems(u, floor, rowsOf) : [],
+        st.stored ? await shareItems(u, floor, rowsOf, logOf) : [],
+        st.stored ? await tagItems(u, floor, rowsOf, logOf) : [],
         st.stored ? await inviteItems(u, floor, context) : [])
         .map(it => {
           const unread = 'unreadOverride' in it ? it.unreadOverride : !(st.stored && it.ts <= readUpTo(st, it.key));
