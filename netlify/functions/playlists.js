@@ -267,13 +267,26 @@ function rawOfTarget(row, tbl, clip) {
   const t = (tbl || []).filter(c => String(c.playlist_id) === String(row.id) && (clip ? (clip.cid && c.clip_id === clip.cid) : !c.clip_id)).map(c => ({ ts: c.created_at, c }));
   return legacy.concat(t).sort(byTs);
 }
+// ONE COLOUR PER PERSON, across the whole playlist (Barry, 15 Dec 2026): the first person to comment anywhere on it is
+// COHESION blue, the next person the next colour of the palette, and so on — every comment, marker and drawing of a
+// person wears it. Worked out here from who wrote what (the colour stored with each comment is no longer shown), so
+// comments made before this rule are recoloured too and nothing is rewritten.
+const authorKey = x => String((x.legacy ? (x.c.email || x.c.author) : (x.c.author_email || x.c.author_name)) || '').toLowerCase().trim() || '?';
+function authorColours(row, tbl) {
+  const data = metaObj(row.data) || {};
+  const all = R.arr(data.comments).map(c => ({ ts: c.ts, c, legacy: true }));
+  R.arr(data.items).forEach(it => R.arr(it && it.comments).forEach(c => all.push({ ts: c.ts, c, legacy: true })));
+  (tbl || []).forEach(c => { if (String(c.playlist_id) === String(row.id)) all.push({ ts: c.created_at, c }); });
+  const m = new Map();
+  all.sort(byTs).forEach(x => { const k = authorKey(x); if (!m.has(k)) m.set(k, m.size); });
+  return m;
+}
 function commentsOfTarget(row, u, tbl, clip, urls) {
-  const mod = R.canModerate(row, u);
-  // a comment made before colours were stored takes the colour of its place in the thread
-  return rawOfTarget(row, tbl, clip).map((x, i) => {
+  const mod = R.canModerate(row, u), who = authorColours(row, tbl);
+  return rawOfTarget(row, tbl, clip).map(x => {
     const o = x.legacy ? cmLegacy(x.c, u, mod, urls) : cmTable(x.c, u, mod, urls);
-    if (o.colorIdx == null) o.colorIdx = i;
-    if (!o.color) o.color = T.colorOf(o.colorIdx);
+    o.colorIdx = who.has(authorKey(x)) ? who.get(authorKey(x)) : 0;
+    o.color = T.colorOf(o.colorIdx);
     return o;
   });
 }
@@ -791,7 +804,8 @@ exports.handler = async (event, context) => {
       const where = onPlaylist ? 'playlist' : clipName(it);
       const saveData = async () => { const { error } = await writeRow('update', { data }, id); if (error) throw new Error(error.message); };
       const answer = async (extra) => { const tbl = await commentsFor([row.id]); const urls = await signStills(stillPathsOf([row], tbl.rows));
-        return J(200, Object.assign({ ok: true, comments: commentsOfTarget(row, u, tbl.rows, it, urls) }, extra || {})); };
+        const comments = commentsOfTarget(row, u, tbl.rows, it, urls), mineNow = extra && extra.commentId ? comments.find(c => c.id === extra.commentId) : null;
+        return J(200, Object.assign({ ok: true, comments }, extra || {}, mineNow ? { color: mineNow.color } : {})); };
       // @mentions: tokens for people who can see this playlist are kept; any other becomes plain text
       const mentionsIn = async text => {
         if (!T.mentionIds(text).length) return { text, mentions: [], users: null };

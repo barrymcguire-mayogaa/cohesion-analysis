@@ -314,6 +314,24 @@ body.light .plfilters input[type=date]{color-scheme:light;}
 .cmchip i{font-style:normal;cursor:pointer;opacity:.75;}
 .cmchip i:hover{opacity:1;}
 .cmchip.dr{border-color:var(--c,var(--accent));color:var(--c,var(--accent));}
+.cmwrap.inside{margin:0;border:none;border-bottom:1px solid var(--border);border-radius:0;padding:8px 8px 10px;background:var(--card);cursor:default;}
+.cmwrap.inside .cmhd{font-size:9.5px;margin-bottom:4px;gap:6px;}
+.cmwrap.inside .cmall{font-size:9px;padding:2px 6px;margin-left:auto;white-space:nowrap;}
+.cmwrap.inside .cmhd span{white-space:nowrap;}
+.cmwrap.inside .cmitem{padding:7px 6px 7px 34px;}
+.cmwrap.inside .cmav{width:20px;height:20px;font-size:8.5px;line-height:20px;left:7px;top:8px;}
+.cmwrap.inside .cmitem .cma{font-size:12px;}
+.cmwrap.inside .cmitem .cmts{font-size:9.5px;}
+.cmwrap.inside .cmdr{font-size:9px;margin-left:0;}
+.cmwrap.inside .cmhead{gap:6px;flex-wrap:wrap;}
+.cmwrap.inside .cmjump{font-size:11px;padding:1px 6px;}
+.cmwrap.inside .cmt{font-size:12px;line-height:1.45;}
+.cmwrap.inside .cmitem .cmops{flex-wrap:wrap;gap:2px 6px;margin-top:4px;}
+.cmwrap.inside .cmitem .cmop{font-size:10px;}
+.cmwrap.inside .cmitem .cmop.rp{font-size:10.5px;}
+.cmwrap.inside .cmitem.reply{margin-left:14px;padding-left:32px;}
+.cmwrap.inside .cmitem.reply::before{left:-12px;font-size:11px;}
+.cmwrap.inside .cmitem.reply .cmav{left:6px;top:8px;width:18px;height:18px;line-height:18px;font-size:8px;}
 .cmhead{display:flex;align-items:baseline;gap:8px;min-width:0;}
 .cmitem .cma{font-size:13.5px;letter-spacing:.3px;margin-right:0;}
 .cmitem .cmts{font-size:11px;white-space:nowrap;}
@@ -574,6 +592,7 @@ body.pl-offline .cmrow,body.pl-offline .cmops,body.pl-offline #cmDrawBtn,body.pl
             <button class="vbtn cmpost" onclick="postComment()">Post comment</button>
           </div>
         </div>
+        <div id="cmHome" style="display:none;"></div>
         <div class="cmwrap" id="cmWrap" style="display:none;">
           <div class="cmhd"><span id="cmHd">Comments</span><button class="cmall" id="cmAllBtn" onclick="toggleShowAll()" title="Clicking a comment shows only its drawing. Turn this on to see every drawing at that moment together.">◎ All drawings at a moment</button></div>
           <div id="cmList"></div>
@@ -814,6 +833,7 @@ function renderClips(){
     document.querySelectorAll('#sideRows .clip').forEach(r=>r.classList.toggle('on', +r.dataset.i===playIdx));
     renderSaveBar(); return;
   }
+  cmPlace(true);   // the comments list comes out of the clip list before the list is redrawn
   const w=document.getElementById('sideRows');
   document.getElementById('plName').textContent=CUR.name;
   document.getElementById('plName').className='pname'+(CAN_EDIT?' rn':'');
@@ -845,8 +865,22 @@ function renderClips(){
       ${CAN_EDIT?`<button class="cbt x" onclick="event.stopPropagation();removeClip(${i})" title="Remove from playlist">✕</button>`:''}
     </div>`;}).join('');
   if(CAN_EDIT) initDrag();
-  renderSaveBar(); renderTagBar();
+  renderSaveBar(); renderTagBar(); cmPlace();
 }
+// where the comments list sits: under the open clip in the left list, so the comments still to come can be read beside
+// the video without scrolling; on a narrow screen (the list is below the video there) it stays under the video
+function cmPlace(home){
+  const w=document.getElementById('cmWrap'), h=document.getElementById('cmHome'); if(!w||!h) return;
+  const wide=!window.matchMedia('(max-width:900px)').matches;
+  const row=(!home&&wide&&cmIdx!=null)?document.querySelector('#sideRows .clip[data-i="'+cmIdx+'"]'):null;
+  if(row){ if(row.nextElementSibling!==w) row.after(w); w.classList.add('inside'); }
+  else { if(h.nextElementSibling!==w) h.after(w); w.classList.remove('inside'); }
+  // the narrow column gets the short headings
+  const ins=w.classList.contains('inside'), hd=document.getElementById('cmHd'), ab=document.getElementById('cmAllBtn');
+  if(hd) hd.textContent=hd.textContent.replace(/^Comments( on this clip)?/, ins?'Comments':'Comments on this clip');
+  if(ab) ab.textContent=ins?'◎ All drawings':'◎ All drawings at a moment';
+}
+window.addEventListener('resize',()=>{ if(CUR) cmPlace(); });
 // ── players tagged on a clip: chips on the clip, a filter over the list, a 🔔 for the person tagged ──
 let TAG_FILTER='';
 function tagsOf(it){ return Array.isArray(it&&it.tags)?it.tags.filter(t=>t&&t.id):[]; }
@@ -985,7 +1019,26 @@ function applyDeepLink(){
   const items=(found.data&&found.data.items)||[], at=cid?items.findIndex(x=>x&&x.cid===cid):-1;
   if(at>=0&&cmId) PENDING_CM={cid, cm:cmId};
   const ci=parseInt(p.get('clip'),10);
-  openPlaylist(found.id, at>=0?at:(ci>=1)?ci-1:undefined);
+  const start=at>=0?at:(ci>=1)?ci-1:undefined;
+  openPlaylist(found.id, start);
+  if(p.get('annotate')==='1'&&start!=null) annotateStart(start);
+}
+// "Add and annotate" (the Dashboard's clip maker): the clip just added opens HELD on its first frame with the comment
+// box ready, so it can be drawn on and written on at once — or played on to the moment that matters
+function annotateStart(i){
+  const t0=Date.now();
+  const tick=()=>{
+    if(!CUR||!ITEMS[i]) return;
+    const ready=playIdx===i&&YTP&&YTP.getPlayerState;
+    if(!ready||(YTP.getPlayerState()!==1&&Date.now()-t0<2500)){ if(Date.now()-t0<12000) setTimeout(tick,200); return; }
+    stopPlayAll();
+    if(YTP.pauseVideo) YTP.pauseVideo();
+    if(YTP.seekTo) YTP.seekTo(Math.max(0,ITEMS[i].start||0),true);
+    renderComments(i);
+    const st=document.getElementById('plStatus'); if(st){ st.textContent='Added — held at the start of the clip. Write or ✏ Draw here, or play on to the moment you want and pause.'; st.style.color='var(--green)'; }
+    setTimeout(()=>{ const inp=document.getElementById('cmInput'); if(inp&&!OFFLINE){ inp.scrollIntoView({block:'center',behavior:'smooth'}); inp.focus({preventScroll:true}); } },250);
+  };
+  setTimeout(tick,300);
 }
 // The playlist's type (Game / Training / Scouting): changed here, kept with the next 💾 Save like a rename.
 async function changePlKind(){
@@ -1556,7 +1609,7 @@ function renderComments(idx){
   document.getElementById('cmHd').textContent='Comments on this clip'+(all.length?' ('+all.length+')':'');
   document.getElementById('cmList').innerHTML=tops.length?tops.map((cm,k)=>cmItemHtml(cm,it,true,k,tops.length)+cmRepliesOf(it,cm.id).map(r=>cmItemHtml(r,it,true,-1,0,true)).join('')).join(''):'<div style="font-size:12px;color:var(--t3);">No comments yet — write the first one above.</div>';
   if(MOMENT&&MOMENT.cmIds) document.querySelectorAll('#cmList .cmitem').forEach(x=>x.classList.toggle('focus', MOMENT.cmIds.includes(x.dataset.id)));
-  paintCmDraft(); paintShowAll(); paintTimeline();
+  paintCmDraft(); paintShowAll(); paintTimeline(); cmPlace();
   if(PENDING_CM&&it.cid===PENDING_CM.cid){
     const id=PENDING_CM.cm; PENDING_CM=null;
     setTimeout(()=>{ if(!(it.comments||[]).some(c=>c.id===id)) return; cmFocus(id,{scroll:true}); const inp=document.getElementById('cmInput'); if(inp) inp.focus({preventScroll:true}); },80);
@@ -2960,9 +3013,12 @@ async function saveDraw(){
   if(CUR&&CAN_EDIT&&typeof savePlaylist==='function') await savePlaylist({quiet:true});
 }
 // ── drawing on a comment (anyone who can comment) ──
+// the colour my next comment will wear: my own colour on this playlist (one colour per person), else the next free one
 function nextCmColor(){
-  const it=ITEMS[cmIdx]; const L=(it&&Array.isArray(it.comments))?it.comments:[];
-  let mx=-1; L.forEach((c,i)=>{ const n=c.colorIdx!=null?c.colorIdx:i; if(n>mx) mx=n; });
+  const all=[]; ITEMS.forEach(it=>(Array.isArray(it&&it.comments)?it.comments:[]).forEach(c=>all.push(c)));
+  ((CUR&&CUR.data&&Array.isArray(CUR.data.comments))?CUR.data.comments:[]).forEach(c=>all.push(c));
+  const mine=all.find(c=>c.mine&&c.color); if(mine) return mine.color;
+  let mx=-1; all.forEach(c=>{ const n=c.colorIdx!=null?c.colorIdx:-1; if(n>mx) mx=n; });
   const p=palette(); return p[(mx+1)%p.length];
 }
 async function cmDrawStart(){
