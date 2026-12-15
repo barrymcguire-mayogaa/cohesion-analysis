@@ -315,6 +315,9 @@ body.light .plfilters input[type=date]{color-scheme:light;}
 .cmchip i:hover{opacity:1;}
 .cmchip.dr{border-color:var(--c,var(--accent));color:var(--c,var(--accent));}
 .cmwrap.inside{margin:0;border:none;border-bottom:1px solid var(--border);border-radius:0;padding:8px 8px 10px;background:var(--card);cursor:default;}
+.cmwrap.rolled{display:none!important;}
+.cmroll{flex:none;width:24px;height:24px;padding:0;border:none;background:none;color:var(--t2);font-size:15px;line-height:24px;cursor:pointer;align-self:center;}
+.cmroll:hover{color:var(--t1);}
 .cmwrap.inside .cmhd{font-size:9.5px;margin-bottom:4px;gap:6px;}
 .cmwrap.inside .cmall{font-size:9px;padding:2px 6px;margin-left:auto;white-space:nowrap;}
 .cmwrap.inside .cmhd span{white-space:nowrap;}
@@ -853,7 +856,7 @@ function renderClips(){
       ? `<div class="nt" id="nt${i}" ${CAN_EDIT?`onclick="event.stopPropagation();editNote(${i})" title="Click to edit the note"`:''}>${esc(it.note)}</div>`
       : (CAN_EDIT?`<div class="nt ghost" id="nt${i}" onclick="event.stopPropagation();editNote(${i})">add note…</div>`:'');
     return `
-    <div class="clip ${i===playIdx?'on':''}${tagShown(it)?'':' tfhide'}" data-i="${i}" ${CAN_EDIT?'draggable="true"':''} onclick="playClip(${i})" title="Click to play this clip">
+    <div class="clip ${i===playIdx?'on':''}${tagShown(it)?'':' tfhide'}" data-i="${i}" ${CAN_EDIT?'draggable="true"':''} onclick="clipClick(${i})" title="${i===playIdx?'Click to hide or show its comments':'Click to play this clip'}">
       <span class="idx">${i+1}</span>
       ${CAN_EDIT?'<span class="grip" title="Drag to reorder" onclick="event.stopPropagation()">⠿</span>':''}
       <span class="lblwrap">
@@ -862,6 +865,7 @@ function renderClips(){
         ${noteLine}
         ${tagChips(it)}
       </span>
+      <button type="button" class="cmroll" onclick="event.stopPropagation();cmRoll()" aria-label="Hide or show the comments" style="display:none;">▾</button>
       ${CAN_EDIT?`<button class="cbt x" onclick="event.stopPropagation();removeClip(${i})" title="Remove from playlist">✕</button>`:''}
     </div>`;}).join('');
   if(CAN_EDIT) initDrag();
@@ -869,9 +873,15 @@ function renderClips(){
 }
 // where the comments list sits: under the open clip in the left list, so the comments still to come can be read beside
 // the video without scrolling; on a narrow screen (the list is below the video there) it stays under the video
+// Clicking the open clip again rolls its comments up (and a third click opens them): the video is left alone. Another
+// clip always opens with its comments showing. (Barry, 15 Dec 2026)
+let CM_ROLLED=false;
+const cmWide=()=>!window.matchMedia('(max-width:900px)').matches;
+function clipClick(i){ if(i===playIdx&&cmIdx===i&&cmWide()) cmRoll(); else playClip(i); }
+function cmRoll(v){ CM_ROLLED=v==null?!CM_ROLLED:!!v; cmPlace(); }
 function cmPlace(home){
   const w=document.getElementById('cmWrap'), h=document.getElementById('cmHome'); if(!w||!h) return;
-  const wide=!window.matchMedia('(max-width:900px)').matches;
+  const wide=cmWide();
   const row=(!home&&wide&&cmIdx!=null)?document.querySelector('#sideRows .clip[data-i="'+cmIdx+'"]'):null;
   if(row){ if(row.nextElementSibling!==w) row.after(w); w.classList.add('inside'); }
   else { if(h.nextElementSibling!==w) h.after(w); w.classList.remove('inside'); }
@@ -879,6 +889,8 @@ function cmPlace(home){
   const ins=w.classList.contains('inside'), hd=document.getElementById('cmHd'), ab=document.getElementById('cmAllBtn');
   if(hd) hd.textContent=hd.textContent.replace(/^Comments( on this clip)?/, ins?'Comments':'Comments on this clip');
   if(ab) ab.textContent=ins?'◎ All drawings':'◎ All drawings at a moment';
+  w.classList.toggle('rolled', ins&&CM_ROLLED);
+  document.querySelectorAll('#sideRows .cmroll').forEach(b=>{ const on=ins&&b.parentNode===row; b.style.display=on?'':'none'; b.textContent=CM_ROLLED?'▸':'▾'; b.title=CM_ROLLED?'Show the comments':'Hide the comments'; b.setAttribute('aria-expanded', String(!CM_ROLLED)); });
 }
 window.addEventListener('resize',()=>{ if(CUR) cmPlace(); });
 // ── players tagged on a clip: chips on the clip, a filter over the list, a 🔔 for the person tagged ──
@@ -1129,6 +1141,7 @@ function playClip(i){
   hideMoment();
   shownDraws=new Set();
   shownCms=new Set();
+  if(i!==playIdx) CM_ROLLED=false;
   playIdx=i;
   ensurePlayer(()=>{
     const it=ITEMS[i];
@@ -1629,6 +1642,7 @@ async function postComment(){
   inp.disabled=true;
   try{
     const enc=atEncode(raw, inp);
+    cmRoll(false);   // show the new comment arriving in the list
     const pay={action:'comment', id:CUR.id, clipIdx:cmIdx, text:enc.text};
     if(enc.names) pay.mentionNames=enc.names;
     if(ITEMS[cmIdx]&&ITEMS[cmIdx].cid) pay.clipId=ITEMS[cmIdx].cid;   // the clip itself, wherever it now sits
@@ -1968,6 +1982,7 @@ function sizeFreeze(){
 }
 function freezeShow(stillUrl){
   const f=document.getElementById('freeze'); if(!f) return;
+  nativeCtl(false);
   const img=document.getElementById('fzStill'), cv=document.getElementById('fzCanvas');
   img.style.display='none'; cv.style.display='none'; f.classList.remove('still');
   if(stillUrl){ img.onload=null; img.src=stillUrl; img.style.display='block'; f.classList.add('still'); }
@@ -1976,7 +1991,14 @@ function freezeShow(stillUrl){
   }
   f.style.display='block'; sizeFreeze();
 }
-function freezeHide(){ const f=document.getElementById('freeze'); if(f){ f.style.display='none'; const img=document.getElementById('fzStill'); if(img){ img.removeAttribute('src'); img.style.display='none'; } } }
+// a plain <video> (Bunny, a local file) has the browser's own controls; Safari keeps them on screen while it is paused,
+// showing through behind the comment box — so they are off while a moment or the drawing tool holds the picture
+let CTL_OFF=null;
+function nativeCtl(on){
+  if(on){ if(CTL_OFF){ CTL_OFF.controls=true; CTL_OFF=null; } return; }
+  const v=YTP&&YTP._el; if(v&&v.tagName==='VIDEO'&&v.controls){ v.controls=false; CTL_OFF=v; }
+}
+function freezeHide(){ nativeCtl(true); const f=document.getElementById('freeze'); if(f){ f.style.display='none'; const img=document.getElementById('fzStill'); if(img){ img.removeAttribute('src'); img.style.display='none'; } } }
 
 // a still of the video picture right now: the desktop app's capture (works for YouTube), else a local <video>'s frame
 let CAPTURE_P=null;   // one capture at a time (two would hide / restore our layers over each other)
@@ -2056,6 +2078,7 @@ function cmFocus(id, opts){
   opts=opts||{};
   const it=ITEMS[cmIdx]; if(!it) return;
   const cm=(it.comments||[]).find(x=>x.id===id); if(!cm) return;
+  if(opts.scroll) cmRoll(false);   // a link to one comment: its list has to be open
   document.querySelectorAll('#cmList .cmitem').forEach(x=>x.classList.toggle('focus', x.dataset.id===id));
   if(opts.scroll){ const el=document.querySelector('#cmList .cmitem[data-id="'+CSS.escape(id)+'"]'); if(el){ el.scrollIntoView({block:'center',behavior:'smooth'}); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } }
   if(cm.t==null||playIdx!==cmIdx||!YTP||!YTP.seekTo) return;
