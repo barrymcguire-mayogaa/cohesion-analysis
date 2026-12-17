@@ -34,8 +34,17 @@ function rpRoundW(r){ const s=String(r||'').toLowerCase().trim(), m=/(\d+)\s*([a
   if(/prelim(inary)?\s*quarter/.test(s)) return 60; if(/quarter/.test(s)||/^qf$/.test(s)) return 70; if(/semi/.test(s)||/^sf$/.test(s)) return 80; if(/^final$|^f$/.test(s)) return 90;
   if(/prelim/.test(s)) return 1; if(/group/.test(s)) return 30+n; if(/round|^r\d/.test(s)) return 10+n; return 50; }
 function rpOrd(a, b){ const d=rpRoundW(a.round)-rpRoundW(b.round); if(d) return d; const x=ssIsoDate(a.date)||'', y=ssIsoDate(b.date)||''; return x<y?-1:x>y?1:0; }
+// A report lists its games by DATE, oldest first, across every competition ticked (Barry, 17 Dec 2026; was round order, which mixed
+// the provincial and All-Ireland rounds). A game with no date sits after the game before it in its own competition's round order
+// (a competition's first game: before the next one). Two games on one date: round order.
+function rpSort(games){
+  const by=new Map(); (games||[]).slice().sort(rpOrd).forEach(g=>{ const c=String(g.competition||'').trim(); if(!by.has(c)) by.set(c, []); by.get(c).push(g); });
+  const L=[]; by.forEach(gs=>{ const D=gs.map(g=>ssIsoDate(g.date)||''); gs.forEach((g,i)=>{ let d=D[i], off=0;
+    if(!d){ for(let j=i-1; j>=0&&!d; j--) if(D[j]){ d=D[j]; off=1; } for(let j=i+1; j<gs.length&&!d; j++) if(D[j]){ d=D[j]; off=-1; } }
+    L.push({g, d, off, i:L.length}); }); });
+  return L.sort((a,b)=>a.d!==b.d?(!a.d?1:!b.d?-1:a.d<b.d?-1:1):a.off-b.off||a.i-b.i).map(x=>x.g); }
 // the games of competition `comp` in `season` (all teams), oldest first
-function rpCompGames(games, season, comp){ return (games||[]).filter(g=>pdSeasonOf(g)===season&&String(g.competition||'').trim()===comp).slice().sort(rpOrd); }
+function rpCompGames(games, season, comp){ return rpSort((games||[]).filter(g=>pdSeasonOf(g)===season&&String(g.competition||'').trim()===comp)); }
 // the YEAR a report prints (Barry, 10 Dec 2026): the SEASON selector keeps "2025/26", but titles and file names say what people
 // say — "All-Ireland SFC 2026": the calendar year of the games' dates. Games in two calendar years (a pre-season in November
 // and January) keep the season's own label; games with no date take the season's second year.
@@ -47,7 +56,7 @@ function rpYearTxt(games, season){
 }
 function rpTeamGames(games, T, season, comp){ return rpCompGames(games, season, comp).filter(g=>ssTeamIn(g, T)); }
 // the team's games of a season in ANY of the competitions `comps` (an array), oldest first — a report over several competitions
-function rpTeamGamesIn(games, T, season, comps){ const on=new Set(comps||[]); return (games||[]).filter(g=>pdSeasonOf(g)===season&&on.has(String(g.competition||'').trim())&&ssTeamIn(g, T)).slice().sort(rpOrd); }
+function rpTeamGamesIn(games, T, season, comps){ const on=new Set(comps||[]); return rpSort((games||[]).filter(g=>pdSeasonOf(g)===season&&on.has(String(g.competition||'').trim())&&ssTeamIn(g, T))); }
 // how a set of competitions is named on the report: one = its name; all of the season's = "All competitions"; else "A + B" (or "N competitions")
 function rpCompLabel(on, all){ if(on.length<=1) return on[0]||''; if(all&&on.length===all.length) return 'All competitions'; return on.length<=3?on.join(' + '):on.length+' competitions'; }
 function rpOpp(g, T){ return ssUC(g.homeTeam)===T?String(g.awayTeam||'').trim():String(g.homeTeam||'').trim(); }
@@ -147,7 +156,7 @@ function rpMissed(shots, titleOf, n){ return shots.filter(s=>!(s.v>0)&&s.xp!=nul
 // ═════ the TEAM / OPPOSITION model ═════
 // T (uppercase), sel = the ticked game metas, ctx = {bundleOf, RK (rpRanks or null), comp, season}
 function rpCompute(T, sel, ctx){
-  const bo=ctx.bundleOf, games=sel.slice().sort(rpOrd).filter(g=>bo(g.id)), nm=rpTeamName(T, games);
+  const bo=ctx.bundleOf, games=rpSort(sel).filter(g=>bo(g.id)), nm=rpTeamName(T, games);
   const ov=ovCompute(T, games, 'all', bo), aT=ov.aggT, aO=ov.aggO, n=ov.n;
   const titleOf=gid=>{ const g=games.find(x=>x.id===gid); return g?String(g.title||(g.homeTeam+' v '+g.awayTeam)):''; };
   // per game
@@ -228,7 +237,7 @@ function rpKoCompute(T, g, ctx){
 // Each game is rpKoCompute's own model (so a game's figures are exactly its single-game report's); the totals are their
 // sums. Timing bands and the next kickout after a loss: the Team Trends engine (tkCompute → tkTimingCompute) over the games.
 function rpKoMultiCompute(T, sel, ctx){
-  const bo=ctx.bundleOf, games=sel.slice().sort(rpOrd).filter(g=>bo(g.id)), per=games.map(g=>rpKoCompute(T, g, ctx)).filter(Boolean);
+  const bo=ctx.bundleOf, games=rpSort(sel).filter(g=>bo(g.id)), per=games.map(g=>rpKoCompute(T, g, ctx)).filter(Boolean);
   const kos=[].concat(...per.map((K,gi)=>K.kos.map(k=>Object.assign({}, k, {gi}))));
   const sum=f=>per.reduce((a,K)=>a+f(K),0), L=tkByLen(kos), types={};
   Object.keys(RP_KO_TYPE).forEach(t=>{ types[t]={n:sum(K=>K.types[t].n), won:sum(K=>K.types[t].won)}; });
@@ -624,8 +633,8 @@ const RP_O={kind:'team', team:'', season:'', comps:new Set(), off:new Set(), ko:
 function rpCompsAll(){ return pdComps(ovTeamGames(GAMES, RP_O.team), RP_O.season); }
 function rpCompsOn(){ return rpCompsAll().filter(c=>RP_O.comps.has(c)); }
 function rpGamesNow(){ return rpTeamGamesIn(GAMES, RP_O.team, RP_O.season, rpCompsOn()); }
-// the games, most recent first: by date; a game with no date takes the date of the game before it in the list (the round
-// order), and comes after it — so an undated Semi-Final sits between the dated Quarter-Final and the Final
+// the games, most recent first: by date; a game with no date takes the date of the game before it in the list
+// (rpSort), and comes after it — so an undated Semi-Final sits between the dated Quarter-Final and the Final
 function rpRecent(games){ let last=''; return (games||[]).map((g,i)=>{ const d=ssIsoDate(g.date)||''; if(d) last=d; return {g, i, d:d||last}; })
   .sort((a,b)=>a.d===b.d?b.i-a.i:(a.d<b.d?1:-1)).map(x=>x.g); }
 // quick select: 'all' | 'none' | N (the N most recent ticked, the rest unticked)
@@ -845,4 +854,4 @@ const RP_CSS=`
 }
 @media (max-width:600px){ .rp-fg select{min-width:0;width:100%;} #pane-reports .rp-ctl .fg{flex:1 1 100%;} }
 `;
-if(typeof module!=='undefined'&&module.exports) module.exports={rpCompute, rpKoCompute, rpRanks, rpTeamAgg, rpBands, rpShooting, rpCompGames, rpTeamGames, rpTeamGamesIn, rpCompLabel, rpOrd, rpRoundW, RP_METRICS, RP_DIST};
+if(typeof module!=='undefined'&&module.exports) module.exports={rpCompute, rpKoCompute, rpRanks, rpTeamAgg, rpBands, rpShooting, rpCompGames, rpTeamGames, rpTeamGamesIn, rpCompLabel, rpOrd, rpSort, rpRoundW, RP_METRICS, RP_DIST};
