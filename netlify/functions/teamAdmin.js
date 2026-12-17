@@ -16,6 +16,9 @@
  *   { action:'resend', user_id }                              -> a new invitation email (invited, not yet accepted)
  *   { action:'reset', user_id }                               -> a password-reset email (accepted users only)
  *   { action:'remove', user_id }                              -> deletes the Identity user, marks the row 'removed'
+ *   { action:'restore', user_id }                             -> a REMOVED person comes back: a new invitation (the old sign-in
+ *                                                                is gone, so a new password), with the roles, details and
+ *                                                                player links kept on the row -> { member }
  *   { action:'knownPlayers', team, section }                  -> { players:[{key, name, n}] } (team sheets + tagged names)
  *   { action:'link', user_id, team, section, player:{name} }  -> links the person to his name in the stats -> { link, how }
  *   { action:'unlink', user_id }
@@ -49,7 +52,7 @@ const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SER
 const json = (statusCode, o) => ({ statusCode, body: JSON.stringify(o) });
 const bad = msg => json(400, { error: msg });
 const SETUP = 'team tables not set up — run supabase/team_members.sql';
-const ADMIN_ACTIONS = ['list', 'invite', 'update', 'resend', 'reset', 'remove', 'knownPlayers', 'link', 'unlink', 'linkClub', 'unlinkClub', 'audit'];
+const ADMIN_ACTIONS = ['list', 'invite', 'update', 'resend', 'reset', 'remove', 'restore', 'knownPlayers', 'link', 'unlink', 'linkClub', 'unlinkClub', 'audit'];
 const MEMBER_ACTIONS = ['people', 'me'];
 const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
 const PUBLIC_COLS = 'user_id, name, position, squad_number, club, team, section, link_team, link_section, link_player_key, link_player_name, status';
@@ -357,6 +360,27 @@ exports.handler = async (event, context) => {
         const { error } = await supabase.from('team_members').insert(saved); if (error) return fail(error, 'record the removal'); }
       await audit(who, 'remove', target, { roles: patch.roles });
       return json(200, { ok: true, member: memberView(null, saved) });
+    }
+
+    // ── restore: the removed row moves to a NEW Identity user (GoTrue cannot undelete one), roles and all ──
+    if (action === 'restore') {
+      if (!row || row.status !== 'removed') return json(409, { error: 'This person has not been removed' });
+      if (u || users.some(x => String(x.email || '').toLowerCase() === target.email)) return json(409, { error: target.email + ' already has a COHESION account — edit that person under Members instead' });
+      const roles = TM.rolesOfAny(row.roles);
+      const inv = await IA.invite(idn, target.email, { full_name: row.name || '' });
+      if (!inv.ok) return idFail(inv);
+      const nu = inv.user;
+      if (roles.length) {
+        const up = await IA.updateUser(idn, nu.id, { app_metadata: { roles } });
+        if (!up.ok) { await IA.deleteUser(idn, nu.id); return json(502, { error: 'The invitation went out but the roles could not be set, so it was withdrawn (the email link will not work) and the person is still removed: ' + up.error }); }
+        nu.app_metadata = Object.assign({}, nu.app_metadata, { roles });
+      }
+      const patch = { user_id: String(nu.id), status: 'active', removed_at: null, removed_by: '', updated_at: now(), updated_by: who.email };
+      const { error } = await supabase.from('team_members').update(patch).eq('user_id', userId);
+      if (error) { await IA.deleteUser(idn, nu.id); return json(500, { error: 'The invitation was withdrawn (the email link will not work) because the details could not be brought back: ' + error.message }); }
+      const saved = Object.assign({}, row, patch);
+      await audit(who, 'restore', { user_id: String(nu.id), email: target.email }, { previous_user_id: userId, roles, removed_at: row.removed_at || null });
+      return json(200, { ok: true, member: memberView(nu, saved) });
     }
 
     if (action === 'link' || action === 'unlink') {

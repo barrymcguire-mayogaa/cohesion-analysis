@@ -59,7 +59,10 @@ table.tm{width:100%;border-collapse:collapse;font-size:13px;min-width:1080px;}
 table.tm th{font:700 10px 'Barlow Condensed',sans-serif;letter-spacing:1px;text-transform:uppercase;color:var(--t3);text-align:left;padding:8px 10px;background:var(--card);border-bottom:1px solid var(--border);white-space:nowrap;}
 table.tm td{padding:8px 10px;border-bottom:1px solid var(--border);vertical-align:middle;}
 table.tm tr:last-child td{border-bottom:none;}
-table.tm tr.removed td{color:var(--t3);}
+table.tm tr.removed td{color:var(--t2);}
+.mtabs{display:flex;gap:6px;margin-bottom:12px;border-bottom:1px solid var(--border);}
+.mtab{background:none;border:none;border-bottom:2px solid transparent;margin-bottom:-1px;padding:8px 14px;color:var(--t2);font:700 14px 'Barlow Condensed',sans-serif;letter-spacing:.5px;cursor:pointer;}
+.mtab:hover{color:var(--t1);} .mtab.on{color:var(--accent);border-bottom-color:var(--accent);}
 table.tm td.nm{font-weight:600;}
 table.tm td.em{color:var(--t2);font-size:12px;}
 table.tm td.acts{white-space:nowrap;text-align:right;}
@@ -150,16 +153,20 @@ table.us tr.zero td{color:var(--t3);} table.us tr.det td{background:var(--card);
   <div class="error-box" id="pageErr"></div>
 
   <div class="step">
+    <div class="mtabs" role="tablist">
+      <button class="mtab on" id="tabMembers" role="tab" aria-selected="true" onclick="setView('members')">Members</button>
+      <button class="mtab" id="tabRemoved" role="tab" aria-selected="false" onclick="setView('removed')">Removed members</button>
+    </div>
+    <div class="note" id="removedNote" style="display:none;margin-bottom:10px;">People whose access was removed. <b>Restore</b> sends a new invitation email and brings back their roles, details and player links. Their old sign-in was deleted, so they choose a new password from that email.</div>
     <div class="bar">
       <button class="process-btn" id="addBtn" onclick="openAdd()">+ Add a person</button>
       <input type="search" id="search" placeholder="Search name, email, club, player…" autocomplete="off" spellcheck="false" aria-label="Search">
       <select id="fSection" aria-label="Section"><option value="">Every section</option><option value="county">County</option><option value="club">Club</option><option value="u20">U20s</option></select>
       <select id="fRole" aria-label="Role or group"><option value="">Every role / group</option></select>
-      <label style="display:flex;gap:6px;align-items:center;font-size:12px;color:var(--t2);cursor:pointer;"><input type="checkbox" id="fRemoved"> Show removed</label>
       <span class="st" id="listMsg">Loading…</span>
     </div>
     <div class="tbl-wrap"><table class="tm" id="tbl">
-      <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Linked player</th><th>Position</th><th>No.</th><th>Club</th><th>Status</th><th>Last active</th><th></th></tr></thead>
+      <thead><tr><th>Name</th><th>Email</th><th>Roles</th><th>Linked player</th><th>Position</th><th>No.</th><th>Club</th><th id="thStatus">Status</th><th id="thLast">Last active</th><th></th></tr></thead>
       <tbody id="tbody"></tbody>
     </table></div>
   </div>
@@ -288,10 +295,21 @@ function fillRoleFilter(){
   const cur=$('fRole').value, have=new Set(KNOWN); MEMBERS.forEach(m=>(m.roles||[]).forEach(r=>have.add(r)));
   $('fRole').innerHTML='<option value="">Every role / group</option>'+[...have].map(r=>'<option value="'+esc(r)+'"'+(r===cur?' selected':'')+'>'+esc(r.startsWith('group:')?'Group: '+((GROUPS.find(g=>g[0]===r)||[0,r.slice(6)])[1]):r)+'</option>').join('');
 }
+// the two lists: Members, and Removed members (Barry, 17 Dec 2026), where a person is restored
+let VIEW='members';
+const isRemoved = m => m.status==='removed';
+function setView(v){
+  VIEW=v; const r=v==='removed';
+  $('tabMembers').classList.toggle('on',!r); $('tabRemoved').classList.toggle('on',r);
+  $('tabMembers').setAttribute('aria-selected',String(!r)); $('tabRemoved').setAttribute('aria-selected',String(r));
+  $('removedNote').style.display=r?'':'none'; $('addBtn').style.display=r?'none':'';
+  $('thStatus').textContent=r?'Removed':'Status'; $('thLast').textContent=r?'Removed by':'Last active';
+  draw();
+}
 function visible(){
-  const q=$('search').value.trim().toLowerCase(), sec=$('fSection').value, role=$('fRole').value, rem=$('fRemoved').checked;
+  const q=$('search').value.trim().toLowerCase(), sec=$('fSection').value, role=$('fRole').value;
   return MEMBERS.filter(m=>{
-    if(!rem&&m.status==='removed') return false;
+    if(isRemoved(m)!==(VIEW==='removed')) return false;
     if(sec&&!(m.sections||[]).includes(sec)) return false;
     if(role&&!(m.roles||[]).includes(role)) return false;
     if(q){ const hay=[m.name,m.email,m.club,m.position,m.team,m.link&&m.link.player_name,(m.roles||[]).join(' ')].join(' ').toLowerCase(); if(!hay.includes(q)) return false; }
@@ -299,7 +317,9 @@ function visible(){
 }
 function draw(){
   const list=visible();
-  $('listMsg').textContent = list.length+' of '+MEMBERS.filter(m=>m.status!=='removed').length+' people'+(MEMBERS.some(m=>m.status==='removed')?' · '+MEMBERS.filter(m=>m.status==='removed').length+' removed':'');
+  const nRem=MEMBERS.filter(isRemoved).length, nMem=MEMBERS.length-nRem, inRem=VIEW==='removed';
+  $('tabMembers').textContent='Members ('+nMem+')'; $('tabRemoved').textContent='Removed members ('+nRem+')';
+  $('listMsg').textContent = list.length+' of '+(inRem?nRem:nMem)+(inRem?' removed':' people');
   $('tbody').innerHTML = list.map(m=>{
     const self = m.email===ME, removed=m.status==='removed';
     const st = m.status==='accepted'?'Accepted':m.status==='invited'?'Invited':m.status==='removed'?'Removed':'No account';
@@ -310,25 +330,27 @@ function draw(){
       +'<td>'+(m.link?'<span class="link" title="'+esc(m.link.team+' · '+SEC_LABEL(m.link.section))+'">'+esc(m.link.player_name)+'</span><div class="st">'+esc(m.link.team)+'</div>':'<span class="st">—</span>')
         +(m.club_link?'<div class="st" data-clublink="1" title="My club games: their own events of this club\'s games">Club: '+esc(m.club_link.player_name)+' · '+esc(m.club_link.team)+'</div>':'')+'</td>'
       +'<td>'+esc(m.position)+'</td><td>'+(m.squad_number==null?'':esc(m.squad_number))+'</td><td>'+esc(m.club)+'</td>'
-      +'<td><span class="status '+esc(m.status)+'" title="'+esc(m.status==='invited'&&m.invited_at?'Invited '+fmtWhen(m.invited_at):m.confirmed_at?'Accepted '+fmtWhen(m.confirmed_at):m.removed_at?'Removed '+fmtWhen(m.removed_at)+' by '+m.removed_by:'')+'">'+st+'</span></td>'
+      +(removed?'<td class="em">'+esc(fmtWhen(m.removed_at)||'—')+'</td><td class="em">'+esc(m.removed_by||'—')+'</td><td class="acts">'
+        +(MEMBERS.some(x=>!isRemoved(x)&&x.email===m.email)?'<span class="st">Back under Members</span>':'<button class="sec-btn" data-act="restore">↩ Restore</button>')+'</td></tr>'
+      :'<td><span class="status '+esc(m.status)+'" title="'+esc(m.status==='invited'&&m.invited_at?'Invited '+fmtWhen(m.invited_at):m.confirmed_at?'Accepted '+fmtWhen(m.confirmed_at):'')+'">'+st+'</span></td>'
       +'<td class="em">'+(lastActive(m)?esc(fmtWhen(lastActive(m))):m.status==='accepted'?'nothing recorded':'')+'</td>'
-      +'<td class="acts">'+(removed?'':'<button class="sec-btn" data-act="edit">Edit</button> '
+      +'<td class="acts"><button class="sec-btn" data-act="edit">Edit</button> '
         +(m.status==='invited'||m.status==='no-account'?'<button class="sec-btn" data-act="resend">'+(m.status==='invited'?'Resend invite':'Invite again')+'</button> ':'')
         +(m.status==='accepted'?'<button class="sec-btn" data-act="reset" title="Emails them a link to choose a new password">Reset password</button> ':'')
-        +'<button class="sec-btn danger" data-act="remove"'+(self?' disabled title="You can\'t remove yourself"':'')+'>Remove access</button>')+'</td></tr>';
-  }).join('') || '<tr><td colspan="10" style="color:var(--t3);padding:18px;">No one matches.</td></tr>';
+        +'<button class="sec-btn danger" data-act="remove"'+(self?' disabled title="You can\'t remove yourself"':'')+'>Remove access</button></td></tr>');
+  }).join('') || '<tr><td colspan="10" style="color:var(--t3);padding:18px;">'+(inRem&&!nRem?'Nobody has been removed.':'No one matches.')+'</td></tr>';
 }
 $('tbody').addEventListener('click', e=>{
   const b=e.target.closest&&e.target.closest('[data-act]'); if(!b||b.disabled) return;
   const m=MEMBERS.find(x=>x.user_id===b.closest('tr').dataset.uid); if(!m) return;
-  if(b.dataset.act==='edit') openEdit(m); else if(b.dataset.act==='resend') resend(m, b); else if(b.dataset.act==='reset') resetPw(m, b); else if(b.dataset.act==='remove') removeAccess(m, b);
+  if(b.dataset.act==='edit') openEdit(m); else if(b.dataset.act==='resend') resend(m, b); else if(b.dataset.act==='reset') resetPw(m, b); else if(b.dataset.act==='remove') removeAccess(m, b); else if(b.dataset.act==='restore') restoreMember(m, b);
 });
-['search','fSection','fRole','fRemoved'].forEach(id=>$(id).addEventListener(id==='search'?'input':'change', draw));
+['search','fSection','fRole'].forEach(id=>$(id).addEventListener(id==='search'?'input':'change', draw));
 
 async function loadAudit(){
   try{
     const j=await api({action:'audit', limit:200});
-    const L={invite:'invited', update:'changed', resend:'re-sent the invitation to', reset:'sent a password-reset email to', remove:'removed the access of', link:'linked', unlink:'unlinked', linkClub:'linked the club player of', unlinkClub:'unlinked the club player of'};
+    const L={invite:'invited', update:'changed', resend:'re-sent the invitation to', reset:'sent a password-reset email to', remove:'removed the access of', restore:'restored', link:'linked', unlink:'unlinked', linkClub:'linked the club player of', unlinkClub:'unlinked the club player of'};
     $('auditBox').innerHTML=(j.entries||[]).map(a=>{ const d=a.detail||{}; let x='';
       if(a.action==='update'){ const p=[]; if(d.roles) p.push('roles '+(d.roles.from||[]).join(', ')+' → '+(d.roles.to||[]).join(', ')); if(d.changed&&d.changed.length) p.push(d.changed.join(', ')); x=p.length?' ('+p.join('; ')+')':''; }
       else if(a.action==='invite') x=d.roles&&d.roles.length?' as '+d.roles.join(', '):'';
@@ -477,10 +499,17 @@ async function resetPw(m, b){
   catch(e){ showErr(e.message); }
   b.disabled=false;
 }
+async function restoreMember(m, b){
+  const roles=(m.roles||[]).map(r=>r.startsWith('group:')?(GROUPS.find(g=>g[0]===r)||[r,r.slice(6)])[1]:(ROLES.find(x=>x[0]===r)||[r,r])[1]).join(', ');
+  if(!confirm('Restore '+m.name+' ('+m.email+')?\n\nA new invitation email is sent now, and they choose a new password from it. Their roles ('+(roles||'none')+'), details and player links come back as they were.')) return;
+  b.disabled=true; showErr('');
+  try{ const j=await api({action:'restore', user_id:m.user_id}); MEMBERS[MEMBERS.indexOf(m)]=j.member; MEMBERS.sort((x,y)=>isRemoved(x)-isRemoved(y)||x.name.localeCompare(y.name)); fillRoleFilter(); draw(); loadAudit(); flash(m.name+' was restored and a new invitation was sent to '+m.email+'.'); }
+  catch(e){ showErr(e.message); b.disabled=false; }
+}
 async function removeAccess(m, b){
-  if(!confirm('Remove '+m.name+' ('+m.email+') from COHESION?\n\nTheir Netlify Identity account is deleted: they can no longer sign in. Their details stay here, marked removed, for the record. This cannot be undone — to bring them back, add them again.')) return;
+  if(!confirm('Remove '+m.name+' ('+m.email+') from COHESION?\n\nTheir Netlify Identity account is deleted: they can no longer sign in. Their details are kept under Removed members, where you can restore them later (they would choose a new password).')) return;
   b.disabled=true;
-  try{ const j=await api({action:'remove', user_id:m.user_id}); const i=MEMBERS.indexOf(m); MEMBERS[i]=Object.assign({}, m, j.member, {status:'removed'}); draw(); loadAudit(); flash(m.name+'\'s access was removed.'); }
+  try{ const j=await api({action:'remove', user_id:m.user_id}); const i=MEMBERS.indexOf(m); MEMBERS[i]=Object.assign({}, m, j.member, {status:'removed'}); draw(); loadAudit(); flash(m.name+'\'s access was removed. They are under Removed members.'); }
   catch(e){ showErr(e.message); b.disabled=false; }
 }
 
