@@ -32,6 +32,7 @@
  * shooting team took it, OPP = the other team took it, and its outcome (when it has one) does not say the other team won
  * it. One that does not agree is never guessed.
  *   cohFullPitch.koSrc(row, events, meta, opts)     → null | {ko (the kickout), spot {x,y}|null (null = not located yet)}
+ *   cohFullPitch.toSrc(row, events, meta)           → null | {to, paired, why, spot, type, differs} — a TURNOVER source's turnover (see below)
  *   cohFullPitch.srcSpot(row, events, meta, opts)   → null | {x, y, ko:bool} — the row's own spot, else its kickout's landing
  *   opts.conv 'sportscode_rot' = an older timeline whose label pairs are turned 90° (as every map reads them)
  *
@@ -98,10 +99,37 @@
     return {ko:k, spot:p}; }
   function srcSpot(row, events, meta, opts){ var p=read(row); if(p) return {x:p.x, y:p.y, ko:false}; if(kindOf(row)!=='src') return null;
     var k=koSrc(row, events, meta, opts); return k&&k.spot?{x:k.spot.x, y:k.spot.y, ko:true}:null; }
+  // ── a turnover source: the turnover's spot (Dec 2026, Barry) ──
+  // A SHOT SOURCE / SCORE SOURCE row that says FORCED TURNOVER / UNFORCED TURNOVER came from the OTHER team's turnover
+  // (a TOs row = that team lost the ball). Its turnover is the other team's last one before it in the half (the row may
+  // start up to 5 s before it; failing that, the one that starts within the row's first 15 s) — and they are PAIRED only
+  // when no other kickout or turnover, of either team, lies between the two. One that is not is never guessed.
+  //   toSrc(row, events, meta) → null (not a turnover source) | {to|null, paired, why:''|'none'|'between', spot|null
+  //   (the turnover's spot seen from the SHOOTING team's end; null = not located or not paired), type (the turnover's:
+  //   'FORCED'|'UNFORCED'|''), differs (the row says the other type)}
+  function toKind(row){ var v=lab(row, /^(score source outcomes|shot source outcomes|source)$/i)||UP(row&&row.outcome);
+    return /\bUNFORCED\s+(TURNOVER|TO)S?\b/.test(v)?'UNFORCED':/\bFORCED\s+(TURNOVER|TO)S?\b/.test(v)?'FORCED':/\bTURNOVERS?\b/.test(v)?'ANY':null; }
+  function toType(e){ var t=lab(e, /^turnover type$/i); if(t==='FORCED'||t==='UNFORCED') return t;
+    var o=lab(e, /^turnover reason$/i)||lab(e, /^turnover outcomes?$/i)||UP(e&&e.outcome);
+    if(/^UNFORCED/.test(o)) return 'UNFORCED'; if(/^FORCED/.test(o)) return 'FORCED';
+    return /^(TACKLE|INTERCEPTION|BLOCK|KICKOUT LOST)$/.test(o)?'FORCED':/^(HANDLING|KICK PASS ASTRAY|HAND PASS ASTRAY|OVERCARRY|SHOT ATTEMPT|FREE AGAINST)$/.test(o)?'UNFORCED':''; }
+  function toSrc(row, events, meta){
+    if(!row||kindOf(row)!=='src'||!meta) return null; var kind=toKind(row); if(!kind) return null;
+    var H=UP(meta.homeTeam), A=UP(meta.awayTeam), T=UP(row.team); if(!T||(T!==H&&T!==A)) return null;
+    var O=T===H?A:H, t0=tOf(row), t=t0+5, end=row.end!=null?+row.end:t, last=null, next=null, poss=[];
+    (events||[]).forEach(function(e){ if(!e||e===row||e.playerRow||e.half!==row.half) return; var isTo=kindOf(e)==='to'; if(!isTo&&!isKo(e)) return;
+      var te=UP(e.team); if(te!==H&&te!==A) return; poss.push(e); if(!isTo||te!==O) return; var q=tOf(e);
+      if(q<=t){ if(!last||q>=tOf(last)) last=e; } else if(q<=t+10&&q<end){ if(!next||q<tOf(next)) next=e; } });
+    var k=last||next; if(!k) return {to:null, paired:false, why:'none', spot:null, type:'', differs:false};
+    var qk=tOf(k), between=poss.some(function(e){ var q=tOf(e); return e!==k&&q>qk&&q<t0; });
+    var ty=toType(k), differs=!!(ty&&kind!=='ANY'&&ty!==kind);
+    if(between) return {to:k, paired:false, why:'between', spot:null, type:ty, differs:differs};
+    var p=read(k); if(p) p={x:r1(100-p.x), y:r1(100-p.y)};   // lost there by the other team, seen from the shooting team's end
+    return {to:k, paired:true, why:'', spot:p, type:ty, differs:differs}; }
   // the kickout chart's stored pair (canonical: X as the chart is seen, Y = % of 137 m from the kicking goal) ⇄ the kicker's full-pitch frame
   function koFull(px, py){ return {x:r1(cl(100-px)), y:r1(cl(py*1.37/LEN*100))}; }
   function koChart(p){ return {x:r1(cl(100-p.x)), y:r1(cl(p.y*LEN/137))}; }
-  var api={koLanding:landing, koFull:koFull, koChart:koChart, koSrc:koSrc, srcSpot:srcSpot, LEN:LEN, WID:WID, L45:L45, F45:F45, art:art, thirdOf:thirdOf, fromScreen:fromScreen, toScreen:toScreen, kindOf:kindOf, read:read, write:write, metres:function(y){ return Math.round(cl(y)*LEN/100); }};
+  var api={koLanding:landing, koFull:koFull, koChart:koChart, koSrc:koSrc, toSrc:toSrc, srcSpot:srcSpot, LEN:LEN, WID:WID, L45:L45, F45:F45, art:art, thirdOf:thirdOf, fromScreen:fromScreen, toScreen:toScreen, kindOf:kindOf, read:read, write:write, metres:function(y){ return Math.round(cl(y)*LEN/100); }};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   root.cohFullPitch=api;
 })(typeof window!=='undefined'?window:globalThis);

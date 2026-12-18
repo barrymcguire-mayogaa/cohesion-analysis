@@ -756,6 +756,7 @@ body.crfit .crsv{flex:1;min-height:0;}
             <div class="tlrb" id="buildRowsBtn" style="display:none;" onclick="crBuildRows()" title="Build rows — for a game that holds its shot sources only as a label on each shot (a Gaelic Insights file) and has no ATTACKS rows: writes the SCORE / SHOT SOURCE rows from those labels, and an ATTACKS row for every possession that ended in a shot or was lost in the attacking third. The list first; one Undo; nothing saved until you Save.">✚ Build rows</div>
             <div class="tlrb" id="srcStretchBtn" style="display:none;" onclick="crSrcStretch()" title="Stretch sources — a SCORE / SHOT SOURCE row sitting on its shot's own window (a single event) goes back to the start of the Team Possession that covers the shot, so it runs the full length like a possession. You see the list first; a source that already starts before its shot is left alone.">⇤ Stretch sources</div>
             <div class="tlrb" id="koLineBtn" style="display:none;" onclick="crKlAll()" title="Line up kickouts — every located kickout in this game: the SCORE / SHOT SOURCE row that came from it gets the kickout's landing as its spot and starts at the kickout; a lost kickout's TOs row gets the landing, its third and the kickout's time, and is made when it is missing. You see the list first and tick what to change; one Undo takes it all back.">🥅⇄ Line up kickouts</div>
+            <div class="tlrb" id="toLineBtn" style="display:none;" onclick="crTlAll()" title="Line up turnovers — every SCORE / SHOT SOURCE row that says FORCED or UNFORCED TURNOVER and is paired with the other team's turnover (no other kickout or turnover between them): it gets the turnover's spot as where possession was won and starts at the turnover; its end stays at its shot. Rows that cannot be paired are listed and left alone. You see the list first and tick what to change; one Undo takes it all back.">⇄ Line up turnovers</div>
             <div class="tlrb" id="locBtn" style="display:none;" onclick="crLocToggle()" title="Locate — step through every shot or kickout with no pitch location, and every turnover with no third (Alt+← → ↓ ↑)">📍 Locate</div>
             <div class="tlrb" id="lcBtn" onclick="crLCToggle()" title="Label check — do all the events in a row have a label? Required-label rules (Cmd/Ctrl+Shift+L)">✓ Labels</div>
             <div class="tlzwrap" id="tlZoomWrap" style="display:none;">
@@ -6762,7 +6763,7 @@ function crStepPitchClick(ev){
 }
 function crStepLoc(px, vy){
   const st=crStep&&crStep.steps[crStep.i], row=crStep&&crStep.row; if(!st||!row) return;
-  if(st.kind==='to'||st.kind==='src'){ const d=crFullApply(row, px, vy); if(d==null) return; crStepAfter('📍 '+d); crStepNext(); return; }
+  if(st.kind==='to'||st.kind==='src'){ const d=crFullApply(row, px, vy); if(d==null) return; crStepAfter('📍 '+d); crStepNext(); if(st.kind==='to') crTlOffer(row); return; }
   if(st.kind==='ko'&&crKoFullOn()){ const left=crFullLeft(row); if(left==null) return;   // 🥅 the full pitch, as on the video → the chart's own pair
     const c=crKoFromScreen(px, vy, left), d=crApplyLocToRow(row, 'ko', c.x, c.y); crSyncKoTOLoc(row); crStepAfter('📍 '+d); crStepNext(); crKlOffer(row); return; }
   const py=st.kind==='ko'?Math.round(koViewToLabel(vy)*10)/10:vy;
@@ -10107,7 +10108,8 @@ function saveEvent(){
   const st=document.getElementById('epStatus'); if(st){ st.className='status ok'; st.textContent=(_tf&&_tf.made?'Tackle saved. This is the FOUL row made for it — set its Foul Areas and save. ':'')+'Queued ✓ — saved to Cohesion when you close the session'; }
   crKprSubCheck(e);                               // a SUB that takes off the keeper in goal asks about the new keeper
   crAlignOffer(e, _alPrev);                       // moved in time: the rows at its old time — move them too?
-  if(crKlIsKo(e)){ const a=crKlLanding(_alPrev), b=crKlLanding(e); if(b&&!crKlSame(a, b)) crKlOffer(e); else crKlBtnSync(); }   // 🥅⇄ its landing was set or moved: its source and its turnover
+  if(crKlIsKo(e)){ const a=crKlLanding(_alPrev), b=crKlLanding(e); if(b&&!crKlSame(a, b)) crKlOffer(e); else crKlBtnSync(); }
+  else if(crTlIsTo(e)){ const a=crFP().read(_alPrev), b=crFP().read(e); if(b&&!crKlSame(a, b)) crTlOffer(e); else crKlBtnSync(); }   // ⇄ a turnover's spot was set or moved: the sources that came from it   // 🥅⇄ its landing was set or moved: its source and its turnover
 }
 
 // ── Shot outcome companions ──────────────────────────────────
@@ -10447,15 +10449,15 @@ function crKlDlg(items, o){
   ov.innerHTML=`<div style="background:var(--panel);color:var(--t1);border:1px solid var(--border);border-radius:14px;padding:20px;width:min(620px,92vw);max-height:84vh;display:flex;flex-direction:column;font-family:Barlow,sans-serif;">
     <div style="font:800 16px 'Barlow Condensed',sans-serif;letter-spacing:.5px;margin-bottom:4px;">${esc(o.title)}</div>
     <div style="font-size:12.5px;color:var(--t2);margin-bottom:10px;">${o.note}</div>
-    <div id="klList" style="overflow:auto;min-height:0;">${items.map((it,i)=>crKlRowHtml(it, i, !!o.all)).join('')}</div>
+    <div id="klList" style="overflow:auto;min-height:0;">${items.map((it,i)=>(o.row||crKlRowHtml)(it, i, !!o.all)).join('')}${o.extra||''}</div>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
       <button class="cbtn" id="klNo">${esc(o.no)}</button>
-      <button class="cbtn" id="klGo" style="border-color:var(--accent);color:var(--accent);">🥅⇄ Change ticked</button>
+      <button class="cbtn" id="klGo" style="border-color:var(--accent);color:var(--accent);${items.length?'':'display:none;'}">${o.go||'🥅⇄ Change ticked'}</button>
     </div></div>`;
   ov.addEventListener('click', e=>{ if(e.target===ov) ov.remove(); });
   document.body.appendChild(ov);
   ov.querySelector('#klNo').onclick=()=>ov.remove();
-  ov.querySelector('#klGo').onclick=()=>{ const on=[...ov.querySelectorAll('[data-kl]')].filter(c=>c.checked).map(c=>items[+c.dataset.kl]); ov.remove(); crKlApply(on); };
+  ov.querySelector('#klGo').onclick=()=>{ const on=[...ov.querySelectorAll('[data-kl]')].filter(c=>c.checked).map(c=>items[+c.dataset.kl]); ov.remove(); (o.apply||crKlApply)(on); };
 }
 // a kickout's landing was just set or moved: its rows, when anything would change
 function crKlOffer(ko){
@@ -10469,12 +10471,96 @@ function crKlBtnSync(){
   const b=document.getElementById('koLineBtn'); if(!b) return;
   let n=0; try{ n=GAME&&crFP()?crKlPlanAll().length:0; }catch(_){ n=0; }
   b.style.display=n?'':'none'; b.textContent='🥅⇄ Line up kickouts ('+n+')';
+  crTlBtnSync();
 }
 function crKlAll(){
   const items=crKlPlanAll(); if(!items.length){ crKlBtnSync(); return; }
   const kos=new Set(items.map(i=>i.ko)).size;
   crKlDlg(items, {all:true, title:'Line up the sources and turnovers of '+kos+' kickout'+(kos===1?'':'s')+'?', no:'Cancel',
     note:items.length+' row'+(items.length===1?'':'s')+' would change. A source row takes its kickout’s landing as where possession was won and starts at the kickout; a lost kickout’s TOs row takes the landing, its third and the kickout’s time, and is made where the game has none. A row that already has a spot of its own and nothing else to change starts unticked. Nothing is saved until you Save; one Undo takes it all back.'});
+}
+// ── ⇄ A TURNOVER AND THE SOURCES THAT CAME FROM IT (Barry, 18 Dec 2026) — as a kickout and its rows above ──────────────
+// A SCORE / SHOT SOURCE row that says FORCED / UNFORCED TURNOVER, PAIRED with the other team's TOs row
+// (cohFullPitch.toSrc: its last turnover before the row, and no other kickout or turnover between the two): the
+// turnover's spot is WRITTEN as the row's spot (X-Source / Y-Source, seen from the shooting team's end) and the row
+// STARTS at the turnover — its end stays at its shot. Asked when a turnover's spot is set or moved (Change ticked /
+// Only the turnover); ⇄ Line up turnovers does the whole game: one list, one Undo.
+// Barry's rulings: a row that is not paired is LISTED and left alone; a row whose type differs from its turnover's
+// (FORCED v UNFORCED) is MARKED and neither is changed; a missing turnover is never made.
+function crTlIsTo(e){ return !!(e&&e.team&&!e.playerRow&&crFP()&&cohFullPitch.kindOf(e)==='to'); }
+// every turnover source once → {M: Map(turnover → [{r, k}]) of the paired ones, loose: [{r, k}] the rest}
+function crTlMap(){ const M=new Map(), loose=[]; if(!crFP()||!cohFullPitch.toSrc||!GAME) return {M, loose};
+  EVENTS.forEach(r=>{ if(r.playerRow||cohFullPitch.kindOf(r)!=='src') return; let k=null;
+    try{ k=cohFullPitch.toSrc(r, EVENTS, GAME); }catch(_){ k=null; }
+    if(!k) return; if(!k.paired){ loose.push({r, k}); return; }
+    if(!M.has(k.to)) M.set(k.to, []); M.get(k.to).push({r, k}); });
+  return {M, loose}; }
+// what would change for ONE turnover → [{to, x, spot|null, t|null, own, differs, type}]
+function crTlPlan(to, M){
+  const out=[]; if(!GAME||!crTlIsTo(to)) return out;
+  const pos=crAlPos(to);
+  ((M||crTlMap().M).get(to)||[]).forEach(({r, k})=>{
+    const cur=cohFullPitch.read(r), spot=k.spot&&!crKlSame(cur, k.spot)?k.spot:null, d=crAlPos(r)-pos, t=(Math.abs(d)>=CR_KL_T&&crAlEnd(r)-pos>=1)?pos:null;
+    if(spot||t!=null) out.push({to, x:r, spot, t, own:!!cur, differs:k.differs, type:k.type}); });
+  return out;
+}
+function crTlPlanAll(D){ D=D||crTlMap(); let out=[]; D.M.forEach((_, to)=>{ out=out.concat(crTlPlan(to, D.M)); }); return out.sort((a,b)=>crAlPos(a.x)-crAlPos(b.x)); }
+function crTlApply(items){
+  if(!items||!items.length) return 0;
+  const H=crAlUp(GAME.homeTeam), snaps=[], r3=v=>Math.round(v*1000)/1000;
+  items.forEach(it=>{ const x=it.x; if(!x||!EVENTS.includes(x)) return;
+    snaps.push({id:x._rowId, data:crClone(x)}); x.labels=x.labels||{};
+    if(it.spot) cohFullPitch.write(x.labels, 'src', it.spot.x, it.spot.y, crAlUp(x.team)!==H, crGN);
+    if(it.t!=null){ const d=crAlPos(x)-it.t; x.driveT=it.t; if(x.start!=null) x.start=Math.max(0, r3(x.start-d)); }   // it starts at the turnover; its end stays at its shot
+    if(!x._new) x._dirty=true; });
+  const n=snaps.length; if(!n) return 0;
+  const one=new Set(items.map(i=>i.to)).size===1;
+  undoStack.push({type:'merge', rowIds:[], snaps, dels:[], label:'line up '+n+' source row'+(n===1?'':'s')+' with '+(one?'the turnover':'their turnovers')});
+  EVENTS.sort((a,b)=>(a.driveT??0)-(b.driveT??0)||(a.start??0)-(b.start??0));
+  if(draft&&activeId!=null&&snaps.some(q=>String(q.id)===String(activeId))&&!(typeof isDirty==='function'&&isDirty())){ draft=null; pick(activeId); }
+  refreshDatalists(); crBackup(); crUpdatePending(); renderList(); crKlBtnSync();
+  const f=document.getElementById('codeFlash'); if(f) f.textContent='⇄ '+n+' source row'+(n===1?'':'s')+' lined up with '+(one?'the turnover':'their turnovers')+' — Save to keep, Undo to take back.';
+  return n;
+}
+const crTlDiff=(it)=>it.differs?' <span style="color:var(--orange);">⚠ the row says '+esc(typeof cohSrcRowValue==='function'?cohSrcRowValue(it.x)||'':'')+', the turnover is '+esc(it.type)+' — neither is changed</span>':'';
+function crTlRowHtml(it, i, all){
+  const to=it.to, T=crTeamNice(crAlUp(it.x.team)), m=it.spot?cohFullPitch.metres(it.spot.y):null, bits=[];
+  if(it.spot) bits.push('spot → <b>'+m+' m</b> from '+esc(T)+'’s goal'+(it.own?' <span style="color:var(--orange);">(it has a spot of its own now)</span>':''));
+  if(it.t!=null) bits.push('starts '+fmt(crAlPos(it.x))+' → <b>'+fmt(it.t)+'</b> (ends '+fmt(crAlEnd(it.x))+', as now)');
+  const tick=!(all&&it.own&&it.spot&&it.t==null);   // the whole-game list: a row with its own spot and nothing else to change starts unticked (it may have been placed by hand)
+  return `<label style="display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--border);cursor:pointer;"><input type="checkbox" data-kl="${i}"${tick?' checked':''} style="margin-top:3px;">`
+    +`<span style="flex:1;min-width:0;"><b>${esc(it.x.code||'')} <span style="color:var(--t3);font-size:11px;">its source · ${fmt(crAlPos(it.x))}</span></b>${all?' <span style="color:var(--t3);font-size:11px;">← '+esc(to.code||'')+' '+fmt(crAlPos(to))+'</span>':''}<br><span style="font-size:12px;color:var(--t2);">${bits.join(' · ')}${crTlDiff(it)}</span></span></label>`;
+}
+// the rows that are NOT changed, for the whole-game list: not paired, or paired with a type that differs and nothing to change
+function crTlNotes(D, items){
+  const inList=new Set(items.map(i=>i.x)), diff=[]; D.M.forEach(L=>L.forEach(({r, k})=>{ if(k.differs&&!inList.has(r)) diff.push({x:r, to:k.to, differs:true, type:k.type}); }));
+  const line=(r, why)=>'<div style="padding:5px 0;border-bottom:1px solid var(--border);font-size:12px;color:var(--t2);"><b style="color:var(--t1);">'+esc(r.code||'')+'</b> '+fmt(crAlPos(r))+' — '+why+'</div>';
+  let h='';
+  if(D.loose.length) h+='<div style="font:800 12px \'Barlow Condensed\',sans-serif;letter-spacing:.06em;color:var(--t3);margin:14px 0 2px;">NOT PAIRED — LEFT ALONE ('+D.loose.length+')</div>'
+    +D.loose.slice().sort((a,b)=>crAlPos(a.r)-crAlPos(b.r)).map(({r, k})=>line(r, k.why==='none'?'no turnover by '+esc(crTeamNice(crAlUp(r.team)===crAlUp(GAME.homeTeam)?crAlUp(GAME.awayTeam):crAlUp(GAME.homeTeam)))+' found before it':'another kickout or turnover lies between it and '+esc(k.to.code||'the turnover')+' at '+fmt(crAlPos(k.to)))).join('');
+  if(diff.length) h+='<div style="font:800 12px \'Barlow Condensed\',sans-serif;letter-spacing:.06em;color:var(--t3);margin:14px 0 2px;">TYPE DIFFERS ('+diff.length+')</div>'+diff.map(it=>line(it.x, crTlDiff(it).replace(/^ /,''))).join('');
+  return {html:h, n:D.loose.length+diff.length};
+}
+// a turnover's spot was just set or moved: the sources that came from it, when anything would change
+function crTlOffer(to){
+  crKlBtnSync();
+  let items=[]; try{ items=crTlPlan(to); }catch(_){ items=[]; }
+  if(!items.length) return;
+  crKlDlg(items, {row:crTlRowHtml, apply:crTlApply, go:'⇄ Change ticked', title:(to.code||'Turnover')+' at '+fmt(crAlPos(to))+' — line up its source too?', no:'Only the turnover',
+    note:'The turnover’s spot is set. '+(items.length===1?'This source row came':'These source rows came')+' from it. Ticked rows are changed; untick any that should stay. A source row takes the spot as where possession was won and starts at the turnover (its end stays at its shot). One Undo takes it back.'});
+}
+function crTlBtnSync(){
+  const b=document.getElementById('toLineBtn'); if(!b) return;
+  let n=0, m=0; try{ if(GAME&&crFP()&&cohFullPitch.toSrc){ const D=crTlMap(), items=crTlPlanAll(D); n=items.length; m=crTlNotes(D, items).n; } }catch(_){ n=0; m=0; }
+  b.style.display=(n||m)?'':'none'; b.textContent=n?'⇄ Line up turnovers ('+n+')':'⇄ Turnover sources to check ('+m+')';
+}
+function crTlAll(){
+  const D=crTlMap(), items=crTlPlanAll(D), N=crTlNotes(D, items); if(!items.length&&!N.n){ crKlBtnSync(); return; }
+  const tos=new Set(items.map(i=>i.to)).size;
+  crKlDlg(items, {all:true, row:crTlRowHtml, apply:crTlApply, go:'⇄ Change ticked', extra:N.html, no:items.length?'Cancel':'Close',
+    title:items.length?'Line up the sources of '+tos+' turnover'+(tos===1?'':'s')+'?':'Turnover sources to check',
+    note:items.length?items.length+' source row'+(items.length===1?'':'s')+' would change. Each takes its turnover’s spot as where possession was won and starts at the turnover; its end stays at its shot. A row is paired with the other team’s last turnover before it only when no other kickout or turnover lies between them. A row that already has a spot of its own and nothing else to change starts unticked. Nothing is saved until you Save; one Undo takes it all back.'
+      :'Nothing to change. These turnover-sourced rows could not be lined up for you — tag or fix the turnover, then look again.'});
 }
 // Turnover outcomes: losing possession to a FREE AGAINST means the team in
 // possession fouled — log their FOUL on the turnover's window (deleted with
