@@ -47,7 +47,12 @@
   function xhtml(html){ var d=document.implementation.createHTMLDocument(''), X=new XMLSerializer(); d.body.innerHTML=html; return [].map.call(d.body.childNodes, function(n){ return X.serializeToString(n); }).join(''); }
   function xesc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
   async function draw(inner, w, h, scale){ scale=scale||1;
-    var svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+Math.round(w*scale)+'" height="'+Math.round(h*scale)+'" viewBox="0 0 '+w+' '+h+'"><foreignObject x="0" y="0" width="'+w+'" height="'+h+'">'+inner+'</foreignObject></svg>';
+    // The enlargement is done INSIDE the page (a scaled wrapper), not by the SVG's viewBox: Safari does not apply a viewBox to
+    // positioned or clipped HTML in a foreignObject, so the page was drawn at its small size in the top-left quarter of the sheet
+    // (Barry's PDF of 21 Dec 2026). Checked in Safari's engine and in Chrome.
+    var SW=Math.round(w*scale), SH=Math.round(h*scale);
+    var svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+SW+'" height="'+SH+'"><foreignObject x="0" y="0" width="'+SW+'" height="'+SH+'">'
+      +(scale===1?inner:'<div xmlns="http://www.w3.org/1999/xhtml" style="width:'+w+'px;height:'+h+'px;overflow:hidden;transform:scale('+scale+');transform-origin:0 0">'+inner+'</div>')+'</foreignObject></svg>';
     var img=new Image(); img.decoding='sync';
     await new Promise(function(res, rej){ img.onload=res; img.onerror=function(){ rej(new Error('This browser could not draw the page')); }; img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg); });
     try{ if(img.decode) await img.decode(); }catch(_){ }
