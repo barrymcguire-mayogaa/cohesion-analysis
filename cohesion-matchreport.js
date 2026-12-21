@@ -106,12 +106,11 @@
   function toPanel(S, cls){ var FP=root.cohFullPitch, by=S.s.toBy, n=S.s.turnovers; if(!n) return '';
     var spots=S.tos.filter(function(t){ return t.x!=null; }), dots='';
     if(FP) spots.forEach(function(t){ var p=FP.toScreen(t.x, t.y, false); dots+='<circle cx="'+(p.sx*FP.LEN/100).toFixed(1)+'" cy="'+(p.sy*FP.WID/100).toFixed(1)+'" r="1.7" fill="#fff" stroke="#111" stroke-width=".5"/>'; });
-    var num=function(x, v, l){ return '<text x="'+x+'" y="'+(FP.WID/2+5)+'" text-anchor="middle" font-size="19" font-weight="800" fill="#fff" font-family="Barlow Condensed,sans-serif" stroke="rgba(0,0,0,.55)" stroke-width=".9" paint-order="stroke">'+v+'</text>'
-      +'<text x="'+x+'" y="'+(FP.WID-5)+'" text-anchor="middle" font-size="5" font-weight="800" fill="#fff" stroke="rgba(0,0,0,.55)" stroke-width=".5" paint-order="stroke" font-family="Barlow Condensed,sans-serif" letter-spacing=".3">'+l+'</text>'; };
-    var pitch=FP?'<div class="mr-map full"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+FP.LEN+' '+FP.WID+'">'+FP.art({thirds:true})+num(22.5, by.def, 'OWN THIRD')+num(FP.LEN/2, by.mid, 'MIDDLE')+num(FP.LEN-22.5, by.att, 'ATTACKING THIRD')+dots
+    var pitch=FP?'<div class="mr-map full"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+FP.LEN+' '+FP.WID+'">'+FP.art({thirds:true})+dots
       +'<text x="'+(FP.LEN/2)+'" y="7" text-anchor="middle" font-size="5.6" font-weight="800" fill="#fff" stroke="rgba(0,0,0,.55)" stroke-width=".5" paint-order="stroke" font-family="Barlow Condensed,sans-serif" letter-spacing=".5">'+esc(S.team)+' ATTACK ▶</text></svg></div>':'';
     var list=Object.keys(S.toBy).sort(function(a, b){ return S.toBy[b]-S.toBy[a]; }).map(function(k){ return '<div class="mr-li"><span>'+esc(TO_NAME[k]||nice(k))+'</span><b>'+S.toBy[k]+'</b></div>'; }).join('');
     return panel('Where '+esc(S.name)+' lost the ball <em>'+n+' turnover'+(n===1?'':'s')+'</em>', '<div class="mr-towrap"><div class="mr-tomain">'+pitch
+      +(FP?'<div class="mr-thirds"><span><b>'+by.def+'</b>Own third</span><span><b>'+by.mid+'</b>Middle</span><span><b>'+by.att+'</b>Attacking third</span></div>':'')
       +'<p class="mr-note">'+(S.cost.shots?'From these the other team had <b>'+S.cost.shots+'</b> shot'+(S.cost.shots===1?'':'s')+' and scored <b>'+S.cost.pts+'</b> pt'+(S.cost.pts===1?'':'s')+'. ':'')
       +(spots.length?spots.length+' of '+n+' have a spot on the pitch (white dots).':'This game’s turnovers carry a third, not a spot on the pitch.')+'</p></div>'
       +'<div class="mr-toside">'+list+(by.none?'<div class="mr-li dim"><span>No third tagged</span><b>'+by.none+'</b></div>':'')+'</div></div>', {team:cls}); }
@@ -290,6 +289,8 @@
     // NOTHING CUT OFF (21 Dec 2026, Mayo v Dublin: 9 turnover reasons and 7 score sources pushed the side columns 85 px past the page,
     // so the last score source and the second line of two notes were lost). The turnover note sits under the pitch, where there was
     // empty space; long lists are set closer; the line under the page title may run to two lines without touching the rule.
+    // the totals for each third sit UNDER the pitch, each under its own third (Barry, 21 Dec 2026) — on the pitch they hid the dots
+    '.mr-thirds{display:grid;grid-template-columns:45fr 55fr 45fr;gap:4px;margin-top:-3px}.mr-thirds span{background:#1b2230;border-radius:5px;padding:2px 4px;display:flex;align-items:center;justify-content:center;gap:7px;font:600 13.5px Barlow,sans-serif;color:#dfe5ee;white-space:nowrap}.mr-thirds b{font:800 22px "Barlow Condensed",sans-serif;color:#fff}',
     '.mr-tomain{display:flex;flex-direction:column;gap:8px;min-width:0}.mr-toside:has(> :nth-child(8)) .mr-li{padding-top:2px;padding-bottom:2px;margin-bottom:3px}',
     '.mr-body:has(> .mr-src:nth-child(6)){gap:3px}.mr-ht small{margin-top:3px;font:600 17.5px "Barlow Condensed",sans-serif;letter-spacing:.35px;line-height:1.08}.mr-ht{min-width:0}',
     '.mr-spl{flex:1;min-height:0;background:#262626;border-radius:10px;overflow:hidden;padding:6px}.mr-spl img{width:100%;height:100%;object-fit:contain;display:block}'
