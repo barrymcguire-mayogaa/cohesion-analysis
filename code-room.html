@@ -748,6 +748,7 @@ body.crfit .crsv{flex:1;min-height:0;}
             <div class="tlrb" id="giCarryBtn" style="display:none;" onclick="crGiCarryOpen()" title="Copy locations from originals / fix thirds — this game has converted shots / kickouts whose ORIGINAL Gaelic Insights rows carry a location or details (zone, leg, side, pressure …) the converted rows lack, or turnover / foul rows whose third was written by a rule since corrected (a Gaelic Insights turnover with no zone; a medium or long kickout lost read as the attacking third). Preview each one, then apply the ticked ones; nothing is removed from the originals">📍 Copy locations from originals</div>
             <div class="tlrb" id="koFixBtn" style="display:none;" onclick="crKoFixOpen()" title="Kickout chart scale — this game has kickouts that look saved on the old (pre-13 Sep 2026) kickout chart. Preview every kickout with its evidence, then convert the ticked ones to the current scale">⇅ Kickout scale</div>
             <div class="tlrb" id="ptagBtn" style="display:none;" onclick="crPTagOpen()" title="Player numbers → names — this game has events that name a player only by jersey number (P13, as a GIU file does) and the team sheet now has a player at that number. Preview, tick, replace; a number with no player on the sheet stays">#</div>
+            <div class="tlrb" id="halfFixBtn" style="display:none;" onclick="crHalfFixOpen()" title="Fix halves — this game has tags saved under an earlier half than the one they sit in on the video (tagged with the period button still on the earlier half). Lists them and moves them to the right half; only the half changes, and Undo reverses it.">◐ Fix halves</div>
             <div class="tlrb" id="etFixBtn" style="display:none;" onclick="crEtFixOpen()" title="Mark extra time — this game went to extra time but every event after half-time is saved as 2nd Half (a Tracker game uploaded before 12 Oct 2026). Preview the period starts and the events that move to ET 1st Half / ET 2nd Half with their new ET clock, then apply: the saved game is corrected without uploading again. Only the period and the game clock change; queued, one Undo; nothing is saved until you close the session">⏱</div>
             <div class="tlrb" id="koDupBtn" style="display:none;" onclick="crKoDupOpen()" title="Duplicate kickouts — this game has two kickouts by the same team in the same half within 20 seconds of each other: most likely the same kickout twice (until 11 Oct 2026 “Merge XML” could bring a kickout in a second time). Preview each pair with what would be kept, copied and removed; a row brought in by a merge is proposed, two of the game’s own rows are left for you to check on the video. Queued, one Undo; nothing is saved until you close the session">⚠</div>
             <div class="tlrb" id="autoSrcBtn" style="display:none;" onclick="crASToggle()" title="Auto-tag sources — every shot with no SCORE SOURCE / SHOT SOURCE row gets one from the shooting team&rsquo;s TEAM POSSESSION that contains it (where that possession came from, by the same rule as Analysis &rsaquo; Productivity by source). Clear ones are tagged in one go after a summary; the rest are listed for you to pick on the video. Rows already there are never changed. Queued, one Undo; nothing is saved until you close the session">⇢ Auto-tag sources</div>
@@ -1650,7 +1651,7 @@ function renderList(){
     if(!crLCPass(e)) return false;              // Label check: "Show only missing"
     return true;
   });
-  crGiBtnSync(); crLocBtnSync(); crKlBtnSync(); crKoFixBtnSync(); crPTagBtnSync(); crKoDupBtnSync(); crEtFixBtnSync(); crASBtnSync(); crSideBtnSync(); crSrcStretchBtnSync(); crBuildRowsBtnSync();
+  crGiBtnSync(); crLocBtnSync(); crKlBtnSync(); crKoFixBtnSync(); crPTagBtnSync(); crKoDupBtnSync(); crEtFixBtnSync(); crHalfFixBtnSync(); crASBtnSync(); crSideBtnSync(); crSrcStretchBtnSync(); crBuildRowsBtnSync();
   const fb=document.getElementById('flagBtn');
   if(fb){ const nf=EVENTS.filter(crIsFlagged).length;
     fb.style.display=(nf||crFlagOnly)?'':'none'; fb.textContent='⚑ '+nf;
@@ -4756,6 +4757,42 @@ function crTiNextPeriod(code, t){
   const len=(i<2?((typeof COH_HALF_MIN!=='undefined'&&COH_HALF_MIN[lvl])||30):((typeof COH_ET_MIN!=='undefined'&&COH_ET_MIN)||10))*60;   // cohesion-periods.js
   return t>=start+len?CR_PERIODS[i+1]:null;
 }
+// ── The half a tag belongs to, from WHERE IT IS ON THE VIDEO (21 Dec 2026) ─────────────────────────────────────────────
+// The period buttons start on "1st Half" each time a game is opened, and a tag took its half from the button alone — so
+// 2nd-half tags added in a later sitting were saved as 1st Half (Mayo v Dublin, 20 Dec 2026: 20 tackles landed in the 1st
+// half's added time on the report). A period that has been tagged has a known start: its first tag that two more of its
+// tags follow within two minutes (so one stray row — a hop ball in added time that the throw-in rule took for the restart
+// — is not a start). A tag at or after the start of a LATER period than the button's belongs to that later period; a tag
+// before the start of the button's own period belongs to the period before it. The button moves with it, so it shows.
+// A period nothing has been tagged in yet has no start, so the buttons (and the throw-in rule above) still open it.
+// A period button PRESSED in this sitting is the tagger's own choice and is kept (codeMode.periodBy='user') until the
+// throw-in rule next moves the period on or another game is opened.
+function crPeriodStarts(){ const st={}, tOf=e=>(e.driveT??e.start)??0;
+  CR_PERIODS.forEach(p=>{ const ts=EVENTS.filter(e=>e&&e.half===p).map(tOf).sort((a,b)=>a-b);
+    for(let i=0;i+2<ts.length;i++){ if(ts[i+2]-ts[i]<=120){ st[p]=ts[i]; break; } } });
+  return st; }
+function crPeriodAt(t, period, st){ st=st||crPeriodStarts(); let i=CR_PERIODS.indexOf(period); if(i<0) return period;
+  for(let j=CR_PERIODS.length-1;j>i;j--){ const s=st[CR_PERIODS[j]]; if(s!=null&&t>=s) return CR_PERIODS[j]; }
+  while(i>0&&st[CR_PERIODS[i]]!=null&&t<st[CR_PERIODS[i]]-10&&st[CR_PERIODS[i-1]]!=null) i--;
+  return CR_PERIODS[i]; }
+function crPeriodFollow(t){ if(codeMode.periodBy==='user'&&codeMode.periodGame===(GAME&&GAME.id)) return codeMode.period; const p=crPeriodAt(t, codeMode.period); if(p!==codeMode.period){ codeMode.period=p; crPeriodBtns(); } return p; }
+// Saved tags whose half the video contradicts: stored under an EARLIER period than the one their time falls in. Only tags
+// with no game clock of their own (made in the Code Room) — a file's rows keep the period their file gave them.
+function crHalfFixFind(){ if(!GAME||!EVENTS.length) return []; const st=crPeriodStarts(), tOf=e=>(e.driveT??e.start)??0, out=[];
+  EVENTS.forEach(e=>{ if(!e||e.gameTime||CR_PERIODS.indexOf(e.half)<0||/THROW.?IN$/i.test(String(e.code||''))) return; const i=CR_PERIODS.indexOf(e.half); let to=e.half;
+    for(let j=CR_PERIODS.length-1;j>i;j--){ const s=st[CR_PERIODS[j]]; if(s!=null&&tOf(e)>=s){ to=CR_PERIODS[j]; break; } }
+    if(to!==e.half) out.push({e, to}); });
+  return out; }
+function crHalfFixBtnSync(){ const b=document.getElementById('halfFixBtn'); if(!b) return; const n=crHalfFixFind().length;
+  b.style.display=n?'':'none'; b.textContent='◐ Fix halves ('+n+')'; }
+function crHalfFixOpen(){ const F=crHalfFixFind(); if(!F.length){ crHalfFixBtnSync(); return; }
+  const by={}; F.forEach(x=>{ const k=x.e.half+' → '+x.to; (by[k]=by[k]||{}); const c=String(x.e.code||''); by[k][c]=(by[k][c]||0)+1; });
+  const lines=Object.keys(by).map(k=>k+':\n'+Object.keys(by[k]).sort().map(c=>'   '+by[k][c]+' × '+c).join('\n')).join('\n\n');
+  if(!confirm(F.length+' tag'+(F.length===1?' is':'s are')+' saved under an earlier half than the one '+(F.length===1?'it sits':'they sit')+' in on the video (the period button was on the earlier half when '+(F.length===1?'it was':'they were')+' tagged).\n\n'+lines+'\n\nOnly the half changes — times, codes, labels and players stay as they are. Undo reverses it in one step; nothing is saved until you save.\n\nMove '+(F.length===1?'it':'them')+' to the right half?')) return;
+  const snaps=[]; F.forEach(x=>{ snaps.push({id:x.e._rowId, data:crClone(x.e)}); x.e.half=x.to; if(!x.e._new) x.e._dirty=true; });
+  undoStack.push({type:'merge', rowIds:[], snaps, dels:[]});
+  crBackup(); crUpdatePending(); renderList(); crHalfFixBtnSync();
+  if(typeof crMgStatus==='function') crMgStatus('Halves fixed ✓ '+F.length+' tag'+(F.length===1?'':'s')+' moved to the right half — Undo puts '+(F.length===1?'it':'them')+' back'); }
 function crPeriodBtns(){
   const el=document.getElementById('codePeriods'); if(!el) return;
   el.innerHTML=CR_PERIODS.map(p=>`<button class="cbtn ${codeMode.period===p?'on':''}" onclick="codeSetPeriod('${_cq(p)}')">${esc(p)}</button>`).join('');
@@ -6314,7 +6351,7 @@ async function codeAddCode(){
     ? '✓ '+n+' added as a DURATION event — press to start, press again to stop.'
     : '✓ '+n+' added — each press tags an instant clip.';
 }
-function codeSetPeriod(p){ codeMode.period=p; buildCodePanel(); }
+function codeSetPeriod(p){ codeMode.period=p; codeMode.periodBy='user'; codeMode.periodGame=GAME&&GAME.id; buildCodePanel(); }
 function codeSetTeam(t){ codeMode.team=t; codeMode.player=''; buildCodePanel(); }
 // ] (or Cmd/Ctrl+]) flips the tagging team without touching the mouse.
 function codeSwitchTeam(){
@@ -6411,7 +6448,8 @@ function codeTag(baseCode, opts){
   const lead=(_ov.lead!=null?_ov.lead:codeMode.lead)||0, lag=(_ov.lag!=null?_ov.lag:codeMode.lag)||0;
   const clipStart=Math.max(0, now-lead), clipEnd=now+lag;
   const _tiNext=crTiNextPeriod(code, clipStart);   // a throw-in a full period on starts the next period (2nd half, ET1, ET2)
-  if(_tiNext){ codeMode.period=_tiNext; crPeriodBtns(); }
+  if(_tiNext){ codeMode.period=_tiNext; codeMode.periodBy='auto'; crPeriodBtns(); }
+  else crPeriodFollow(clipStart);
   const labels={};
   // Armed detail labels, filtered to those applicable to this event's code.
   const applies=new Set((window.cohesionGroupsFor?window.cohesionGroupsFor(code):[]).map(g=>g.name));
@@ -6477,7 +6515,7 @@ function crDurToggle(baseCode){
     Object.entries(codeMode.labels||{}).forEach(([g,v])=>{ if(v&&applies.has(g)) labels[g]=v; });
     if(codeMode.player) labels[crPG(teamName)]=codeMode.player;
     const tmpId='tmp-'+(++crTmpCounter);
-    const row={ id:'manual-'+Date.now(), start, end, half:codeMode.period, code, team:teamName,
+    const row={ id:'manual-'+Date.now(), start, end, half:crPeriodFollow(start), code, team:teamName,
                 player:codeMode.player||'', outcome:'', subtype:'', category:catOf(code)||'Other',
                 driveT:start, labels, _manual:true, _rowId:tmpId, _new:true };
     crKprAutoFill(row);
@@ -6992,7 +7030,7 @@ function crPASave(quiet){
   const cur=crPA.cur; if(!cur) return null;
   crPA.cur=null;
   if(!cur.acts.length){ if(!quiet) crPASay('No action chosen for '+cur.name+' — nothing saved.'); else crPA.msg=''; return null; }
-  const row=crPARow(cur, codeMode.period); row._rowId='tmp-'+(++crTmpCounter);
+  const row=crPARow(cur, crPeriodFollow(Math.max(0, cur.t-CR_PA_LEAD))); row._rowId='tmp-'+(++crTmpCounter);
   EVENTS.push(row); crNoteTag(row);
   EVENTS.sort((a,b)=>(a.driveT??0)-(b.driveT??0)||(a.start??0)-(b.start??0));
   undoStack.push({type:'add', rowId:row._rowId});

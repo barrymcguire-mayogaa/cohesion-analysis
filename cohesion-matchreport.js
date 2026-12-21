@@ -100,7 +100,7 @@
       '<div class="mr-kowrap'+(M&&located?'':' nomap')+'">'+(M&&located?'<div class="mr-map ko">'+M.koSvg(S.kos).replace(/ id="[^"]*"/g,'')+'<div class="mr-key"><i class="dot" style="background:'+M.KO_WON+'"></i>kept<i class="dot" style="background:'+M.KO_LOST+'"></i>lost · kicking goal at the top</div></div>':'')
       +'<div class="mr-koside"><table class="mr-tbl"><tr><th></th><th>kept / taken</th><th></th></tr>'+row('Short', s.short)+row('Medium', s.medium)+row('Long', s.long)+'</table>'
       +'<div class="mr-wlh"><span>kept</span><span>lost</span></div>'+ty('Clean', 'clean')+ty('Break', 'break')+ty('Sideline', 'sideline')+ty('Free', 'free')
-      +(S.koFollow.shots?'<p class="mr-note">From the kickouts they kept: <b>'+S.koFollow.shots+'</b> shot'+(S.koFollow.shots===1?'':'s')+', <b>'+S.koFollow.scores+'</b> score'+(S.koFollow.scores===1?'':'s')+', <b>'+S.koFollow.pts+'</b> pts</p>':'')+'</div></div>', {team:cls}); }
+      +'</div></div>'+(S.koFollow.shots?'<p class="mr-note">From the kickouts they kept: <b>'+S.koFollow.shots+'</b> shot'+(S.koFollow.shots===1?'':'s')+', <b>'+S.koFollow.scores+'</b> score'+(S.koFollow.scores===1?'':'s')+', <b>'+S.koFollow.pts+'</b> pts</p>':''), {team:cls}); }
   // turnovers: where the ball was lost (thirds, on the full pitch — this team attacking left → right) and how
   var TO_NAME={'FORCED TURNOVER':'Forced','UNFORCED TURNOVER':'Unforced','KICKOUT LOST':'Kickout lost','SHOT ATTEMPT':'Shot attempt','FREE AGAINST':'Free against','HANDLING':'Handling'};
   function toPanel(S, cls){ var FP=root.cohFullPitch, by=S.s.toBy, n=S.s.turnovers; if(!n) return '';
@@ -111,10 +111,10 @@
     var pitch=FP?'<div class="mr-map full"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+FP.LEN+' '+FP.WID+'">'+FP.art({thirds:true})+num(22.5, by.def, 'OWN THIRD')+num(FP.LEN/2, by.mid, 'MIDDLE')+num(FP.LEN-22.5, by.att, 'ATTACKING THIRD')+dots
       +'<text x="'+(FP.LEN/2)+'" y="7" text-anchor="middle" font-size="5.6" font-weight="800" fill="#fff" stroke="rgba(0,0,0,.55)" stroke-width=".5" paint-order="stroke" font-family="Barlow Condensed,sans-serif" letter-spacing=".5">'+esc(S.team)+' ATTACK ▶</text></svg></div>':'';
     var list=Object.keys(S.toBy).sort(function(a, b){ return S.toBy[b]-S.toBy[a]; }).map(function(k){ return '<div class="mr-li"><span>'+esc(TO_NAME[k]||nice(k))+'</span><b>'+S.toBy[k]+'</b></div>'; }).join('');
-    return panel('Where '+esc(S.name)+' lost the ball <em>'+n+' turnover'+(n===1?'':'s')+'</em>', '<div class="mr-towrap">'+pitch+'<div class="mr-toside">'+list
-      +(by.none?'<div class="mr-li dim"><span>No third tagged</span><b>'+by.none+'</b></div>':'')+'</div></div>'
+    return panel('Where '+esc(S.name)+' lost the ball <em>'+n+' turnover'+(n===1?'':'s')+'</em>', '<div class="mr-towrap"><div class="mr-tomain">'+pitch
       +'<p class="mr-note">'+(S.cost.shots?'From these the other team had <b>'+S.cost.shots+'</b> shot'+(S.cost.shots===1?'':'s')+' and scored <b>'+S.cost.pts+'</b> pt'+(S.cost.pts===1?'':'s')+'. ':'')
-      +(spots.length?spots.length+' of '+n+' have a spot on the pitch (white dots).':'This game’s turnovers carry a third, not a spot on the pitch.')+'</p>', {team:cls}); }
+      +(spots.length?spots.length+' of '+n+' have a spot on the pitch (white dots).':'This game’s turnovers carry a third, not a spot on the pitch.')+'</p></div>'
+      +'<div class="mr-toside">'+list+(by.none?'<div class="mr-li dim"><span>No third tagged</span><b>'+by.none+'</b></div>':'')+'</div></div>', {team:cls}); }
   // where scores and shots came from: one row per source, both teams
   var SRC_ORDER=['OWN KICKOUT','OPP KICKOUT','FORCED TURNOVER','UNFORCED TURNOVER','BALL RECOVERED','FREE WON','THROW-IN'];
   var SRC_NAME={'OWN KICKOUT':'Own kickout','OPP KICKOUT':'Opposition kickout','FORCED TURNOVER':'Forced turnover','UNFORCED TURNOVER':'Unforced turnover','BALL RECOVERED':'Ball recovered','FREE WON':'Free won','THROW-IN':'Throw-in'};
@@ -287,6 +287,11 @@
     '.mr-types tr.hd td{font-size:13.5px;color:#cdd5e2}.mr-types td.x small{font-size:13.5px;color:#cdd5e2}.mr-types .dim{color:#93a0b6}',
     '.mr-src{grid-template-columns:150px 1fr 66px 62px}.mr-src b{text-align:center}.mr-src b small{font-size:13.5px;color:#cdd5e2}.mr-src .of{font-size:14px;color:#dfe5ee;text-align:center}',
     '.mr-ht small{color:#cdd5e2}.mr-hs .sc small,.mr-hs .v{color:#cdd5e2}.mr-foot{font-size:13.5px;color:#b7c0d0}',
+    // NOTHING CUT OFF (21 Dec 2026, Mayo v Dublin: 9 turnover reasons and 7 score sources pushed the side columns 85 px past the page,
+    // so the last score source and the second line of two notes were lost). The turnover note sits under the pitch, where there was
+    // empty space; long lists are set closer; the line under the page title may run to two lines without touching the rule.
+    '.mr-tomain{display:flex;flex-direction:column;gap:8px;min-width:0}.mr-toside:has(> :nth-child(8)) .mr-li{padding-top:2px;padding-bottom:2px;margin-bottom:3px}',
+    '.mr-body:has(> .mr-src:nth-child(6)){gap:3px}.mr-ht small{margin-top:3px;font:600 17.5px "Barlow Condensed",sans-serif;letter-spacing:.35px;line-height:1.08}.mr-ht{min-width:0}',
     '.mr-spl{flex:1;min-height:0;background:#262626;border-radius:10px;overflow:hidden;padding:6px}.mr-spl img{width:100%;height:100%;object-fit:contain;display:block}'
   ].join('\n'); }
 

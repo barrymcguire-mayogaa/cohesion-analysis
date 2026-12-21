@@ -14,7 +14,10 @@
  */
 (function(root){
   'use strict';
-  var W=1754, H=1240, SPL_W=1600, SPL_SCALE=1.6, SPL_FIT=.625;
+  // SHARPNESS (21 Dec 2026): a page is laid out 1754 × 1240 and drawn at PAGE_SCALE — 3508 × 2480, A4 at 300 dots per inch (it was
+  // drawn at 1, 150 dpi, and the splits page's small figures came out soft). The splits picture is taken wide enough (SPL_W × SPL_SCALE
+  // = 3520) that the page shows it at its own size or smaller instead of enlarging it.
+  var W=1754, H=1240, PAGE_SCALE=2, SPL_W=1600, SPL_SCALE=2.2, SPL_FIT=.625;
   var FONT_URLS=['https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700;800&display=swap'];
   var esc=function(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
   var sleep=function(ms){ return new Promise(function(r){ setTimeout(r, ms); }); };
@@ -52,7 +55,7 @@
     cx.drawImage(img, 0, 0); await sleep(60); cx.clearRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0);   // a second pass: pictures inside the page are sometimes not ready on the first
     cv.toDataURL('image/png').slice(0, 30);   // throws here, not later, if the browser will not let the picture be read
     return cv; }
-  async function drawPage(html, fonts){ return draw('<div xmlns="http://www.w3.org/1999/xhtml"><style>'+xesc(fonts+root.cohMatchReport.css())+'</style>'+xhtml(html)+'</div>', W, H, 1); }
+  async function drawPage(html, fonts){ return draw('<div xmlns="http://www.w3.org/1999/xhtml"><style>'+xesc(fonts+root.cohMatchReport.css())+'</style>'+xhtml(html)+'</div>', W, H, PAGE_SCALE); }
 
   // ── page 2: the coaches' dashboard SPLITS page, light look, from coach.html itself ───────────────────────────────
   // columns nothing was tagged for in this game are taken out (every split shows "–"), with the gap beside an emptied group
@@ -159,7 +162,7 @@
     try{
       if(a==='pdf'){ var NS=root.jspdf||{}; if(!NS.jsPDF){ say('PDF library not loaded — check your connection and reload.', true); return; }
         var doc=new NS.jsPDF({orientation:'landscape', unit:'mm', format:'a4', compress:true});
-        m.pages.forEach(function(p, i){ if(i) doc.addPage('a4', 'landscape'); doc.addImage(p.canvas.toDataURL('image/jpeg', .93), 'JPEG', 0, 0, 297, 210, undefined, 'FAST'); });
+        m.pages.forEach(function(p, i){ if(i) doc.addPage('a4', 'landscape'); doc.addImage(p.canvas.toDataURL('image/jpeg', .95), 'JPEG', 0, 0, 297, 210, undefined, 'FAST'); });
         m.o.save(doc.output('blob'), stemOf(m)+'.pdf'); say('PDF downloaded: '+m.pages.length+' pages.'); }
       else if(a==='pngs'){ var files=[]; for(var i=0;i<m.pages.length;i++) files.push({name:names[i], data:new Uint8Array(await (await blobOf(m.pages[i].canvas, 'image/png')).arrayBuffer())});
         m.o.save(new Blob([m.o.zip(files)], {type:'application/zip'}), stemOf(m)+'_images.zip'); say('Images downloaded: one ZIP with '+files.length+' PNG pages.'); }

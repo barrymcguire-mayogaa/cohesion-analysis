@@ -482,7 +482,8 @@ function render(){
   SEEN=new Set(m.notes.map(n=>n.key+'|'+n.n));
   const sf=Object.keys(m.starts).map(hf=>hf+' timed from '+(m.startFrom[hf]==='first event'?'its first tag':m.startFrom[hf]==='meta'?'the game’s start time':'the time given')).join(' · ');
   const noArea=ft.us.foulsNoArea?' · <b>'+ft.us.foulsNoArea+' foul'+(ft.us.foulsNoArea===1?'':'s')+' not located</b> (not in Def. Fouls)':'';
-  document.getElementById('foot').innerHTML='<span>'+esc(GAME.title||'')+' · '+esc(GAME.competition||'')+' '+esc(GAME.round||'')+' · '+esc(GAME.date||'')+'</span><span>Splits follow COHESION’s continuous clock: '+len+'-minute halves, '+m.splitMins.map((x,i)=>(i?m.splitMins[i-1]:0)+'–'+x).join(', ')+', then added time</span><span>'+esc(sf)+noArea+'</span><span>– = not tagged in this game</span>';
+  const moved=m.halfMoved?' · <b>'+m.halfMoved+' tag'+(m.halfMoved===1?'':'s')+' saved under an earlier half</b>, counted by '+(m.halfMoved===1?'its':'their')+' time':'';
+  document.getElementById('foot').innerHTML='<span>'+esc(GAME.title||'')+' · '+esc(GAME.competition||'')+' '+esc(GAME.round||'')+' · '+esc(GAME.date||'')+'</span><span>Splits follow COHESION’s continuous clock: '+len+'-minute halves, '+m.splitMins.map((x,i)=>(i?m.splitMins[i-1]:0)+'–'+x).join(', ')+', then added time</span><span>'+esc(sf)+noArea+moved+'</span><span>– = not tagged in this game</span>';
   renderShoot(m, usName, themName); renderKo(m, usName, themName); renderSheets(m, usName, themName); renderTo(m, usName, themName); renderSrc(m, usName, themName); showTab();
   document.getElementById('msg').style.display='none';
 }

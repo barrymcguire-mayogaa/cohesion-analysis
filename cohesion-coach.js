@@ -60,15 +60,31 @@
     // a label by name, however this game's template spells it ("Turnover Location" / "Turnover Locations", any capitals)
     const norm=k=>String(k).toLowerCase().replace(/[^a-z0-9]/g,'').replace(/s$/,'');
     const lab=(e,k)=>{ const L=e.labels||{}; if(L[k]!=null) return UP(L[k]); const n=norm(k); for(const x in L){ if(norm(x)===n) return UP(L[x]); } return ''; };
-    const E=(events||[]).filter(e=>e&&e.code&&HALVES.indexOf(e.half)>=0&&(tm(e)===HOME||tm(e)===AWAY));
     // where each half starts on the events' clock
     const metaStart={'1st Half':meta.half1Start,'2nd Half':meta.half2Start,'ET 1st Half':meta.et1Start,'ET 2nd Half':meta.et2Start};
     const starts={}, startFrom={};
+    const isTI=e=>/THROW.?IN$/.test(UP(e.code));
     HALVES.forEach(h=>{ const inH=(events||[]).filter(e=>e&&e.half===h); if(!inH.length) return;
       const first=Math.min.apply(null, inH.map(tOf)), o=(opts.starts||{})[h], m=metaStart[h];
       if(o!=null&&isFinite(o)){ starts[h]=+o; startFrom[h]='given'; }
-      else if(m!=null&&isFinite(m)&&m<=first+1&&first-m<600){ starts[h]=+m; startFrom[h]='meta'; }     // the game's own start time, when it fits its events
+      // the game's own start time, when it fits its events. A start of 0 is "never set" (a game made in the desktop app has 0 for
+      // every half), unless the events really do begin in the video's first minute
+      else if(m!=null&&isFinite(m)&&m<=first+1&&first-m<600&&(+m>0||first<60)){ starts[h]=+m; startFrom[h]='meta'; }
       else { starts[h]=first; startFrom[h]='first event'; } });
+    // A tag's half is what the Code Room's period button said when it was tagged, and until 21 Dec 2026 that button went back to
+    // "1st Half" each time a game was opened — so a 2nd-half tag added in a later sitting could be stored as 1st Half, and landed in
+    // the 1st half's added time (Mayo v Dublin, 20 Dec 2026: 20 tackles). Where a tag's time is at or after the start of a LATER
+    // period, it is counted in that period. The stored event is not
+    // changed here; halfMoved says how many were read this way.
+    // A later period "has started" at its first tag that two more of its tags follow within two minutes — so one stray row (a hop
+    // ball in 1st-half added time that the throw-in rule took for the restart) does not pull the added time after it into the 2nd half.
+    const pStart={}; HALVES.forEach(h=>{ if(starts[h]==null) return; const ts=(events||[]).filter(e=>e&&e.half===h).map(tOf).sort((a,b)=>a-b);
+      for(let i=0;i+2<ts.length;i++){ if(ts[i+2]-ts[i]<=120){ pStart[h]=ts[i]; break; } } });
+    let halfMoved=0;
+    const halfByTime=e=>{ const i=HALVES.indexOf(e.half), t=tOf(e); let to=e.half;
+      for(let j=i+1;j<HALVES.length;j++){ const h=HALVES[j]; if(pStart[h]!=null&&t>=pStart[h]) to=h; }
+      return to; };
+    const E=(events||[]).filter(e=>e&&e.code&&HALVES.indexOf(e.half)>=0&&(tm(e)===HOME||tm(e)===AWAY)).map(e=>{ const h=halfByTime(e); if(h===e.half) return e; halfMoved++; return Object.assign({}, e, {half:h, halfStored:e.half}); });
     const played=HALVES.filter(h=>starts[h]!=null);
     const clock=e=>Math.max(0, tOf(e)-starts[e.half]);
     // the rows: splits and added time for the two halves, one row per extra-time period
@@ -290,7 +306,7 @@
     const srcList=srcRows.map(e=>{ const T=tm(e), xy=FP?(FP.srcSpot?FP.srcSpot(e, S, meta, opts):FP.read(e)):null, p=srcPts(e, T), sc=p>0;
       return {id:e.id, team:T, ours:T===OUR, half:e.half, clock:clock(e), at:(HT[e.half]||'')+' '+mm(clock(e)), source:srcVal(e)||'NOT GIVEN', scored:sc, mis:base(e)==='SCORE SOURCE'&&!sc, pts:p, goal:p===3,
         x:xy?xy.x:null, y:xy?xy.y:null, fromKo:!!(xy&&xy.ko), m:xy?FP.metres(xy.y):null, third:xy?FP.thirdOf(xy.y):''}; });
-    return { notes:notes, shotList:shotList, koList:koList, koSrc:koSrc, toList:toList, toSrc:toSrc, srcList:srcList, srcMis:srcList.filter(x=>x.mis).length, our:OUR, opp:OPP, home:HOME, away:AWAY, halfLen:halfLen, splitMins:SP.mins, starts:starts, startFrom:startFrom, played:played, has:has, targets:targets,
+    return { notes:notes, shotList:shotList, koList:koList, koSrc:koSrc, toList:toList, toSrc:toSrc, srcList:srcList, srcMis:srcList.filter(x=>x.mis).length, our:OUR, opp:OPP, home:HOME, away:AWAY, halfLen:halfLen, splitMins:SP.mins, starts:starts, startFrom:startFrom, halfMoved:halfMoved, played:played, has:has, targets:targets,
       rows:rows, full:ft, koSum:koSum, koShare:koShare,
       momentum:rows.filter(r=>r.kind==='split'||r.kind==='added').map(r=>({key:r.key, label:r.kind==='added'?'Added':r.range, half:r.half, us:r.us.attacks, them:r.them.attacks})) };
   }
