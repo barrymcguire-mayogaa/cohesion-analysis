@@ -1169,9 +1169,30 @@ function crAngles(){
   if(Array.isArray(GAME.angles)&&GAME.angles.length) return GAME.angles;
   return [{label:'Main',youtubeId:GAME.youtubeId,half1Start:GAME.half1Start||0,half2Start:GAME.half2Start||0,et1Start:GAME.et1Start||null,et2Start:GAME.et2Start||null}];
 }
+// MAIN'S PERIOD STARTS, as the angle maths needs them (21 Dec 2026). A game made in the desktop app saves 0 for both of
+// Main's halves — nobody types them — so an angle's own start times had nothing to line up against: its 2nd-half start
+// was ignored, every event was placed as if Main's throw-in were at 0:00, and "Align using the selected event" called
+// every event 2nd half (Mayo v Dublin, 20 Dec 2026: Cam 5 set to 8:43 / 1:02:41, Main 0:00 / 0:00). Where Main has no
+// start of its own, the game's events give it: each half's first THROW-IN, else its first tag (sbHalves / sbET — the
+// clock's own rule). Start times typed in Admin are used exactly as before.
+// An angle with no start of its own on such a game still runs on Main's clock (cameras recorded in step), so the
+// events' starts are used only for an angle that has one — or when `force` (the Align panel, which is setting it).
+let crMainRefC=null;
+function crMainRef(angle, force){
+  const m=crAngles()[0]||{};
+  if(+m.half1Start>0||+m.half2Start>0) return m;
+  if(!force&&!(angle&&(+angle.half1Start>0||+angle.half2Start>0||+angle.et1Start>0||+angle.et2Start>0))) return m;
+  if(typeof EVENTS==='undefined'||!EVENTS.length) return m;
+  const now=Date.now(), key=(GAME&&GAME.id)+'|'+EVENTS.length;
+  if(crMainRefC&&crMainRefC.key===key&&now-crMainRefC.at<400) return crMainRefC.v;
+  let v=m;
+  try{ const h=sbHalves(); if(h&&(h.h1>0||h.h2>0)){ const et=(typeof sbET==='function'?sbET():null)||{};
+      v=Object.assign({}, m, {half1Start:h.h1||0, half2Start:h.h2||0, et1Start:m.et1Start||et.e1||null, et2Start:m.et2Start||et.e2||null, _fromEvents:true}); } }catch(_){ v=m; }
+  crMainRefC={key, at:now, v}; return v;
+}
 function driveToAngle(driveT,idx){
   const A=crAngles(); if(idx===0||!A[idx])return driveT;
-  const m=A[0],t=A[idx];
+  const t=A[idx],m=crMainRef(t);
   let period,gck;
   if(m.et2Start&&driveT>=m.et2Start){period='et2';gck=driveT-m.et2Start;}
   else if(m.et1Start&&driveT>=m.et1Start){period='et1';gck=driveT-m.et1Start;}
@@ -1182,7 +1203,7 @@ function driveToAngle(driveT,idx){
 }
 function videoTimeToDrive(vt,idx){
   const A=crAngles(); if(idx===0||!A[idx])return vt;
-  const m=A[0],t=A[idx];
+  const t=A[idx],m=crMainRef(t);
   let period,gck;
   if(t.et2Start&&vt>=t.et2Start){period='et2';gck=vt-t.et2Start;}
   else if(t.et1Start&&vt>=t.et1Start){period='et1';gck=vt-t.et1Start;}
@@ -1362,14 +1383,14 @@ function crAADirtyIdx(){ const out=[]; if(!GAME||GAME._local||!crAA.base||!Array
 function crAAPendingN(){ return crAADirtyIdx().length; }
 // Periods offered: both halves always; extra time when Main has that period
 // (the angle maths only uses an angle's ET start when Main has one).
-function crAAPeriods(){ const m=crAngles()[0]||{}; return CR_AA_P.filter(p=>p.k==='half1Start'||p.k==='half2Start'||(+m[p.k]>0)); }
-function crAAMainStart(k){ const m=crAngles()[0]||{}; return +m[k]||0; }
+function crAAPeriods(){ const m=crMainRef(null,true); return CR_AA_P.filter(p=>p.k==='half1Start'||p.k==='half2Start'||(+m[p.k]>0)); }
+function crAAMainStart(k){ const m=crMainRef(null,true); return +m[k]||0; }
 // Which period a Main-reference time falls in (the same rule as driveToAngle).
 function crAAPeriodOfDrive(driveT){
-  const m=crAngles()[0]||{};
+  const m=crMainRef(null,true);
   if(m.et2Start&&driveT>=m.et2Start) return 'et2Start';
   if(m.et1Start&&driveT>=m.et1Start) return 'et1Start';
-  if(driveT>=(m.half2Start||0)) return 'half2Start';
+  if(+m.half2Start>0&&driveT>=m.half2Start) return 'half2Start';   // no 2nd-half start known: everything is 1st half (it was "everything is 2nd half")
   return 'half1Start';
 }
 function crAARawNow(){ return (YTP&&YTP.getCurrentTime?YTP.getCurrentTime():0)||0; }
@@ -1497,11 +1518,11 @@ function crAARender(){
   const p=crAABuild(), i=crAngleIdx;
   const head='<div class="crfr-h"><span>ALIGN THIS ANGLE</span><span class="crfr-sub">'+esc(crAALabel(i))+'</span><span class="crfr-x" data-act="close" title="Close (Esc)">✕</span></div>';
   if(i===0||!crAAAvailable()){ p.innerHTML=head+'<div class="crlc-note">'+esc(CR_AA_MAINTIP)+'. Switch to another camera angle to line it up.</div>'; return; }
-  const a=crAngles()[i]||{}, m=crAngles()[0]||{}, b=(crAA.base&&crAA.base[i])||{}, ch=crAAChanged(i), warn=crAAWarnings(i);
+  const a=crAngles()[i]||{}, m=crMainRef(null,true), b=(crAA.base&&crAA.base[i])||{}, ch=crAAChanged(i), warn=crAAWarnings(i);
   const rows=crAAPeriods().map(pd=>{
     const k=pd.k, n=esc(pd.n), dirty=ch.includes(k);
     return '<div class="craa-p'+(dirty?' dirty':'')+'">'
-      +'<div class="craa-ph"><b>'+n+'</b><span>this angle <i>'+esc(crAAFmt(a[k]))+'</i> · Main '+esc(crAAFmt(m[k]))+(dirty?' · was '+esc(crAAFmt(b[k])):'')+'</span></div>'
+      +'<div class="craa-ph"><b>'+n+'</b><span>this angle <i>'+esc(crAAFmt(a[k]))+'</i> · Main '+esc(crAAFmt(m[k]))+(m._fromEvents?' <em title="Main has no start time saved for this game, so its '+n+' start is taken from the game’s events: the '+n+' throw-in, or the first tag if no throw-in was tagged">from the events</em>':'')+(dirty?' · was '+esc(crAAFmt(b[k])):'')+'</span></div>'
       +'<div class="crfr-row crfr-wrap">'
         +[-5,-1,1,5].map(d=>'<button class="cbtn mini" data-act="nudge" data-k="'+k+'" data-d="'+d+'" title="Move the '+n+' start '+(d<0?'earlier':'later')+' by '+Math.abs(d)+'s">'+(d<0?'−':'+')+Math.abs(d)+'s</button>').join('')
       +'</div>'
