@@ -15,6 +15,8 @@ html,body{height:100%;background:var(--bg);color:var(--t1);font:600 13px Barlow,
 .pill{font:700 11px 'Barlow Condensed';letter-spacing:1.5px;border:1px solid var(--accent);color:var(--accent);border-radius:5px;padding:2px 8px;white-space:nowrap}
 .pill.q{border-color:var(--border);color:var(--t2)}
 .sc{margin-left:10px;display:flex;align-items:center;gap:10px;font:800 28px 'Barlow Condensed'}
+.sls{display:flex;flex-direction:column;justify-content:center;gap:1px;font:700 13px 'Barlow Condensed';letter-spacing:.6px;line-height:1.05;white-space:nowrap;padding:0 4px 0 2px}
+.sls .k{font-size:9.5px;letter-spacing:1.2px;color:var(--t3)}.sls .r{display:flex;gap:10px}.sls b{font-weight:800}.sls b{padding:0 4px;border-radius:3px;font-size:11.5px}.sls .u b{background:var(--us);color:var(--usT,#fff)}.sls .t b{background:var(--them);color:var(--themT,#fff)}.top .seg,.top .tabs,.top .sls,.top .back,.top .brand,.top .fsb{flex-shrink:0}.sls i{font-style:normal;color:var(--t2);font-weight:600}
 .sc img{height:38px;width:auto;filter:drop-shadow(0 1px 4px rgba(0,0,0,.5))}
 .sc .tm{font-size:15px;letter-spacing:1px;padding:3px 10px;border-radius:5px;color:#fff}.sc small{font:600 13px Barlow;color:var(--t2)}.sc .v{color:var(--t3);font-size:16px}
 .tabs{margin-left:auto;display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
@@ -138,6 +140,7 @@ html[data-skin="bright"] .foot{color:#aaa}html[data-skin="bright"] .foot b{color
     <a class="back" id="backBtn" href="library.html">← LIBRARY</a>
     <div class="brand">COHESION</div><span class="pill" id="prodPill">COACHES' DASHBOARD</span><span class="pill q" id="state">STORED GAME</span>
     <div class="sc" id="score"></div>
+    <div class="sls" id="sls" style="display:none"></div>
     <div class="tabs" id="tabs"><div class="on tab" data-tab="splits">SPLITS</div><div class="tab" data-tab="shoot">SHOOTING</div><div class="tab" data-tab="ko">KICKOUTS</div><div class="tab" data-tab="to">TURNOVERS</div><div class="tab" data-tab="src">SOURCES</div><div class="tab" data-tab="sheets">TEAM SHEETS</div></div>
     <div class="seg" id="lenSeg" title="Minutes in a half — changes this screen only"><button data-l="35">35 MIN</button><button data-l="30">30 MIN</button></div>
     <div class="seg" title="Which team is ours (left, green)"><button id="swapBtn">⇄ OUR TEAM</button></div>
@@ -451,6 +454,7 @@ function render(){
   const T1=k=>{ const t=tg[k]; return t?(t.kind==='max'?'< '+t.v:t.kind==='min'?t.v:(k==='koShort'||k==='koTotal'||k==='oppKoTotal'?'':'> ')+t.v+'%')+(t.per==='split'?' / split':''):''; };
   h+='<tr class="tg" data-row="targets"><td class="rw'+(canEditTargets()?' tgedit" id="tgEdit" role="button" tabindex="0" title="Change this game’s targets':'')+'" data-from="'+targetsNow().from+'">🎯 TARGETS'+(canEditTargets()?' ✎':'')+'</td><td></td><td></td><td></td><td class="sp"></td><td>'+T1('defBreach')+'</td><td>'+T1('defFouls')+'</td><td class="sp"></td><td>'+T1('contactTackles')+'</td><td></td><td class="sp"></td><td>'+T1('koShort')+'</td><td>'+T1('koMedium')+'</td><td>'+T1('koLong')+'</td><td>'+T1('koTotal')+'</td><td></td><td class="sp"></td><td>'+T1('oppKoShort')+'</td><td>'+T1('oppKoMedium')+'</td><td>'+T1('oppKoLong')+'</td><td>'+T1('oppKoTotal')+'</td><td></td><td class="sp"></td><td></td><td>'+T1('shots')+'</td><td colspan="3"></td><td class="sp"></td><td colspan="4"></td></tr>';
   document.getElementById('tbl').innerHTML=h;
+  slsDraw();
   { const te=document.getElementById('tgEdit'); if(te){ te.addEventListener('click', editTargets); te.addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); editTargets(); } }); } }
   // ── the panels ──
   const shootBox=(s, name, cls)=>{ const eff=s.shots?Math.round(100*s.scores/s.shots)+'%':'–', L=(a,b,c)=>cls==='us'?'<span class="'+c+'">'+a+'</span><b>'+b+'</b>':'<b>'+b+'</b><span class="'+c+'">'+a+'</span>';
@@ -514,7 +518,25 @@ document.getElementById('skinBtn').addEventListener('click',()=>{ const n=skin()
 applySkin();
 document.getElementById('swapBtn').addEventListener('click',()=>{ if(!GAME) return; const cur=ourTeam(); store.set('coh_coach_our_'+GAME_ID, String(cur).toUpperCase()===String(GAME.homeTeam).toUpperCase()?GAME.awayTeam:GAME.homeTeam); render(); });
 // what the live script calls: the game once, then the whole timeline each time it changes, and the state of the connection
+// ⏱ SINCE LAST SCORE (Barry, 22 Dec 2026): a live game only — the match clock now (from the Mac, with each update) less the
+// clock of each team's last score in THIS half. A team with no score yet this half shows the time since the throw-in,
+// marked "no score". Hidden at half-time / full time and for a stored game (there is no "now").
+let NOWCLK=null;
+function slsDraw(){
+  const el=document.getElementById('sls'); if(!el) return;
+  const m=MODEL, c=NOWCLK, ok=m&&GAME&&c&&c.tag&&/^\d+:\d\d$/.test(c.mmss||'');
+  { const br=document.querySelector('.top .brand'); if(br) br.style.display=ok?'none':''; }   // live: the word COHESION gives its room to the status (clock, tags)
+  if(!ok){ el.style.display='none'; el.innerHTML=''; return; }
+  const now=(+c.mmss.split(':')[0])*60+(+c.mmss.split(':')[1]), f=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+  const one=ours=>{ const L=(m.shotList||[]).filter(s=>s.ours===ours&&s.scored&&String(s.at||'').split(' ')[0]===c.tag&&s.clock<=now+5);
+    return L.length?{t:Math.max(0, now-Math.max.apply(null, L.map(s=>s.clock))), none:false}:{t:now, none:true}; };
+  const nm=home=>esc(tc(home?GAME.homeTeam:GAME.awayTeam).toUpperCase().slice(0,3)), usHome=m.our===m.home, u=one(true), t=one(false);
+  const cell=(cls, name, o)=>'<span class="'+cls+'" data-sls="'+cls+'" data-secs="'+Math.round(o.t)+'" data-none="'+(o.none?1:0)+'"><b>'+name+'</b> '+f(o.t)+(o.none?' <i>no score</i>':'')+'</span>';
+  el.innerHTML='<span class="k">SINCE LAST SCORE</span><span class="r">'+cell('u', nm(usHome), u)+cell('t', nm(!usHome), t)+'</span>';
+  el.style.display='';
+}
 window.cohCoachPage={
+  setClock(c){ NOWCLK=(c&&typeof c==='object')?{tag:c.tag||'', mmss:c.mmss||''}:null; slsDraw(); },
   setGame(meta){ GAME=meta; if(meta&&meta.id) GAME_ID=String(meta.id); document.title='Coaches’ Dashboard — '+(GAME.title||''); if(EVENTS) render(); },
   setEvents(evs){ EVENTS=(evs||[]).map(e=>Object.assign({}, e)); if(GAME) render(); },
   // kind: 'live' | 'off' (not reaching the Mac) | 'ended' | 'wait'; text for the chip; warn = the red bar (empty = none)
