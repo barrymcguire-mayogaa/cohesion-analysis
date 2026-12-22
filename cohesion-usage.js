@@ -20,6 +20,7 @@
   var PAGES = { 'dashboard.html':'Dashboard', 'analysis.html':'Analysis', 'playlists.html':'Playlists', 'my.html':'My page', 'library.html':'Library', 'coach.html':'Coaches dashboard' };
   var file = String(location.pathname || '').split('/').pop().toLowerCase() || '';
   var PAGE = PAGES[file] || '';
+  try { if (file === 'analysis.html' && /[?&]my=game(&|$)/.test(String(location.search || ''))) PAGE = 'My game'; } catch (_) {}   // the players' landing page (cohesion-mygame.js)
   var STEP = 5, SEND_EVERY = 60;
   var off = !PAGE, cur = null, ctx = { tab:'', game:'', label:'' }, lastTick = Date.now(), lastClip = { k:'', at:0 }, timer = null;
 

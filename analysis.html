@@ -102,6 +102,104 @@ html,body{max-width:100%;overflow-x:hidden;}
 .tabs a.on{opacity:1;}
 .tabs a.on::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:3px;border-radius:3px;background:var(--accent);box-shadow:0 0 12px var(--accent);}
 .pane{display:none;}
+/* ═══ MY LAST GAME — the players' own landing page (analysis.html?my=game, cohesion-mygame.js; Barry, 22 Dec 2026) ═══ */
+body[data-tab=my-game] #pane-my-game{display:block;}
+body.an-my #tabs,body.an-my #sharedBar,body.an-my #status,body.an-my #ovCtl,body.an-my #gamesPick,body.an-my header .hdr-btn[href="library.html"]{display:none !important;}
+body.an-my .wrap,body.an-my main{max-width:1320px;}
+#mgStatus{color:var(--t2);font-size:13px;margin:0 0 8px;min-height:0;}
+.mg-nav{display:flex;gap:4px;margin:0 0 14px;}
+.mg-nav a{font:700 14px 'Barlow Condensed',sans-serif;letter-spacing:.9px;color:var(--t2);padding:8px 13px;border-radius:8px;text-decoration:none;display:flex;align-items:center;gap:6px;}
+.mg-nav a i{font-style:normal;font-size:12px;}
+.mg-nav a.on{color:var(--accent);background:rgba(79,195,247,.12);}
+.mg-note{margin:0 0 12px;padding:11px 15px;border:1px solid var(--amber);border-radius:10px;background:rgba(245,166,35,.09);font-size:13.5px;line-height:1.45;color:var(--t1);}
+.mg-note a{color:var(--accent);white-space:nowrap;margin-left:6px;}
+.mg-banner{display:flex;align-items:center;gap:14px;flex-wrap:wrap;border:1px solid var(--border);border-radius:12px;padding:13px 17px;margin:0 0 16px;background:var(--panel);}
+.mg-banner.new{background:linear-gradient(90deg,rgba(79,195,247,.2),rgba(79,195,247,.05));border-color:rgba(79,195,247,.5);}
+.mg-banner .dot{width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 5px rgba(79,195,247,.2);flex:none;}
+.mg-banner .tx{flex:1 1 260px;min-width:0;}
+.mg-banner .tx b{display:block;font:800 21px 'Barlow Condensed',sans-serif;letter-spacing:.4px;color:var(--t1);}
+.mg-banner .tx span{color:var(--t2);font-size:13px;}
+.mg-btn{font:700 13px 'Barlow Condensed',sans-serif;letter-spacing:.8px;padding:9px 14px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--t1);white-space:nowrap;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;min-height:38px;}
+.mg-btn:disabled{opacity:.4;cursor:default;}
+.mg-btn.go{background:var(--accent);border-color:var(--accent);color:#06202c;}
+[data-theme="light"] .mg-btn.go{color:#fff;}
+.mg-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:start;}
+.mg-col{display:flex;flex-direction:column;gap:16px;min-width:0;}
+.mg-box{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px;min-width:0;}
+.mg-bt{font:800 13px 'Barlow Condensed',sans-serif;letter-spacing:1.4px;color:var(--t2);text-transform:uppercase;margin-bottom:10px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;}
+.mg-bt small{font:500 12px Barlow,sans-serif;letter-spacing:0;text-transform:none;color:var(--t3);margin-left:auto;}
+.mg-bt small a{color:var(--accent);}
+.mg-game{display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap;}
+.mg-game h1{font:800 26px 'Barlow Condensed',sans-serif;letter-spacing:.4px;line-height:1;text-transform:uppercase;color:var(--t1);margin:0;}
+.mg-game p{color:var(--t2);font-size:12.5px;margin:3px 0 0;}
+.mg-score{font:800 22px 'Barlow Condensed',sans-serif;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:6px 12px;margin-left:auto;white-space:nowrap;color:var(--t1);}
+.mg-score span{color:var(--t3);}
+.mg-video{aspect-ratio:16/9;border-radius:10px;background:#07090c;position:relative;overflow:hidden;border:1px solid var(--border);}
+.mg-video iframe,.mg-video video,.mg-video>div{position:absolute;inset:0;width:100%;height:100%;border:0;}
+.mg-vhint{display:grid;place-items:center;color:#9aa3b2;font-size:13px;text-align:center;padding:12px;}
+.mg-vhint:empty{display:none;}
+.mg-play{width:70px;height:70px;border-radius:50%;background:rgba(0,0,0,.55);border:2px solid #fff;color:#fff;font-size:26px;padding-left:6px;cursor:pointer;}
+.mg-cap{display:flex;gap:10px;align-items:baseline;font:600 13px Barlow,sans-serif;margin:8px 2px 0;color:var(--t1);min-height:18px;}
+.mg-cap span{margin-left:auto;color:var(--t2);white-space:nowrap;}
+.mg-ctrl{display:flex;gap:8px;align-items:center;margin:10px 0 2px;flex-wrap:wrap;}
+.mg-sw{margin-left:auto;display:flex;align-items:center;gap:7px;color:var(--t2);font-size:12.5px;cursor:pointer;min-height:38px;}
+.mg-sw input{width:18px;height:18px;accent-color:var(--accent);}
+.mg-chips{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0 10px;}
+.mg-chip{font:700 13px 'Barlow Condensed',sans-serif;letter-spacing:.6px;padding:7px 12px;border-radius:18px;border:1px solid var(--border);background:var(--card);color:var(--t2);white-space:nowrap;cursor:pointer;min-height:34px;}
+.mg-chip b{color:var(--t1);margin-left:5px;}
+.mg-chip.on{background:rgba(79,195,247,.12);border-color:var(--accent);color:var(--accent);}
+.mg-chip.on b{color:var(--accent);}
+.mg-list{max-height:420px;overflow:auto;}
+.mg-clip{display:grid;grid-template-columns:54px 1fr auto;gap:10px;align-items:center;padding:8px;border-radius:8px;border:1px solid transparent;width:100%;background:none;color:var(--t1);text-align:left;cursor:pointer;font:inherit;}
+.mg-clip:hover{background:var(--card);}
+.mg-clip.now{background:rgba(79,195,247,.12);border-color:rgba(79,195,247,.4);}
+.mg-clip.nov{opacity:.6;}
+.mg-clip .tm{font:800 15px 'Barlow Condensed',sans-serif;color:var(--t2);text-align:center;line-height:1.05;}
+.mg-clip .tm small{display:block;font:600 10px Barlow,sans-serif;color:var(--t3);}
+.mg-clip .ds b{display:block;font:600 14px Barlow,sans-serif;}
+.mg-clip .ds span{color:var(--t2);font-size:12px;}
+.mg-tag{font:800 13px 'Barlow Condensed',sans-serif;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;}
+.mg-tag.g{background:rgba(34,197,94,.16);color:var(--green);}.mg-tag.r{background:rgba(239,68,68,.16);color:var(--red);}
+.mg-msg{color:var(--t2);font-size:12.5px;margin-top:6px;}.mg-msg:empty{display:none;}
+.mg-empty{color:var(--t2);font-size:13.5px;padding:10px 2px;line-height:1.45;}
+.mg-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+.mg-tile{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 10px 9px;text-align:left;color:var(--t1);font:inherit;display:flex;flex-direction:column;min-width:0;}
+button.mg-tile{cursor:pointer;}button.mg-tile:hover{border-color:var(--accent);}
+.mg-tile.wide{grid-column:span 2;}
+.mg-tile .l{font:700 11px 'Barlow Condensed',sans-serif;letter-spacing:1px;color:var(--t2);text-transform:uppercase;}
+.mg-tile .v{font:800 28px 'Barlow Condensed',sans-serif;line-height:1.05;margin-top:2px;}
+.mg-tile .v small{display:block;font:600 12.5px 'Barlow Condensed',sans-serif;color:var(--t2);letter-spacing:.2px;margin-top:2px;}
+.mg-tile .d{font:500 11.5px Barlow,sans-serif;color:var(--t2);margin-top:auto;padding-top:5px;}
+.mg-tile .d i{font-style:normal;font-weight:700;}
+.mg-tile .d .up{color:var(--green);}.mg-tile .d .dn{color:var(--red);}.mg-tile .d .eq{color:var(--t2);}
+.mg-key{font-size:11.5px;color:var(--t3);margin-top:9px;line-height:1.45;}.mg-key:empty{display:none;}.mg-key b{color:var(--t2);}
+.mg-pl{display:flex;gap:10px;align-items:flex-start;padding:10px;border-radius:9px;background:var(--card);border:1px solid var(--border);text-decoration:none;color:var(--t1);}
+.mg-pl+.mg-pl{margin-top:8px;}
+.mg-pl i{font-style:normal;color:var(--amber);}
+.mg-pl b{display:block;font:600 14px Barlow,sans-serif;}
+.mg-pl span span{color:var(--t2);font-size:12px;}
+.mg-prev{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;}
+.mg-pg{background:var(--card);border:1px solid var(--border);border-radius:9px;padding:9px 11px;text-decoration:none;color:var(--t1);}
+.mg-pg.on{border-color:var(--accent);}
+.mg-pg b{display:block;font:800 15px 'Barlow Condensed',sans-serif;letter-spacing:.4px;}
+.mg-pg span{color:var(--t2);font-size:12px;}
+@media (max-width:820px){
+  .mg-grid{display:flex;flex-direction:column;}
+  .mg-col{display:contents;}
+  #mgClips{order:1;}#mgNums{order:2;}#mgStaff{order:3;}#mgPrev{order:4;}
+  .mg-nav{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0;background:var(--panel);border-top:1px solid var(--border);padding:6px 6px calc(6px + env(safe-area-inset-bottom));gap:2px;}
+  .mg-nav a{flex:1;flex-direction:column;gap:2px;font-size:11.5px;padding:6px 2px;justify-content:center;}
+  .mg-nav a i{font-size:17px;}
+  body.an-my{padding-bottom:74px;}
+  body.an-my .wrap{padding-left:12px;padding-right:12px;}
+  .mg-box{padding:11px;}
+  .mg-banner{padding:12px;gap:10px;}.mg-banner .tx b{font-size:18px;}
+  .mg-banner .mg-btn{flex:1;justify-content:center;}
+  .mg-tiles{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .mg-list{max-height:none;}
+  .mg-game h1{font-size:22px;}
+  .mg-sw{margin-left:0;width:100%;}
+}
 body.an-mine #tabs,body.an-mine #sharedBar,body.an-mine #pdViews,body.an-mine #status,body.an-mine #ovCtl,body.an-mine #gamesPick{display:none !important;}
 /* his club clips play here only: a playlist or the Match Dashboard would need the Club section, which he does not have */
 body.an-mine #cpCard [data-act="pl"],body.an-mine #cpCard [data-cp="saveall"],body.an-mine #cpDash{display:none !important;}
@@ -1267,6 +1365,7 @@ body[data-sub=tempo] #tt-tempo{display:block;}
     <nav class="pd-views"><div class="seg" id="pdViews" role="group" aria-label="Player Dashboard view"><button type="button" data-pdview="dash" class="on" aria-pressed="true">DASHBOARD</button><button type="button" data-pdview="print" aria-pressed="false">PANEL PRINT-OUT</button></div></nav>
     <div id="pdStatus" role="status"></div><div id="pdBody"></div><div id="ppWrap" hidden></div>
   </div>
+  <div class="pane" id="pane-my-game"><div id="mgStatus" role="status"></div><div id="mgBody"></div></div>
   <div class="pane" id="pane-reports"><div id="rpCtlWrap"></div><div id="rpStatus" role="status"></div><div id="rpPages"></div></div>
   <div class="pane" id="pane-compare">
   <div id="bmPane" style="display:none"></div>
@@ -1311,6 +1410,7 @@ body[data-sub=tempo] #tt-tempo{display:block;}
 <script src="cohesion-teamsheet.js"></script>
 <script src="cohesion-matchplayers.js"></script>
 <script src="cohesion-playerdash.js"></script>
+<script src="cohesion-mygame.js"></script>
 <script src="cohesion-scoringimg.js"></script>
 <script src="cohesion-reports.js"></script>
 <script>
@@ -2311,7 +2411,7 @@ function anBasis(){ return TAB==='team-trends'?TT_BASIS:TAB==='momentum'?MM_BASI
 function anSyncBasis(){ const v=anBasis(); document.querySelectorAll('#ovBasis button').forEach(x=>{ x.classList.toggle('on', x.dataset.basis===v); x.setAttribute('aria-pressed', x.dataset.basis===v?'true':'false'); }); }
 function anSetBasis(b){ if(TAB==='team-trends') ttSetBasis(b); else if(TAB==='momentum') mmSetBasis(b); else ovSetBasis(b); }
 function anSetTab(tab, sub){
-  TAB=AN_MINE?'player-dash':AN_TABS.includes(tab)?tab:'overview';   // MY CLUB GAMES: this tab only
+  TAB=AN_MY?'my-game':AN_MINE?'player-dash':AN_TABS.includes(tab)?tab:'overview';   // MY CLUB GAMES / MY LAST GAME: that pane only
   if(TT_SUBS.includes(sub)) TT_SUB=sub;
   document.body.dataset.tab=TAB; document.body.dataset.sub=TT_SUB;
   try{ if(TAB==='compare') bmSyncBtn(); }catch(_){ }
@@ -2329,6 +2429,7 @@ function anSetTab(tab, sub){
   if(GAMES_READY){ renderTypeChips(); applyFilters(); }
 }
 const AN_MINE=typeof PD_MINE!=='undefined'&&PD_MINE;   // analysis.html?mine=club — MY CLUB GAMES (cohesion-playerdash.js)
+const AN_MY=!AN_MINE&&typeof MG_ON!=='undefined'&&MG_ON;   // analysis.html?my=game — MY LAST GAME, the players' landing page (cohesion-mygame.js)
 let GAMES_READY=false;
 let GAMES=[], BUNDLES=new Map();
 let MODE='teams', IS_ADMIN=false, IS_EDITOR=false;   // IS_ADMIN: the Panel Print-out / XML (admin only); IS_EDITOR: saving a game's type (admin or analyst)
@@ -2347,6 +2448,10 @@ async function boot(){
     const xpReady=(typeof window.cohesionXpReady==='function'?window.cohesionXpReady():Promise.resolve()).catch(()=>{});
     // MY CLUB GAMES (cohesion-playerdash.js PD_MINE): the linked club player's own events of his club's games — the page is
     // locked to the Player Dashboard and to him
+    // MY LAST GAME (cohesion-mygame.js): who he is linked to first — his player's section is the one the games come from
+    if(AN_MY){ document.body.classList.add('an-my'); ssEl('mgStatus').textContent='Loading…'; { const sb=document.querySelector('header .sub'); if(sb) sb.textContent='MY GAME'; }
+      let L=null; try{ L=await mgWho(); }catch(e){ ssEl('mgStatus').textContent='Could not read your details: '+e.message; ssEl('status').textContent=''; return; }
+      if(!L){ ssEl('mgStatus').textContent=''; ssEl('status').textContent=''; ssEl('mgBody').innerHTML='<div class="mg-box"><div class="mg-bt">My game</div><div class="mg-empty" id="mgNoLink">Your sign-in is not linked to a player yet. Ask an admin to link you on the Team page — then this page opens your own clips and numbers from the latest game. <a href="library.html" style="color:var(--accent)">Go to the Library</a></div></div>'; return; } }
     const j=AN_MINE?await cohesionRead({action:'listGames', mine:'club'}):await cohesionRead({action:'listGames', section:cohesionSection()});
     if(AN_MINE){ PD_MINE_LINK=j.mine||null; document.body.classList.add('an-mine'); }
     await xpReady;
@@ -2360,10 +2465,12 @@ async function boot(){
     renderTypeChips(); renderComps();
     applyFilters();
     if(AN_MINE){ ssEl('status').textContent=''; return; }
+    if(AN_MY){ ssEl('status').textContent=''; ssEl('mgStatus').textContent=''; mgRun(); return; }
     ssEl('status').textContent=GAMES.length+' games available in this section.'+(N_TRAINING?' '+N_TRAINING+' training session'+(N_TRAINING===1?' is':'s are')+' never counted here.':'')+' Challenge games are left out until you tick Challenge/Friendly.'+(IS_EDITOR?'':' Game-type changes you make here last for this session only (admins can save them).');
   }catch(e){
     if(AN_MINE){ document.body.classList.add('an-mine'); const st=ssEl('pdStatus'); if(st) st.textContent=/not linked|Forbidden/i.test(e.message)?'Your sign-in is not linked to a club player. Ask an admin to link your club player on the Team page — then this page shows your own numbers and clips from your club’s games.':'Could not load your club games: '+e.message; }
-    ssEl('status').textContent=AN_MINE?'':'Could not load games: '+e.message;
+    if(AN_MY){ const st=ssEl('mgStatus'); if(st) st.textContent='Could not load your games: '+e.message; }
+    ssEl('status').textContent=AN_MINE||AN_MY?'':'Could not load games: '+e.message;
   }
 }
 function curFilter(){
@@ -9578,7 +9685,7 @@ function pyInit(){
     if((e.key==='Enter'||e.key===' ')&&t.dataset&&t.dataset.pyrow!=null){ e.preventDefault(); const k=t.dataset.pyrow, box=t.closest&&t.closest('#pyInvSec')?'#pyInvSec ':'#pyTableSec '; pySelect(k===PY_SEL?null:k);
       const row=pane.querySelector?[...pane.querySelectorAll(box+'[data-pyrow]')].find(r=>r.dataset.pyrow===k):null; if(row){ try{ row.focus({preventScroll:true}); }catch(_){ } } } });
 }
-ovInit(); mrInit(); ttInit(); pyInit(); if(typeof pdInit==='function') pdInit(); if(typeof rpInit==='function') rpInit();
+ovInit(); mrInit(); ttInit(); pyInit(); if(typeof pdInit==='function') pdInit(); if(typeof mgInit==='function') mgInit(); if(typeof rpInit==='function') rpInit();
 anSetTab(anTabFromHash(location.hash), anSubFromHash(location.hash));
 window.addEventListener('hashchange',()=>anSetTab(anTabFromHash(location.hash), anSubFromHash(location.hash)));
 cohesionIdentityReady().then(boot);

@@ -10,6 +10,10 @@
  *   POST /.netlify/functions/gameAdmin
  *   { action: 'updateMeta', gameId, meta }   -> updates games.meta
  *   { action: 'deleteGame', gameId }          -> deletes the game's events then the game row
+ *   { action: 'release', gameId, on }         -> RELEASE TO PLAYERS (Barry, 22 Dec 2026): on:true stamps meta.released =
+ *        {at, by}; on:false takes it back (the stamp is removed). Admin or analyst, as updateMeta. The players' own page
+ *        (analysis.html?my=game, cohesion-mygame.js) and their bell show a game only while it carries the stamp. The stamp
+ *        is the server's: updateMeta keeps whatever is stored, so a page saving game details can neither set nor lose it.
  *
  * xP model publishing (table xp_models — supabase/xp_models.sql; refits come from xp-refit.html):
  *   { action: 'publishXpModel', model, training?, validation?, notes? }
@@ -56,7 +60,7 @@ exports.handler = async (event, context) => {
     const admin = isAdmin(roles);
     // updateMeta is a game edit (Code Room team sheets, game details, Repair / Merge): admin or analyst.
     // Everything else here deletes or manages: admin only.
-    if (!(action === 'updateMeta' ? can(roles, 'edit') : admin)) {
+    if (!((action === 'updateMeta' || action === 'release') ? can(roles, 'edit') : admin)) {
       return { statusCode: 403, body: JSON.stringify({ error: 'Forbidden: admin role required' }) };
     }
 
@@ -80,10 +84,26 @@ exports.handler = async (event, context) => {
         if (!allowed.includes(sectionOf(meta))) return { statusCode: 403, body: JSON.stringify({ error: 'Forbidden: you cannot move a game to the ' + sectionOf(meta) + ' section' }) };
       }
       if (uploaderOf(stored.meta)) meta.uploadedBy = metaObj(stored.meta).uploadedBy; else delete meta.uploadedBy;
+      { const rel = (metaObj(stored.meta) || {}).released; if (rel && rel.at) meta.released = rel; else delete meta.released; }   // Release to players: the server's
       try { refilePitch(stored.meta, meta); } catch (_) {}   // 📐 a set-up made before the camera had a link follows the link (netlify/lib/pitchfile.js)
       const { error } = await supabase.from('games').update({ meta }).eq('id', gameId);
       if (error) throw new Error(error.message);
       return { statusCode: 200, body: JSON.stringify({ ok: true, gameId }) };
+    }
+
+    if (action === 'release') {
+      const { data: rows, error: rErr } = await supabase.from('games').select('id, meta').eq('id', gameId).limit(1);
+      if (rErr) throw new Error(rErr.message);
+      const stored = (rows && rows[0]) || null;
+      if (!stored) return { statusCode: 404, body: JSON.stringify({ error: 'Game not found' }) };
+      if (!admin && !allowedSections(roles).includes(sectionOf(stored.meta))) return { statusCode: 403, body: JSON.stringify({ error: 'Forbidden: no access to this game' }) };
+      const m = Object.assign({}, metaObj(stored.meta) || {});
+      if (!m.id) return { statusCode: 409, body: JSON.stringify({ error: 'This game\'s details could not be read, so nothing was changed' }) };
+      if (body.on === false) delete m.released;
+      else m.released = { at: new Date().toISOString(), by: String(decoded.email || '').toLowerCase() };
+      const { error } = await supabase.from('games').update({ meta: m }).eq('id', gameId);
+      if (error) throw new Error(error.message);
+      return { statusCode: 200, body: JSON.stringify({ ok: true, gameId, released: m.released || null }) };
     }
 
     if (action === 'deleteGame') {
@@ -95,7 +115,7 @@ exports.handler = async (event, context) => {
       return { statusCode: 200, body: JSON.stringify({ ok: true, gameId }) };
     }
 
-    return { statusCode: 400, body: JSON.stringify({ error: 'action must be updateMeta, deleteGame, publishXpModel, listXpModels or setCurrentXpModel' }) };
+    return { statusCode: 400, body: JSON.stringify({ error: 'action must be updateMeta, release, deleteGame, publishXpModel, listXpModels or setCurrentXpModel' }) };
 
   } catch (error) {
     console.error('gameAdmin error:', error);

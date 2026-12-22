@@ -174,6 +174,9 @@ select option{background:var(--card);}
   color:var(--t3);
 }
 .card-events b{color:var(--t2);}
+.card-rel{display:inline-block;margin:7px 0 0 6px;font:700 11px 'Barlow Condensed',sans-serif;letter-spacing:.8px;text-transform:uppercase;color:var(--t2);background:none;border:1px dashed var(--border);border-radius:6px;padding:3px 8px;cursor:pointer;}
+.card-rel.on{color:#22c55e;border:1px solid rgba(34,197,94,.5);}
+.card-rel:disabled{opacity:.5;cursor:default;}
 .card-coach{display:inline-block;margin-top:7px;font:700 11px 'Barlow Condensed',sans-serif;letter-spacing:.8px;text-transform:uppercase;color:var(--accent);border:1px solid var(--border);border-radius:6px;padding:3px 8px;cursor:pointer;}
 .card-coach:hover{border-color:var(--accent);}
 /* a game added with no match file (Admin › New Game): marked until its file is uploaded in Re-parse */
@@ -1067,6 +1070,7 @@ function renderGames(games){
             <div class="card-events"><b>${g.eventCount||'—'}</b> coded events${CAN_EDIT?libTSLine(g):''}</div>
             ${g.noMatchFile?`<span class="card-nofile" title="Added with no match file. Upload it in Admin › Re-parse Existing Game.">No match file yet</span>`:''}
             ${libKindOf(g)!=='training'?`<span class="card-coach" role="link" tabindex="0" title="The coaches' dashboard for this game: splits, kickouts, shooting" onclick="event.preventDefault();event.stopPropagation();location.href='coach.html?game=${encodeURIComponent(g.id)}'">📊 Coaches' dashboard</span>`:''}
+            ${CAN_EDIT&&libKindOf(g)!=='training'?libRelBtn(g):''}
           </div>
         </a>`;
       }).join('');
@@ -1296,6 +1300,25 @@ function libOpenTeamSheet(g, after){
 }
 // The card's footer: "Team sheet ✓" (both teams) · "Team sheet: 1 of 2" · "No team sheet" (cohTS.sheetStatus — a team
 // counts when its sheet has at least 15 names with jersey numbers). A click opens the editor, not the game.
+// RELEASE TO PLAYERS (Barry, 22 Dec 2026): admins and analysts. Until a game is released, the players' own page
+// (analysis.html?my=game) and their bell do not show it; a release can be taken back. The server keeps the stamp
+// (gameAdmin 'release' → meta.released), so saving game details elsewhere can neither set nor lose it.
+function libRelBtn(g){
+  const on=!!(g.released&&g.released.at), when=on?(()=>{ try{ return new Date(g.released.at).toLocaleDateString('en-IE',{day:'numeric', month:'short'}); }catch(_){ return ''; } })():'';
+  return `<button type="button" class="card-rel${on?' on':''}" data-rel="${g.id}" title="${on?'Released to the players'+(when?' on '+when:'')+' — click to take it back':'Players do not see this game on their own page yet — click to release it to them'}" onclick="libRelClick('${g.id}',event)">${on?'✓ Released to players':'Release to players'}</button>`;
+}
+async function libRelClick(id, ev){
+  ev.preventDefault(); ev.stopPropagation();
+  const g=allGames.find(x=>x&&x.id===id), btn=ev.currentTarget; if(!g||btn.disabled) return;
+  const on=!(g.released&&g.released.at), name=(g.homeTeam||'Home')+' v '+(g.awayTeam||'Away');
+  if(!confirm(on?'Release '+name+' to the players?\n\nEach player linked to this team will see his own clips and numbers from it on his page, and his bell will tell him it is ready. Do this when the tagging is finished.'
+    :'Take '+name+' back from the players?\n\nIt will come off their own page and their bell until you release it again.')) return;
+  btn.disabled=true; const was=btn.textContent; btn.textContent=on?'Releasing…':'Taking back…';
+  try{ const j=await libAdminFetch('gameAdmin', {action:'release', gameId:id, on});
+    if(j.released) g.released=j.released; else delete g.released;
+    applyFilters();
+  }catch(e){ btn.disabled=false; btn.textContent=was; alert('Could not '+(on?'release':'take back')+' this game: '+e.message); }
+}
 function libTSLine(g){
   if(!window.cohTS||!cohTS.sheetStatus) return '';
   const st=cohTS.sheetStatus(g), cls=st.n===2?'ok':st.n===1?'part':'none';

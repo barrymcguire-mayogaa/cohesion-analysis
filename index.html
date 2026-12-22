@@ -192,6 +192,37 @@ function cohesionAfterLogin(){
   try { next = cohesionSafeNext(new URLSearchParams(window.location.search).get('next')); } catch(_) {}
   return next || 'library.html';
 }
+// PLAYERS LAND ON THEIR OWN PAGE (Barry, 22 Dec 2026): a signed-in person who is linked to a player (Admin › Team) and
+// is not staff (admin / analyst / coaches) goes to MY LAST GAME (analysis.html?my=game) instead of the Library — unless
+// the sign-in came from a page that asked to come back (?next=). Anything that goes wrong, or takes over 4 s: the Library.
+// → the page to go to at once ('' = ask the server first: a non-staff sign-in with no ?next=)
+function cohesionLandingNow(roles){
+  const dflt = cohesionAfterLogin();
+  try {
+    if (cohesionSafeNext(new URLSearchParams(window.location.search).get('next'))) return dflt;
+    const lower = (Array.isArray(roles) ? roles : []).map(r => String(r).toLowerCase().trim());
+    if (lower.some(r => r === 'admin' || r === 'analyst' || r === 'coaches')) return dflt;
+    return '';
+  } catch (_) { return dflt; }
+}
+async function cohesionLanding(user){
+  const dflt = cohesionAfterLogin();
+  try {
+    const token = user && (user.jwt ? await user.jwt().catch(() => null) : null) || (user && user.token && user.token.access_token);
+    if (!token || typeof fetch !== 'function') return dflt;
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null, t = setTimeout(() => { try { ctl && ctl.abort(); } catch (_) {} }, 4000);
+    const res = await fetch('/.netlify/functions/teamAdmin', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ action: 'me' }), signal: ctl ? ctl.signal : undefined });
+    clearTimeout(t);
+    const j = res.ok ? await res.json().catch(() => null) : null, L = j && j.member && j.member.link;
+    return L && L.team && L.player_key ? 'analysis.html?my=game' : dflt;
+  } catch (_) { return dflt; }
+}
+// staff, or a sign-in that came from a page (?next=): on at once, exactly as before; anyone else: after the one question
+function cohesionGo(user, roles){
+  const now = cohesionLandingNow(roles);
+  if (now) { window.location.href = now; return Promise.resolve(); }
+  return cohesionLanding(user).then(u => { window.location.href = u; });
+}
 
 // The session markers the pages draw from: cohesion_auth 'admin' | 'analyst' | 'viewer', the roles, and the first
 // section the roles can see (county, else club, else U20s). = cohesion-edit.js cohesionSessionMarkers and the server's
@@ -229,7 +260,7 @@ async function doLogin(){
     const roles = fullUser?.app_metadata?.roles || user?.app_metadata?.roles || [];
     cohesionSignInMarkers(roles);
     sessionStorage.setItem('cohesion_user', email);
-    window.location.href = cohesionAfterLogin();
+    await cohesionGo(fullUser || user, roles);
 
   } catch(e) {
     err.textContent = 'Incorrect email or password. Please try again.';
@@ -241,7 +272,7 @@ async function doLogin(){
 netlifyIdentity.on('init', user => {
   if(user){
     cohesionSignInMarkers(user.app_metadata?.roles || []);
-    window.location.href = cohesionAfterLogin();
+    cohesionGo(user, user.app_metadata?.roles || []);
   }
 });
 // An INVITATION (Admin › Team sends it from Netlify Identity): the email's link opens this page with #invite_token=…; the
@@ -251,7 +282,7 @@ netlifyIdentity.on('login', user => {
   try { netlifyIdentity.close(); } catch (_) {}
   cohesionSignInMarkers(user.app_metadata?.roles || []);
   if(user.email) sessionStorage.setItem('cohesion_user', user.email);
-  window.location.href = cohesionAfterLogin();
+  cohesionGo(user, user.app_metadata?.roles || []);
 });
 
 initTheme();

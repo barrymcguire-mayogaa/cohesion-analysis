@@ -50,7 +50,7 @@ const supabase = createClient(
 
 const J = (code, obj) => ({ statusCode: code, body: JSON.stringify(obj) });
 const DAY = 24 * 3600 * 1000, WINDOW = 30 * DAY, MAX_ITEMS = 60, MAX_KEYS = 200;
-const KEY_RE = /^[gcsimt]:[A-Za-z0-9_.:-]{1,120}$/;
+const KEY_RE = /^[gcsimtr]:[A-Za-z0-9_.:-]{1,120}$/;
 const missingTable = e => !!e && (e.code === '42P01' || e.code === 'PGRST205' || /relation .* does not exist|could not find the table/i.test(e.message || ''));
 const missingColumn = e => !!e && (e.code === '42703' || e.code === 'PGRST204' || /column .* does not exist|could not find the '.*' column/i.test(e.message || ''));
 async function safe(p) { try { const r = await p; return r || { data: null, error: null }; } catch (e) { return { data: null, error: { message: e.message } }; } }
@@ -92,8 +92,8 @@ function gameText(m, id) {
   const extra = [m.competition, m.round].map(x => str(x, 60).trim()).filter(Boolean).join(' ');
   return 'New game: ' + title + (extra ? ' (' + extra + ')' : '');
 }
-async function gameItems(u, floor) {
-  const r = await safe(supabase.from('games').select('id, meta, created_at').gte('created_at', iso(floor)).order('created_at', { ascending: false }).limit(200));
+async function gameItems(u, floor, rows) {   // rows: the newest games already read for a linked player (releaseItems) — one games query, not two
+  const r = rows ? { data: rows } : await safe(supabase.from('games').select('id, meta, created_at').gte('created_at', iso(floor)).order('created_at', { ascending: false }).limit(200));
   if (r.error) { if (!missingColumn(r.error)) console.error('notifications games:', r.error.message); return []; }
   return (r.data || []).map(g => {
     const m = metaObj(g.meta) || {}, sec = sectionOf(m), ts = ms(g.created_at);
@@ -101,6 +101,33 @@ async function gameItems(u, floor) {
     if (u.email && uploaderOf(m) === u.email) return null;                 // his own upload
     return { key: 'g:' + g.id, type: 'game', ts, text: gameText(m, g.id), url: 'dashboard.html?game=' + encodeURIComponent(g.id), section: sec };
   }).filter(Boolean);
+}
+
+// ── 1b. RELEASED TO PLAYERS (Barry, 22 Dec 2026) ─────────────────────────
+// A person linked to a player (Admin › Team) is told when a game of HIS team is released to the players (gameAdmin
+// 'release' stamps meta.released.at). It opens his own page on that game. Taking the release back removes the item.
+// Read from the newest 120 games (a release is nearly always of a recent game); no schema change.
+function releaseText(m, id) {
+  const home = str(m.homeTeam, 60).trim(), away = str(m.awayTeam, 60).trim();
+  return (home && away ? home + ' v ' + away : str(m.title, 120).trim() || 'Game ' + id) + ' has been tagged — your clips are ready';
+}
+async function releaseItems(u, floor) {   // → {items, rows (the games read, for gameItems) | null}
+  if (!u.id) return { items: [], rows: null };
+  const mr = await safe(supabase.from('team_members').select('user_id, status, link_team, link_section, link_player_key').eq('user_id', u.id));
+  if (mr.error) return { items: [], rows: null };
+  const link = TM.linkOf(((mr.data || []).filter(x => x && x.status !== 'removed'))[0] || null);
+  if (!link || !link.team || !u.sections.includes(link.section)) return { items: [], rows: null };
+  const r = await safe(supabase.from('games').select('id, meta, created_at').order('created_at', { ascending: false }).limit(200));
+  if (r.error) return { items: [], rows: null };
+  const T = TM.up(link.team);
+  const items = (r.data || []).map(g => {
+    const m = metaObj(g.meta) || {}, ts = ms(m.released && m.released.at);
+    if (!ts || ts <= floor || sectionOf(m) !== link.section) return null;
+    if (![m.homeTeam, m.awayTeam].some(t => TM.up(t) === T)) return null;
+    return { key: 'r:' + g.id, type: 'release', ts, text: releaseText(m, g.id), gameId: String(g.id),
+      url: 'analysis.html?my=game&g=' + encodeURIComponent(g.id), section: link.section };
+  }).filter(Boolean);
+  return { items, rows: r.data || [] };
 }
 
 // ── 2. comments on his playlists / threads he is in ──────────────────────
@@ -244,7 +271,9 @@ exports.handler = async (event, context) => {
     if (action === 'list') {
       const st = await stateOf(u.email, now);
       const floor = Math.max(cutoff, st.since || 0);
-      const games = await gameItems(u, floor);
+      const RL = await releaseItems(u, floor), rel = RL.items, relIds = new Set(rel.map(x => 'g:' + x.gameId));
+      rel.forEach(x => { delete x.gameId; });
+      const games = (await gameItems(u, floor, RL.rows)).filter(g => !relIds.has(g.key)).concat(rel);   // one line per game: "your clips are ready" replaces "New game"
       // the playlists are read once, and only when there is a recent comment / share by someone else to check
       let rowsP = null;
       const rowsOf = () => rowsP || (rowsP = safe(supabase.from('playlists').select('*')).then(pr => pr.error ? [] : (pr.data || [])));

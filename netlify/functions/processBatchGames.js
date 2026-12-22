@@ -178,6 +178,8 @@ exports.handler = async (event, context) => {
         if (prev && uploaderOf(prev.meta)) gameMeta.uploadedBy = metaObj(prev.meta).uploadedBy;
         else if (prev) delete gameMeta.uploadedBy;
         else if (email) gameMeta.uploadedBy = email;
+        // Release to players (gameAdmin 'release'): the server's stamp — a re-parse keeps it, an upload can never set it
+        { const rel = prev && (metaObj(prev.meta) || {}).released; if (rel && rel.at) gameMeta.released = rel; else delete gameMeta.released; }
 
         // UPSERT game metadata (required first: events reference the game)
         const { error: upsertErr } = await supabase
