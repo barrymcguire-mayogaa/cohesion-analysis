@@ -154,6 +154,22 @@ exports.handler = async (event, context) => {
       return { statusCode: 200, body: JSON.stringify({ ok: true, meta: g.meta, events: ev || [] }) };
     }
 
+    // YOUTUBE BACKUPS (netlify/lib/videobackup.js): every Bunny video → its YouTube backup, for the games in the caller's
+    // sections (and his own club's games, if he is linked to a club player), plus the admins' switch. Any verified user.
+    if (action === 'videoBackups') {
+      const VB = require('../lib/videobackup');
+      const { data, error } = await supabase.from('games').select('meta');
+      if (error) throw new Error(error.message);
+      let link = null; try { link = await clubLinkOf(decoded); } catch (_) {}
+      const map = {};
+      (data || []).forEach(r => { const m = metaObj(r.meta); if (!m) return;
+        if (!(allowed.includes(sectionOf(m)) || (link && playsIn(m, link.team)))) return;
+        const b = VB.cleanBackups(m.videoBackups); if (!b) return;
+        VB.bunnyVideosOf(m).forEach(v => { if (b[v.id]) map[v.id] = b[v.id]; }); });
+      const sw = await VB.readSwitch(supabase);
+      return { statusCode: 200, body: JSON.stringify({ ok: true, on: sw.on, at: sw.at || null, by: sw.by || null, map }) };
+    }
+
     if (action === 'gamesMeta') {
       const { data, error } = await supabase.from('games').select('meta');
       if (error) throw new Error(error.message);

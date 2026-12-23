@@ -185,6 +185,15 @@ select option{background:var(--card);}
 .card-ts{margin-left:8px;padding:0 0 0 8px;border:none;border-left:1px solid var(--border);background:none;cursor:pointer;
   font:inherit;letter-spacing:inherit;color:#f5a623;opacity:0;transition:opacity .15s;}
 .card-ts.ok{color:#4caf50;}
+/* YouTube backup of a Bunny Stream game (libBkLine): the same line as the team sheet's, and its dialog */
+.card-bk{display:block;margin:3px 0 0;padding:0;border-left:none;text-align:left;}
+.bk-row{margin-top:12px;text-align:left;}
+.bk-row label{display:block;font:700 10px 'Barlow Condensed',sans-serif;letter-spacing:1.5px;color:var(--t3);text-transform:uppercase;margin-bottom:4px;}
+.bk-row input{width:100%;box-sizing:border-box;background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:8px 10px;color:var(--t1);font:13px 'Barlow',sans-serif;outline:none;}
+.bk-row input:focus{border-color:var(--accent);}
+.bk-row small{display:block;font-size:11px;color:var(--t3);margin-top:3px;}
+.bk-only{display:none;margin:0 24px 14px;padding:8px 12px;border:1px solid #f5a623;border-radius:8px;color:var(--t1);font:500 13px 'Barlow',sans-serif;}
+.bk-only a{color:var(--accent);margin-left:8px;}
 .card-ts.none{color:var(--t2);}
 .card-ts:hover{text-decoration:underline;}
 .game-card:hover .card-ts,.card-ts:focus-visible{opacity:1;}
@@ -461,6 +470,7 @@ select option{background:var(--card);}
          placeholder="Search games…" oninput="clearActiveTile();applyFilters()">
   <div class="filter-count" id="filterCount"></div>
 </div>
+<div class="bk-only" id="bkOnly"></div>
 
 <!-- Library Tile Shortcuts -->
 <div class="library-tile-wrap">
@@ -495,6 +505,7 @@ select option{background:var(--card);}
     </div>
   </div>
 </div>
+<!-- YouTube backup of a game's Bunny Stream videos (libBkOpen) — after the Edit modal in the page, so it opens over it -->
 <div class="toast" id="toast"></div>
 
 <!-- Edit game modal -->
@@ -585,6 +596,10 @@ select option{background:var(--card);}
       <label>Main video (YouTube or Bunny Stream link)</label>
       <input type="text" id="eMainVideo" placeholder="https://youtu.be/… , the 11-character video ID, or a Bunny Stream link" autocomplete="off" spellcheck="false">
       <div id="eMainVideoNote" style="font-size:12px;color:var(--t3);margin-top:5px;line-height:1.45;"></div>
+      <div id="eBackupRow" style="display:none;margin-top:8px;align-items:center;gap:10px;flex-wrap:wrap;">
+        <button type="button" class="mbtn mbtn-cancel" onclick="libBkOpen(pendingEditId)">⛑ YouTube backup…</button>
+        <span id="eBackupNote" style="font-size:12px;color:var(--t3);"></span>
+      </div>
     </div>
     <div class="edit-field">
       <label>Team Sheets</label>
@@ -607,6 +622,18 @@ select option{background:var(--card);}
   </div>
 </div>
 
+<div class="modal-bg" id="bkModal">
+  <div class="modal" style="max-width:480px;">
+    <div class="modal-title" id="bkTitle">⛑ YouTube backup</div>
+    <div class="modal-body" style="text-align:left;font-size:13px;line-height:1.5;">If Bunny Stream cannot play this game — its credit has run out, or it is down — COHESION plays the YouTube copy instead, by itself. Upload the <b>same video file</b> to YouTube (Unlisted is fine) and paste its link: being the same file, it starts at the same moments. Some drawing tools need the Bunny video and are not available on the copy.</div>
+    <div id="bkRows"></div>
+    <div id="bkErr" style="color:#f87171;font-size:12px;margin-top:10px;min-height:16px;text-align:left;"></div>
+    <div class="modal-btns">
+      <button class="mbtn mbtn-cancel" onclick="libBkClose()">Cancel</button>
+      <button class="mbtn mbtn-save" id="bkSave" onclick="libBkSave()">Save</button>
+    </div>
+  </div>
+</div>
 <script>
 // ── Supabase ──────────────────────────────────────────────────
 const SUPABASE_URL = 'https://uycptgjngtoxuawnsdzi.supabase.co';
@@ -841,7 +868,8 @@ function updateLibraryUrl(){
     team: document.getElementById('fTeam').value,
     year: document.getElementById('fYear').value,
     q: document.getElementById('fSearch').value.trim(),
-    view: libView === 'pre' ? 'pre' : ''
+    view: libView === 'pre' ? 'pre' : '',
+    backup: (typeof LIB_BK_ONLY!=='undefined' && LIB_BK_ONLY) ? 'missing' : ''
   };
 
   Object.entries(values).forEach(([key, value])=>{
@@ -985,6 +1013,7 @@ function applyFilters(){
   const filtered = allGames.filter(g=>{
     if(!g) return false;
     if(!!libKindOf(g) !== (libView === 'pre')) return false;   // each side lists only its own games
+    if(LIB_BK_ONLY && CAN_EDIT && !libBkMissing(g)) return false;
     if(comp && g.competition !== comp) return false;
     if(div && g.division !== div) return false;
     if(round && g.round !== round) return false;
@@ -998,6 +1027,7 @@ function applyFilters(){
   document.getElementById('filterCount').textContent =
     `${filtered.length} game${filtered.length!==1?'s':''}`;
 
+  libBkOnlyNote(filtered.length);
   renderGames(filtered);
   updateLibraryUrl();
 }
@@ -1067,7 +1097,7 @@ function renderGames(games){
               <div class="card-date">${formatDate(g.date)}</div>
               ${g.round?`<div class="card-round">${g.round}</div>`:''}
             </div>
-            <div class="card-events"><b>${g.eventCount||'—'}</b> coded events${CAN_EDIT?libTSLine(g):''}</div>
+            <div class="card-events"><b>${g.eventCount||'—'}</b> coded events${CAN_EDIT?libTSLine(g)+libBkLine(g):''}</div>
             ${g.noMatchFile?`<span class="card-nofile" title="Added with no match file. Upload it in Admin › Re-parse Existing Game.">No match file yet</span>`:''}
             ${libKindOf(g)!=='training'?`<span class="card-coach" role="link" tabindex="0" title="The coaches' dashboard for this game: splits, kickouts, shooting" onclick="event.preventDefault();event.stopPropagation();location.href='coach.html?game=${encodeURIComponent(g.id)}'">📊 Coaches' dashboard</span>`:''}
             ${CAN_EDIT&&libKindOf(g)!=='training'?libRelBtn(g):''}
@@ -1326,6 +1356,77 @@ function libTSLine(g){
   const tip=(g.homeTeam||'Home')+': '+(st.home?'done':st.homeN+' numbered')+' · '+(g.awayTeam||'Away')+': '+(st.away?'done':st.awayN+' numbered')+' — click to edit the team sheets';
   return `<button type="button" class="card-ts ${cls}" data-ts="${g.id}" title="${tip.replace(/"/g,'&quot;')}" onclick="libTSClick('${g.id}',event)">${txt}</button>`;
 }
+// YOUTUBE BACKUP for a Bunny Stream game (Barry, 23 Dec 2026; netlify/lib/videobackup.js, cohesion-player.js): if Bunny
+// stops playing — credit run out, an outage — the SAME FILE on YouTube is played instead, by itself. Each Bunny video of a
+// game (the main one and any extra camera) can hold one. The line on the card says how many are in; a click opens the boxes.
+function libBunnyVideos(g){
+  const out=[], seen={}, is=id=>window.cohesionIsBunnyId&&cohesionIsBunnyId(id);
+  const add=(id,label)=>{ id=String(id||'').trim().toLowerCase(); if(is(id)&&!seen[id]){ seen[id]=1; out.push({id, label}); } };
+  const A=Array.isArray(g&&g.angles)?g.angles:[];
+  add((A[0]&&A[0].youtubeId)||(g&&g.youtubeId), (A[0]&&A[0].label)||'Main');
+  A.slice(1).forEach((a,i)=>{ if(a) add(a.youtubeId, a.label||('Angle '+(i+2))); });
+  return out;
+}
+function libBkStatus(g){ const V=libBunnyVideos(g), b=(g&&g.videoBackups)||{}; return {V, n:V.filter(v=>b[v.id]).length}; }
+function libBkMissing(g){ const st=libBkStatus(g); return st.V.length>0&&st.n<st.V.length; }
+function libBkLine(g){
+  const st=libBkStatus(g); if(!st.V.length) return '';
+  const all=st.n===st.V.length, cls=all?'ok':st.n?'part':'none';
+  const txt=all?'YouTube backup ✓':st.n?'YouTube backup: '+st.n+' of '+st.V.length:'No YouTube backup';
+  const tip=st.V.map(v=>v.label+': '+(((g.videoBackups||{})[v.id])?'backup in':'no backup')).join(' · ')+' — if Bunny Stream cannot play, the YouTube copy plays instead. Click to add or change';
+  return `<button type="button" class="card-ts card-bk ${cls}" data-bk="${g.id}" title="${tip.replace(/"/g,'&quot;')}" onclick="libBkClick('${g.id}',event)">${txt}</button>`;
+}
+function libBkClick(id, e){ e.preventDefault(); e.stopPropagation(); libBkOpen(id); }
+function libBkRefresh(g){
+  document.querySelectorAll('.card-bk[data-bk="'+g.id+'"]').forEach(b=>{ const t=document.createElement('div'); t.innerHTML=libBkLine(g); if(t.firstChild) b.replaceWith(t.firstChild); else b.remove(); });
+  if(pendingEditId===g.id) libBkEditRow(g);
+}
+function libBkEditRow(g){
+  const row=document.getElementById('eBackupRow'), st=libBkStatus(g); if(!row) return;
+  row.style.display=st.V.length?'flex':'none';
+  document.getElementById('eBackupNote').textContent=!st.V.length?'':st.n===st.V.length?'In for '+(st.V.length>1?'all '+st.V.length+' Bunny videos':'this Bunny video')+' ✓':st.n?st.n+' of '+st.V.length+' Bunny videos have one':'None yet — if Bunny Stream cannot play, this game will not play';
+}
+let bkGameId=null;
+function libBkOpen(id){
+  const g=allGames.find(x=>x&&x.id===id); if(!g) return;
+  const V=libBunnyVideos(g), b=g.videoBackups||{}, E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  if(!V.length) return;
+  bkGameId=id;
+  document.getElementById('bkTitle').textContent='⛑ YouTube backup — '+(g.homeTeam||'Home')+(g.awayTeam&&g.awayTeam!==g.homeTeam?' v '+g.awayTeam:'');
+  document.getElementById('bkRows').innerHTML=V.map((v,i)=>`<div class="bk-row"><label for="bkIn${i}">${E(v.label)} — YouTube link</label>
+      <input type="text" id="bkIn${i}" data-vid="${v.id}" data-lbl="${E(v.label)}" data-was="${E(b[v.id]||'')}" value="${b[v.id]?'https://youtu.be/'+E(b[v.id]):''}" placeholder="https://youtu.be/… (leave empty for none)" autocomplete="off" spellcheck="false">
+      <small>Bunny video ${E(v.id.slice(0,8))}…</small></div>`).join('');
+  document.getElementById('bkErr').textContent='';
+  document.getElementById('bkModal').classList.add('show');
+  setTimeout(()=>{ const i=document.querySelector('#bkRows input'); if(i) i.focus(); }, 50);
+}
+function libBkClose(){ document.getElementById('bkModal').classList.remove('show'); bkGameId=null; }
+async function libBkSave(){
+  const g=allGames.find(x=>x&&x.id===bkGameId); if(!g) return;
+  const err=document.getElementById('bkErr'), btn=document.getElementById('bkSave'), map={}; err.textContent='';
+  for(const inp of document.querySelectorAll('#bkRows input')){
+    const raw=inp.value.trim();
+    const y=!raw?'':(window.cohesionBunnyIdFromLink&&cohesionBunnyIdFromLink(raw))?null:((window.cohesionYtIdFromLink&&cohesionYtIdFromLink(raw))||null);
+    if(y===null){ err.textContent=inp.dataset.lbl+': that does not look like a YouTube link — paste the video\'s address (youtube.com/watch?v=… or youtu.be/…) or its 11-character ID.'; inp.focus(); return; }
+    if(y!==inp.dataset.was) map[inp.dataset.vid]=y;
+  }
+  if(!Object.keys(map).length){ libBkClose(); return; }
+  btn.disabled=true; btn.textContent='Saving…';
+  try{ const j=await libAdminFetch('gameAdmin', {action:'videoBackups', gameId:g.id, map});
+    if(j.videoBackups&&Object.keys(j.videoBackups).length) g.videoBackups=j.videoBackups; else delete g.videoBackups;
+    libBkClose(); libBkRefresh(g); showToast('YouTube backup saved.');
+    try{ localStorage.removeItem('coh_vbackup'); }catch(_){}   // this browser's player reads the new list at once
+    if(LIB_BK_ONLY) applyFilters();
+  }catch(e){ err.textContent='Could not save: '+e.message; }
+  btn.disabled=false; btn.textContent='Save';
+}
+// library.html?backup=missing (from the Admin page): only the games with a Bunny video that has no backup yet
+let LIB_BK_ONLY=false; try{ LIB_BK_ONLY=new URLSearchParams(location.search).get('backup')==='missing'; }catch(_){}
+function libBkOnlyNote(n){
+  const el=document.getElementById('bkOnly'); if(!el) return;
+  const on=LIB_BK_ONLY&&CAN_EDIT; el.style.display=on?'block':'none';
+  if(on) el.innerHTML='Showing only the Bunny Stream games with <b>no YouTube backup</b> on this side ('+n+'). Click a game\'s “No YouTube backup” line to add one. <a href="library.html">Show every game</a>';
+}
 function libTSClick(id, e){
   e.preventDefault(); e.stopPropagation();
   libOpenTeamSheet(allGames.find(x=>x.id===id));
@@ -1389,6 +1490,7 @@ function libMainVideoFill(g){
   document.getElementById('eMainVideo').value=!id?'':(window.cohesionIsBunnyId&&cohesionIsBunnyId(id))?String(id):'https://youtu.be/'+id;   // a Bunny id is shown as itself (never as a YouTube address)
   const A=(g.angles&&g.angles[0])||g, t=k=>(A[k]!=null&&A[k]!=='')?fmtTimeVal(+A[k]):'';
   const parts=[['1H','half1Start'],['2H','half2Start'],['ET1','et1Start'],['ET2','et2Start']].map(([l,k])=>t(k)?l+' '+t(k):'').filter(Boolean);
+  try{ libBkEditRow(g); }catch(_){}
   document.getElementById('eMainVideoNote').textContent=(id?'':'No video yet — paste the YouTube or Bunny Stream link. ')+(parts.length?'Start times on the video: '+parts.join(' · ')+' (as uploaded; the coded events stay where they are).':'');
 }
 function closeEditModal(){

@@ -15,6 +15,12 @@
  *        (analysis.html?my=game, cohesion-mygame.js) and their bell show a game only while it carries the stamp. The stamp
  *        is the server's: updateMeta keeps whatever is stored, so a page saving game details can neither set nor lose it.
  *
+ *   { action: 'videoBackups', gameId, map }   -> YOUTUBE BACKUPS (Barry, 23 Dec 2026; netlify/lib/videobackup.js): map =
+ *        { "<bunny video id>": "<YouTube link or id>" | "" } for the game's own Bunny videos; "" removes one. Admin or
+ *        analyst, as updateMeta. -> { ok, videoBackups }
+ *   { action: 'backupSwitch', on }            -> ADMIN ONLY: play every game from its YouTube backup (on:true) or from
+ *        Bunny again (on:false). -> { ok, switch:{on, at, by} }
+ *
  * xP model publishing (table xp_models — supabase/xp_models.sql; refits come from xp-refit.html):
  *   { action: 'publishXpModel', model, training?, validation?, notes? }
  *        -> saves a NEW version (next minor after every stored version, e.g. 1.1.0) and makes it current
@@ -29,6 +35,14 @@
 const { verifiedClaims, UNAUTH } = require('../lib/identity');
 const { rolesOf, allowedSections, sectionOf, can, isAdmin, uploaderOf, metaObj } = require('../lib/access');
 const { refilePitch } = require('../lib/pitchfile');
+const VB = require('../lib/videobackup');
+// a YouTube link or bare id → its 11-character id ('' when it is neither) — the same shapes cohesion-player.js reads
+function ytIdOf(raw) {
+  const s = String(raw == null ? '' : raw).trim(); if (!s) return '';
+  if (VB.YT_ID.test(s)) return s;
+  const m = /(?:youtu\.be\/|[?&]v=|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/.exec(s);
+  return m && /^https?:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|youtube-nocookie\.com)\//i.test(s) ? m[1] : '';
+}
 
 
 const { createClient } = require('@supabase/supabase-js');
@@ -60,7 +74,7 @@ exports.handler = async (event, context) => {
     const admin = isAdmin(roles);
     // updateMeta is a game edit (Code Room team sheets, game details, Repair / Merge): admin or analyst.
     // Everything else here deletes or manages: admin only.
-    if (!((action === 'updateMeta' || action === 'release') ? can(roles, 'edit') : admin)) {
+    if (!((action === 'updateMeta' || action === 'release' || action === 'videoBackups') ? can(roles, 'edit') : admin)) {
       return { statusCode: 403, body: JSON.stringify({ error: 'Forbidden: admin role required' }) };
     }
 
@@ -68,7 +82,40 @@ exports.handler = async (event, context) => {
       return await xpModelAction(action, body, (decoded.email || '').toLowerCase());
     }
 
+    if (action === 'backupSwitch') {
+      if (body.on !== true && body.on !== false) return { statusCode: 400, body: JSON.stringify({ error: 'backupSwitch needs on: true or false' }) };
+      const rec = await VB.writeSwitch(supabase, body.on, decoded.email);
+      return { statusCode: 200, body: JSON.stringify({ ok: true, switch: rec }) };
+    }
+
     if (!gameId) return { statusCode: 400, body: JSON.stringify({ error: 'gameId is required' }) };
+
+    if (action === 'videoBackups') {
+      const { data: rows, error: rErr } = await supabase.from('games').select('id, meta').eq('id', gameId).limit(1);
+      if (rErr) throw new Error(rErr.message);
+      const stored = (rows && rows[0]) || null;
+      if (!stored) return { statusCode: 404, body: JSON.stringify({ error: 'Game not found' }) };
+      if (!admin && !allowedSections(roles).includes(sectionOf(stored.meta))) return { statusCode: 403, body: JSON.stringify({ error: 'Forbidden: no access to this game' }) };
+      const m = Object.assign({}, metaObj(stored.meta) || {});
+      if (!m.id) return { statusCode: 409, body: JSON.stringify({ error: 'This game\'s details could not be read, so nothing was changed' }) };
+      const inMap = body.map && typeof body.map === 'object' && !Array.isArray(body.map) ? body.map : null;
+      if (!inMap) return { statusCode: 400, body: JSON.stringify({ error: 'videoBackups needs a map of Bunny video id to YouTube link' }) };
+      const own = VB.bunnyVideosOf(m), next = Object.assign({}, VB.cleanBackups(m.videoBackups) || {});
+      for (const k of Object.keys(inMap)) {
+        const id = String(k).trim().toLowerCase(), v = own.find(x => x.id === id);
+        if (!v) return { statusCode: 400, body: JSON.stringify({ error: 'That is not one of this game\'s Bunny videos' }) };
+        const raw = String(inMap[k] == null ? '' : inMap[k]).trim();
+        if (!raw) { delete next[id]; continue; }
+        const y = ytIdOf(raw);
+        if (!y) return { statusCode: 400, body: JSON.stringify({ error: v.label + ': that does not look like a YouTube link — paste the video\'s address (youtube.com/watch?v=… or youtu.be/…) or its 11-character ID' }) };
+        next[id] = y;
+      }
+      Object.keys(next).forEach(id => { if (!own.some(x => x.id === id)) delete next[id]; });   // a video the game no longer has
+      VB.carryBackups(m, { videoBackups: next }, null);
+      const { error } = await supabase.from('games').update({ meta: m }).eq('id', gameId);
+      if (error) throw new Error(error.message);
+      return { statusCode: 200, body: JSON.stringify({ ok: true, gameId, videoBackups: m.videoBackups || {} }) };
+    }
 
     if (action === 'updateMeta') {
       if (!meta || typeof meta !== 'object') {
@@ -85,6 +132,7 @@ exports.handler = async (event, context) => {
       }
       if (uploaderOf(stored.meta)) meta.uploadedBy = metaObj(stored.meta).uploadedBy; else delete meta.uploadedBy;
       { const rel = (metaObj(stored.meta) || {}).released; if (rel && rel.at) meta.released = rel; else delete meta.released; }   // Release to players: the server's
+      VB.carryBackups(meta, metaObj(stored.meta) || {}, null);   // YouTube backups: the server's too (action 'videoBackups')
       try { refilePitch(stored.meta, meta); } catch (_) {}   // 📐 a set-up made before the camera had a link follows the link (netlify/lib/pitchfile.js)
       const { error } = await supabase.from('games').update({ meta }).eq('id', gameId);
       if (error) throw new Error(error.message);
@@ -115,7 +163,7 @@ exports.handler = async (event, context) => {
       return { statusCode: 200, body: JSON.stringify({ ok: true, gameId }) };
     }
 
-    return { statusCode: 400, body: JSON.stringify({ error: 'action must be updateMeta, release, deleteGame, publishXpModel, listXpModels or setCurrentXpModel' }) };
+    return { statusCode: 400, body: JSON.stringify({ error: 'action must be updateMeta, release, videoBackups, backupSwitch, deleteGame, publishXpModel, listXpModels or setCurrentXpModel' }) };
 
   } catch (error) {
     console.error('gameAdmin error:', error);

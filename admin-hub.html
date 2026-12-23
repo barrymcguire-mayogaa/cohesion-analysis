@@ -59,6 +59,18 @@ header{min-height:54px;background:var(--panel);border-bottom:1px solid var(--bor
 .ht .go svg{width:16px;height:16px;}
 .ht:hover .go{background:var(--c);color:#0b1220;}
 /* Delete Game: kept apart and in red — it is the one tile that destroys something */
+/* VIDEO BACKUP (Bunny Stream → YouTube): the state, the count and the admins' switch */
+.hub-bk{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:22px;padding:14px 20px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--accent) 55%,transparent);background:var(--tile);color:var(--tile-t);}
+.hub-bk.on{border-color:#f5a623;box-shadow:0 0 18px color-mix(in srgb,#f5a623 28%,transparent);}
+.hub-bk .ic{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;border:2px solid var(--accent);color:var(--accent);flex:none;font-size:19px;}
+.hub-bk.on .ic{border-color:#f5a623;color:#f5a623;}
+.hub-bk .tx{flex:1;min-width:240px;}
+.hub-bk b{display:block;font:800 20px 'Barlow Condensed',sans-serif;letter-spacing:.8px;text-transform:uppercase;}
+.hub-bk small{display:block;font:500 13.5px/1.4 'Barlow',sans-serif;color:var(--t2);margin-top:2px;}
+.hub-bk small a{color:var(--accent);}
+.hub-bk button{padding:10px 16px;border-radius:8px;border:1.5px solid var(--accent);background:none;color:var(--tile-t);font:800 14px 'Barlow Condensed',sans-serif;letter-spacing:.8px;text-transform:uppercase;cursor:pointer;}
+.hub-bk.on button{border-color:#f5a623;}
+.hub-bk button:disabled{opacity:.5;cursor:default;}
 .hub-danger{display:flex;align-items:center;gap:14px;margin-top:22px;padding:14px 20px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--red) 55%,transparent);
   background:var(--red-bg);color:var(--tile-t);text-decoration:none;transition:border-color .15s,box-shadow .15s;}
 .hub-danger:hover,.hub-danger:focus-visible{border-color:var(--red);box-shadow:0 0 18px color-mix(in srgb,var(--red) 30%,transparent);outline:none;}
@@ -199,6 +211,12 @@ header{min-height:54px;background:var(--panel);border-bottom:1px solid var(--bor
       <span class="go"><svg><use href="#i-go"/></svg></span></a>
   </div>
 
+  <div class="hub-bk" id="hubBk">
+    <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:20px;height:20px"><path d="M12 3l7 3v5c0 4.6-3 8.3-7 10-4-1.7-7-5.4-7-10V6z"/><path d="M10 9.2v5.6l4.6-2.8z" fill="currentColor"/></svg></span>
+    <div class="tx"><b id="hubBkTitle">Video backup</b><small id="hubBkState">Checking…</small><small id="hubBkCount"></small></div>
+    <button type="button" id="hubBkBtn" onclick="hubBkToggle()" disabled>…</button>
+  </div>
+
   <a class="hub-danger" href="admin.html?mode=delete" title="Permanently remove a game and all its events">
     <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 11v6M14 11v6"/></svg></span>
     <b>Delete Game</b><small>Permanently removes a game and all its events</small>
@@ -213,6 +231,42 @@ const auth = sessionStorage.getItem('cohesion_auth');
 if(!gated){ if(typeof cohesionAuthGate!=='function') window.location.href = 'index.html'; }
 else if(auth !== 'admin') window.location.href = 'library.html';
 else document.getElementById('hub').style.display = '';
+
+// VIDEO BACKUP (Barry, 23 Dec 2026; netlify/lib/videobackup.js): a Bunny Stream video that will not load is played from
+// its YouTube backup by itself. THE SWITCH here plays EVERY game that has a backup from YouTube, with no Bunny request at
+// all — for when Bunny's credit has run out, or to stop spending it. Games with no backup are still tried on Bunny.
+let HUB_BK={on:false};
+function hubBkDraw(){
+  const box=document.getElementById('hubBk'), btn=document.getElementById('hubBkBtn'); box.classList.toggle('on', !!HUB_BK.on);
+  document.getElementById('hubBkTitle').textContent=HUB_BK.on?'Video backup — ON':'Video backup';
+  const when=HUB_BK.on&&HUB_BK.at?(()=>{ try{ return ' since '+new Date(HUB_BK.at).toLocaleString('en-IE',{day:'numeric', month:'short', hour:'numeric', minute:'2-digit'}); }catch(_){ return ''; } })():'';
+  document.getElementById('hubBkState').textContent=HUB_BK.on
+    ?'Every game with a YouTube backup is playing from YouTube'+when+(HUB_BK.by?' (turned on by '+HUB_BK.by+')':'')+'. Bunny Stream is used only for videos with no backup.'
+    :'Games play from Bunny Stream. If a Bunny video will not load, its YouTube backup takes over by itself.';
+  btn.disabled=false; btn.textContent=HUB_BK.on?'Go back to Bunny Stream':'Play everything from YouTube backups';
+}
+async function hubBkLoad(){
+  try{ const j=await cohesionRead({action:'videoBackups'}); HUB_BK={on:j.on===true, at:j.at, by:j.by}; hubBkDraw(); }
+  catch(e){ document.getElementById('hubBkState').textContent='Could not read the switch: '+e.message; }
+  try{ const j=await cohesionRead({action:'listGames', section:'all'}); let total=0, have=0, games=0;
+    const BID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    (j.games||[]).forEach(r=>{ let m=r&&r.meta; if(typeof m==='string'){ try{ m=JSON.parse(m); }catch(_){ m=null; } } if(!m) return;
+      const ids=[], A=Array.isArray(m.angles)?m.angles:[]; [(A[0]&&A[0].youtubeId)||m.youtubeId].concat(A.slice(1).map(a=>a&&a.youtubeId)).forEach(id=>{ id=String(id||'').toLowerCase(); if(BID.test(id)&&ids.indexOf(id)<0) ids.push(id); });
+      if(!ids.length) return; const b=m.videoBackups||{}, n=ids.filter(id=>b[id]).length; total+=ids.length; have+=n; if(n<ids.length) games++; });
+    document.getElementById('hubBkCount').innerHTML=!total?'No Bunny Stream videos in COHESION yet.'
+      :'<b style="display:inline;font:inherit;font-weight:700;">'+have+' of '+total+'</b> Bunny Stream videos have a YouTube backup.'+(games?' <a href="library.html?backup=missing">'+games+' game'+(games===1?'':'s')+' with one missing →</a>':' Every Bunny game is covered.');
+  }catch(_){ document.getElementById('hubBkCount').textContent=''; }
+}
+async function hubBkToggle(){
+  const on=!HUB_BK.on, btn=document.getElementById('hubBkBtn');
+  if(!confirm(on?'Play every game from its YouTube backup?\n\nEveryone\'s games that have a backup will play from YouTube, within about 5 minutes, and no Bunny Stream video will be requested for them. The drawing tools that need the Bunny video will not be available until you switch back. Games with no backup are still tried on Bunny Stream.'
+    :'Go back to Bunny Stream?\n\nGames will play from Bunny Stream again within about 5 minutes. A video that will not load there still falls back to its YouTube backup by itself.')) return;
+  btn.disabled=true; btn.textContent='Saving…';
+  try{ const j=await cohesionAuthFetch('gameAdmin', {action:'backupSwitch', on}); HUB_BK=j.switch||{on}; try{ localStorage.removeItem('coh_vbackup'); }catch(_){} }
+  catch(e){ alert('The switch was not changed: '+e.message); }
+  hubBkDraw();
+}
+if(gated && auth==='admin') hubBkLoad();
 
 function logout(){ try{ netlifyIdentity.logout(); }catch(_){} sessionStorage.clear(); window.location.href = 'index.html'; }
 function initTheme(){

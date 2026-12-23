@@ -180,6 +180,7 @@ exports.handler = async (event, context) => {
         else if (email) gameMeta.uploadedBy = email;
         // Release to players (gameAdmin 'release'): the server's stamp — a re-parse keeps it, an upload can never set it
         { const rel = prev && (metaObj(prev.meta) || {}).released; if (rel && rel.at) gameMeta.released = rel; else delete gameMeta.released; }
+        require('../lib/videobackup').carryBackups(gameMeta, (prev && metaObj(prev.meta)) || {}, gameMeta.videoBackups);   // YouTube backups: an upload may bring them; one that brings none keeps the stored ones
 
         // UPSERT game metadata (required first: events reference the game)
         const { error: upsertErr } = await supabase

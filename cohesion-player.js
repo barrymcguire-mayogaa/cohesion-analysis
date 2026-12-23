@@ -177,24 +177,83 @@
   window.cohesionVideoThumb=function(id){ return isBunnyId(id)?bunnyRoot(id)+'/'+String(id).toLowerCase()+'/thumbnail.jpg':id?'https://img.youtube.com/vi/'+id+'/hqdefault.jpg':''; };
   window.cohesionVideoWatchUrl=function(id, t){ return isBunnyId(id)||!id?'':'https://www.youtube.com/watch?v='+encodeURIComponent(id)+(t?'&t='+Math.round(t)+'s':''); };
 
+  // ── YOUTUBE BACKUP for a Bunny video (Barry, 23 Dec 2026) ─────────────────────────────────────────────────────
+  // If Bunny's credit runs out the games must still play. A game can hold, for each of its Bunny videos, the SAME FILE
+  // put on YouTube (meta.videoBackups, netlify/lib/videobackup.js). This player then plays the YouTube copy in place of
+  // the Bunny one — at the same times, since it is the same file — in two cases:
+  //   · BY ITSELF: the Bunny video will not load (every library and quality failed, or nothing came in 15 s). That
+  //     video is then taken from YouTube for the next 10 minutes in this tab, after which Bunny is tried again.
+  //   · THE SWITCH: an admin has turned "play every game from its backup" on (Admin). No Bunny request is made at all.
+  // The page is told nothing: it still holds the Bunny id and asks for it; only what is on screen differs (no <video>
+  // element, so the tools that need the frame itself behave as they do for any YouTube game). A small label says so.
+  // The list (Bunny id → YouTube id, and the switch) is one read — data 'videoBackups' — kept 5 minutes in this browser.
+  const BK={map:{}, on:false, got:0, tried:0, asking:null, asked:false, failed:{}};
+  const BK_KEY='coh_vbackup', BK_FRESH=5*60*1000, BK_RETRY=10*60*1000;
+  try{ const o=JSON.parse(localStorage.getItem(BK_KEY)||'null'); if(o&&typeof o==='object'){ BK.map=o.map&&typeof o.map==='object'?o.map:{}; BK.on=o.on===true; BK.got=+o.t||0; } }catch(_){}
+  try{ const o=JSON.parse(sessionStorage.getItem(BK_KEY+'_failed')||'null'); if(o&&typeof o==='object') BK.failed=o; }catch(_){}
+  function bkSave(){ try{ localStorage.setItem(BK_KEY, JSON.stringify({t:BK.got, on:BK.on, map:BK.map})); }catch(_){} }
+  function bkFresh(){ return Date.now()-BK.got<BK_FRESH; }
+  function bkRecent(){ return bkFresh()||Date.now()-BK.tried<60000; }   // (a read that failed — the desktop app has none — is not asked again for a minute)
+  // ask the server (at most once at a time; not again while the answer is fresh unless `force`) → a promise that never rejects
+  function bkRefresh(force){
+    if(BK.asking) return BK.asking;
+    if(!force&&bkRecent()) return Promise.resolve(BK);
+    let signed=false; try{ signed=!!sessionStorage.getItem('cohesion_auth'); }catch(_){}
+    if(typeof window.cohesionRead!=='function'||!signed) return Promise.resolve(BK);
+    BK.asking=Promise.resolve().then(()=>window.cohesionRead({action:'videoBackups'})).then(j=>{
+      if(j&&typeof j==='object'&&j.map&&typeof j.map==='object'){ BK.map=j.map; BK.on=j.on===true; BK.got=Date.now(); bkSave(); } })
+      .catch(()=>{}).then(()=>{ BK.asking=null; BK.asked=true; BK.tried=Date.now(); return BK; });
+    return BK.asking;
+  }
+  function bkOf(id){ const y=BK.map[String(id==null?'':id).trim().toLowerCase()]; return typeof y==='string'&&/^[A-Za-z0-9_-]{11}$/.test(y)?y:''; }
+  function bkFailed(id){ const t=+BK.failed[String(id).toLowerCase()]||0; return t>0&&Date.now()-t<BK_RETRY; }
+  function bkMarkFailed(id){ BK.failed[String(id).toLowerCase()]=Date.now(); try{ sessionStorage.setItem(BK_KEY+'_failed', JSON.stringify(BK.failed)); }catch(_){} }
+  // the YouTube id to play in place of this Bunny video right now ('' = play the Bunny video)
+  function bkRoute(id){ if(!isBunnyId(id)) return ''; const y=bkOf(id); return y&&(BK.on||bkFailed(id))?y:''; }
+  // the small label over the video while a backup is showing (why: 'switch' | 'failed')
+  function bkNote(holder, why){
+    if(!holder) return;
+    let n=holder.querySelector(':scope > .coh-vbackup');
+    if(!why){ if(n) n.style.display='none'; return; }
+    if(!n){ n=document.createElement('div'); n.className='coh-vbackup';
+      n.style.cssText='position:absolute;right:8px;top:8px;z-index:4;pointer-events:none;background:rgba(15,23,42,.82);color:#fde68a;border:1px solid rgba(253,230,138,.45);border-radius:6px;padding:4px 9px;font:700 11px \'Barlow Condensed\',Barlow,system-ui,sans-serif;letter-spacing:.8px;text-transform:uppercase;transition:opacity .6s;';
+      try{ if(getComputedStyle(holder).position==='static') holder.style.position='relative'; }catch(_){}
+      holder.appendChild(n); }
+    n.textContent=why==='switch'?'▶ YouTube backup':'▶ YouTube backup — Bunny video not available';
+    n.title='This is the same video played from YouTube. The tools that need the video frame itself are not available on it.';
+    n.dataset.why=why; n.style.display='block'; n.style.opacity='1';
+    clearTimeout(n._t); n._t=setTimeout(()=>{ n.style.opacity='.55'; }, 8000);
+  }
+  // one load request, with the Bunny id swapped for its YouTube backup (both call shapes: an object, or id + start)
+  function bkArgs(a, y, rest){ return a&&typeof a==='object'?[Object.assign({}, a, {videoId:y})]:[{videoId:y, startSeconds:+rest[1]||0}]; }
+  window.cohesionVideoBackupOf=bkOf;
+  window.cohesionVideoBackupRefresh=bkRefresh;
+  window.cohesionVideoBackupState=function(){ return {on:BK.on, known:Object.keys(BK.map).length, fresh:bkFresh(), failed:Object.keys(BK.failed).filter(bkFailed)}; };
+
   // a <video> on a Bunny file, in the contract (+ loadVideoById with start / end, as YouTube's). `el` is made by the caller.
   function bunnyCore(v, opts){
-    let cur='', qs=[], at=null, endS=null, ended=false, want=null, loaded=false;
+    let cur='', qs=[], at=null, endS=null, ended=false, want=null, loaded=false, playing=false, slow=null;
     const next=()=>{ at=qs.shift(); v.src=bunnyUrl(cur, at.q, at.host); v.load(); };
+    // the video cannot be had from Bunny: the page's player may put its YouTube backup on instead (onFail → true = handled)
+    const failed=()=>{ clearTimeout(slow); slow=null; const info={id:cur, t:want?want.t:(v.currentTime||0), play:want?!!want.play:playing, end:endS};
+      cur=''; loaded=false; qs=[];   // (nothing of it is held: the same id asked for again is tried afresh)
+      let done=false; if(opts.onFail) try{ done=opts.onFail(info)===true; }catch(_){}
+      if(!done&&opts.onError) try{ opts.onError({data:'bunny', target:api}); }catch(_){} };
     const fire=d=>{ if(opts.onStateChange) try{ opts.onStateChange({data:d, target:api}); }catch(_){} };
     v.crossOrigin='anonymous'; v.controls=true; v.playsInline=true; v.setAttribute('playsinline',''); v.preload='metadata';
-    v.addEventListener('playing',()=>{ ended=false; fire(1); });
-    v.addEventListener('pause',()=>{ if(!ended&&!v.seeking) fire(2); });
+    v.addEventListener('playing',()=>{ ended=false; playing=true; fire(1); });
+    v.addEventListener('pause',()=>{ playing=false; if(!ended&&!v.seeking) fire(2); });
     v.addEventListener('waiting',()=>fire(3));
     v.addEventListener('ended',()=>{ ended=true; fire(0); });
-    v.addEventListener('loadedmetadata',()=>{ loaded=true; if(at&&at.host) bunnyHostSet(cur, at.host);   // found: this is the video's library
+    v.addEventListener('loadedmetadata',()=>{ loaded=true; clearTimeout(slow); slow=null; if(at&&at.host) bunnyHostSet(cur, at.host);   // found: this is the video's library
       if(want){ const w=want; want=null; try{ v.currentTime=w.t; }catch(_){} if(w.play) v.play().catch(()=>{}); } });
     v.addEventListener('error',()=>{ if(qs.length){ const t=v.currentTime||0, play=!v.paused; if(!want) want={t:t, play:play}; loaded=false; next(); }   // not there: the next library, then the next quality
-      else if(opts.onError) try{ opts.onError({data:'bunny', target:api}); }catch(_){} });
+      else if(cur) failed(); });
     setInterval(()=>{ if(endS!=null&&!v.paused&&!ended&&v.currentTime>=endS){ ended=true; v.pause(); fire(0); } }, 80);   // the clip's end, as YouTube's endSeconds
     const src=(id, t, play)=>{ id=String(id).toLowerCase();
       if(id===cur&&loaded){ try{ v.currentTime=t; }catch(_){} if(play) v.play().catch(()=>{}); return; }
-      cur=id; loaded=false; want={t:t, play:play}; qs=bunnyTries(id); next(); };
+      cur=id; loaded=false; want={t:t, play:play}; qs=bunnyTries(id); next();
+      clearTimeout(slow); slow=bkOf(id)?setTimeout(()=>{ if(cur===id&&!loaded){ failed(); try{ v.removeAttribute('src'); v.load(); }catch(_){} } }, BUNNY.slowMs||15000):null; };
     const api={
       getCurrentTime:()=>want&&!loaded?want.t:(v.currentTime||0),
       getDuration:()=>isFinite(v.duration)?v.duration:0,
@@ -205,7 +264,7 @@
       setPlaybackRate:r=>{ v.playbackRate=r; },
       loadVideoById:a=>{ a=a||{}; endS=a.endSeconds!=null?+a.endSeconds:null; ended=false; fire(3); src(a.videoId, Math.max(0,+a.startSeconds||0), true); },
       cueVideoById:a=>{ a=a||{}; endS=null; ended=false; src(a.videoId, Math.max(0,+a.startSeconds||0), false); },
-      stop:()=>{ try{ v.pause(); }catch(_){} endS=null; },
+      stop:()=>{ try{ v.pause(); }catch(_){} endS=null; clearTimeout(slow); slow=null; if(!loaded){ qs=[]; cur=''; try{ v.removeAttribute('src'); v.load(); }catch(_){} } },
       _el:v, _bunny:true
     };
     return api;
@@ -218,27 +277,49 @@
   function hybridOverYT(p, opts){
     // p = the YT.Player the page already holds: give it a Bunny side, made on the first Bunny clip
     const yt={}; CONTRACT.concat(['loadVideoById','cueVideoById']).forEach(k=>{ if(typeof p[k]==='function') yt[k]=p[k].bind(p); });
-    let b=null, on=false;
+    let b=null, on=false, seq=0;
     const frame=()=>{ try{ return p.getIframe(); }catch(_){ return null; } };
+    const holder=()=>{ const f=frame(); return f&&f.parentNode; };
+    // the Bunny video will not load: its YouTube backup, from the same moment (asking the server first if this browser has no list yet)
+    const o2=Object.assign({}, opts, {onFail:function(info){ const mine=seq;
+      const go=y=>{ if(mine!==seq) return; bkMarkFailed(info.id); show(false); bkNote(holder(), 'failed');
+        const a={videoId:y, startSeconds:Math.max(0,+info.t||0)}; if(info.end!=null) a.endSeconds=info.end;
+        (info.play||!yt.cueVideoById?yt.loadVideoById:yt.cueVideoById)(a); };
+      const y=bkOf(info.id); if(y){ go(y); return true; }
+      if(BK.asked&&bkRecent()) return false;
+      bkRefresh(true).then(()=>{ if(mine!==seq) return; const y2=bkOf(info.id); if(y2) go(y2); else if(opts.onError) try{ opts.onError({data:'bunny', target:p}); }catch(_){} });
+      return true; }});
     const show=bunny=>{ const f=frame(); if(!f) return;
       if(bunny&&!b){ const v=bunnyVideoEl(), cs=getComputedStyle(f);
         if(cs.position==='absolute'||cs.position==='fixed'){ v.style.position=cs.position; v.style.left=cs.left; v.style.top=cs.top; v.style.width=cs.width; v.style.height=cs.height; }
-        f.parentNode.insertBefore(v, f.nextSibling); b=bunnyCore(v, opts); }
+        f.parentNode.insertBefore(v, f.nextSibling); b=bunnyCore(v, o2); }
       if(bunny){ if(f.style.display!=='none'){ f._cohDisp=f.style.display; f.style.display='none'; } b._el.style.display='block'; p._el=b._el; try{ yt.pauseVideo(); }catch(_){} }
       else{ if(b){ b.stop(); b._el.style.display='none'; } f.style.display=f._cohDisp||''; delete p._el; }
       on=bunny; };
     CONTRACT.forEach(k=>{ p[k]=function(){ return (on&&b?b[k]:yt[k]).apply(null, arguments); }; });
     ['loadVideoById','cueVideoById'].forEach(k=>{ p[k]=function(a){ const id=a&&typeof a==='object'?a.videoId:a;
-      if(isBunnyId(id)){ show(true); return b[k](typeof a==='object'?a:{videoId:a, startSeconds:arguments[1]}); }
-      if(on) show(false); return yt[k].apply(null, arguments); }; });
+      seq++; const alt=bkRoute(id);
+      if(isBunnyId(id)&&!alt){ bkNote(holder(), ''); show(true); return b[k](typeof a==='object'?a:{videoId:a, startSeconds:arguments[1]}); }
+      if(on) show(false);
+      bkNote(holder(), alt?(BK.on?'switch':'failed'):'');
+      return yt[k].apply(null, alt?bkArgs(a, alt, arguments):arguments); }; });
+    if(opts._bkStart) bkNote(holder(), opts._bkStart);   // the page's first video was already a backup (cohesionCreatePlayer)
     return p;
   }
   function hybridBunnyFirst(opts){
     // the page starts on a Bunny video: the <video> is built in the mount; a YouTube player joins it only if a YouTube id is loaded later
     const mount=document.getElementById(opts.mount); if(!mount) return null;
     mount.innerHTML=''; const v=bunnyVideoEl(); mount.appendChild(v);
-    const b=bunnyCore(v, opts); let yt=null, ytWait=null, ytBuilding=false, on='bunny';
+    let yt=null, ytWait=null, ytBuilding=false, on='bunny', seq=0;
     const api={_el:v, _bunny:true};
+    const b=bunnyCore(v, Object.assign({}, opts, {onFail:function(info){ const mine=seq;
+      const go=y=>{ if(mine!==seq) return; bkMarkFailed(info.id); bkNote(mount, 'failed');
+        const a={videoId:y, startSeconds:Math.max(0,+info.t||0)}; if(info.end!=null) a.endSeconds=info.end;
+        toYT(info.play?'loadVideoById':'cueVideoById', [a]); };
+      const y=bkOf(info.id); if(y){ go(y); return true; }
+      if(BK.asked&&bkRecent()) return false;
+      bkRefresh(true).then(()=>{ if(mine!==seq) return; const y2=bkOf(info.id); if(y2) go(y2); else if(opts.onError) try{ opts.onError({data:'bunny', target:api}); }catch(_){} });
+      return true; }}));
     const act=()=>on==='yt'&&yt?yt:b;
     CONTRACT.forEach(k=>{ api[k]=function(){ const t=act(); return t[k].apply(t, arguments); }; });
     const toYT=(k, args)=>{ b.stop(); v.style.display='none'; on='yt'; delete api._el;
@@ -251,6 +332,9 @@
         if(opts.onError) ev.onError=opts.onError;
         new YT.Player(d, {playerVars:opts.playerVars||{rel:0,modestbranding:1,enablejsapi:1,origin:window.location.origin}, events:ev}); }); };
     ['loadVideoById','cueVideoById'].forEach(k=>{ api[k]=function(a){ const id=a&&typeof a==='object'?a.videoId:a;
+      seq++; const alt=bkRoute(id);
+      bkNote(mount, alt?(BK.on?'switch':'failed'):'');
+      if(alt) return toYT(k, bkArgs(a, alt, arguments));
       if(!isBunnyId(id)) return toYT(k, arguments);
       if(on==='yt'){ try{ if(yt){ yt.pauseVideo(); const f=yt.getIframe&&yt.getIframe(); if(f) f.style.display='none'; } }catch(_){} ytWait=null; on='bunny'; v.style.display='block'; api._el=v; }
       return b[k](a); }; });
@@ -329,7 +413,15 @@
   window.cohesionCreatePlayer=function(opts){
     const PR=prerollFor(opts||{}); opts=PR.opts;
     if(opts.provider==='file') return PR.attach(fileAdapter(opts));
-    if(isBunnyId(opts.videoId)){ hybridBunnyFirst(opts); return undefined; }   // (the page takes it in onReady, as YouTube's)
+    // (a Bunny page with no fresh backup list waits for it, 1.5 s at most: with the admins' switch on, no Bunny request is made)
+    if(isBunnyId(opts.videoId)&&!bkRecent()&&!opts._bkWaited){ const o=Object.assign({}, opts, {_bkWaited:true}); let done=false;
+      const go=()=>{ if(done) return; done=true; build(o); }; setTimeout(go, 1500); bkRefresh().then(go); return undefined; }
+    bkRefresh();
+    return build(opts);
+   function build(opts){
+    if(isBunnyId(opts.videoId)){ const alt=bkRoute(opts.videoId);
+      if(!alt){ hybridBunnyFirst(opts); return undefined; }   // (the page takes it in onReady, as YouTube's)
+      opts=Object.assign({}, opts, {videoId:alt, _bkStart:BK.on?'switch':'failed'}); }   // its backup: a YouTube player from the start
     // default: youtube
     withYT(function(){
       let p=null;
@@ -348,6 +440,7 @@
       p=new YT.Player(opts.mount, cfg);
     });
     return undefined;   // youtube constructs asynchronously — take it in onReady
+   }
   };
 })();
 if(typeof module!=='undefined'&&module.exports&&typeof window!=='undefined') module.exports={cohesionYtIdFromLink:window.cohesionYtIdFromLink};

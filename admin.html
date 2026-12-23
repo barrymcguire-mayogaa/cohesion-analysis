@@ -550,6 +550,11 @@ a.mode-btn{text-align:center;text-decoration:none;}
         <input type="url" id="youtubeUrl" placeholder="https://youtu.be/XXXXXXXXXXX or a Bunny Stream link">
         <div class="help">Paste the YouTube or Bunny Stream link for this game. Unlisted YouTube videos work fine.</div>
       </div>
+      <div class="field full" id="backupField" style="display:none;">
+        <label>YouTube backup link <span style="font-weight:400;opacity:.7;">(recommended for a Bunny Stream video)</span></label>
+        <input type="url" id="youtubeBackupUrl" placeholder="https://youtu.be/XXXXXXXXXXX — the same video file, uploaded to YouTube" autocomplete="off" spellcheck="false">
+        <div class="help">If Bunny Stream stops playing (credit run out, or an outage), COHESION plays this YouTube copy instead, by itself. It must be the <b>same video file</b> so the start times match. Some drawing tools need the Bunny video and will not be available on the copy. It can also be added later from the game's card in the Library.</div>
+      </div>
     </div>
   </div>
 
@@ -1531,6 +1536,7 @@ function selectReparseGame(idx){
     adminAngles = g.angles.slice(1).map(a=>({
       label: a.label||'',
       youtubeId: a.youtubeId||'',
+      backup: (g.videoBackups && a.youtubeId && g.videoBackups[String(a.youtubeId).toLowerCase()]) ? 'https://youtu.be/'+g.videoBackups[String(a.youtubeId).toLowerCase()] : '',
       half1Start: a.half1Start!=null ? a.half1Start : null,
       half2Start: a.half2Start!=null ? a.half2Start : null,
       et1Start: a.et1Start!=null ? a.et1Start : null,
@@ -1540,6 +1546,7 @@ function selectReparseGame(idx){
     adminAngles = [];
   }
   renderAdminAngles();
+  { const b=g.videoBackups && g.youtubeId && g.videoBackups[String(g.youtubeId).toLowerCase()]; document.getElementById('youtubeBackupUrl').value = b ? 'https://youtu.be/'+b : ''; adminBackupShow(); }
 }
 
 function toggleSkipXml(){
@@ -1730,6 +1737,17 @@ function removeAdminAngle(i){
   adminAngles.splice(i,1);
   renderAdminAngles();
 }
+// YOUTUBE BACKUP for a Bunny Stream video (Barry, 23 Dec 2026; netlify/lib/videobackup.js): the box shows only beside a Bunny link
+function adminIsBunny(v){ return !!(window.cohesionIsBunnyId && cohesionIsBunnyId(extractYtId(String(v||''))||'')); }
+function adminBackupShow(inp){
+  if(inp){ const f=inp.closest('.angle-row').querySelector('.angle-bk'); if(f) f.style.display=adminIsBunny(inp.value)?'block':'none'; return; }
+  const f=document.getElementById('backupField'); if(f) f.style.display=adminIsBunny(document.getElementById('youtubeUrl').value)?'block':'none';
+}
+// a backup box's text → its YouTube id; '' when empty; null when it is not a YouTube link (a Bunny link is not one)
+function adminBackupId(raw){ raw=String(raw||'').trim(); if(!raw) return '';
+  if(window.cohesionBunnyIdFromLink && cohesionBunnyIdFromLink(raw)) return null;
+  return (window.cohesionYtIdFromLink && cohesionYtIdFromLink(raw)) || null; }
+document.addEventListener('DOMContentLoaded', ()=>{ const y=document.getElementById('youtubeUrl'); if(y) ['input','change'].forEach(e=>y.addEventListener(e, ()=>adminBackupShow())); });
 function renderAdminAngles(){
   const list=document.getElementById('adminAnglesList');if(!list)return;
   if(!adminAngles.length){
@@ -1750,7 +1768,11 @@ function renderAdminAngles(){
         </div>
         <div class="field">
           <label>Video link (YouTube or Bunny Stream)</label>
-          <input type="url" value="${(a.youtubeId||'').replace(/"/g,'&quot;')}" placeholder="https://youtu.be/… or a Bunny Stream link" oninput="adminAngles[${i}].youtubeId=extractYtId(this.value)||this.value.trim()">
+          <input type="url" value="${(a.youtubeId||'').replace(/"/g,'&quot;')}" placeholder="https://youtu.be/… or a Bunny Stream link" oninput="adminAngles[${i}].youtubeId=extractYtId(this.value)||this.value.trim(); adminBackupShow(this)">
+        </div>
+        <div class="field angle-bk" style="grid-column:1/-1;display:${adminIsBunny(a.youtubeId)?'block':'none'}">
+          <label>YouTube backup link <span style="font-weight:400;opacity:.7;">(the same file on YouTube — plays if Bunny Stream cannot)</span></label>
+          <input type="url" value="${(a.backup||'').replace(/"/g,'&quot;')}" placeholder="https://youtu.be/…" autocomplete="off" spellcheck="false" oninput="adminAngles[${i}].backup=this.value.trim()">
         </div>
         <div class="field">
           <label>1st Half Start (HH:MM:SS)</label>
@@ -1868,6 +1890,7 @@ function prefillFromCarry(carry){
   if(yt){
     const fillIn=(id,v)=>{ const el=document.getElementById(id); if(el&&!el.value.trim()&&v!=null&&v!==''){ el.value=v; return true; } return false; };
     fillIn('youtubeUrl', (window.cohesionIsBunnyId&&cohesionIsBunnyId(yt))?String(yt):'https://www.youtube.com/watch?v='+yt);
+    try{ adminBackupShow(); }catch(_){}
     [['t1','half1Start'],['t2','half2Start']].forEach(([id,k])=>{ const v=sec(k); if(v!=null) fillIn(id, secsToHHMMSSInput(v)); });
     const e1=sec('et1Start'), e2=sec('et2Start');
     if(e1!=null||e2!=null){
@@ -3063,6 +3086,15 @@ async function processGame(){
       if(!metaPeriods && skipXml && ex && Array.isArray(ex.scPeriods) && ex.scPeriods.length) metaPeriods = ex.scPeriods;
     }
 
+    // YouTube backups for the Bunny videos typed here (the server lays them over any it already holds)
+    const videoBackups = {};
+    { const want = [[ytId, document.getElementById('youtubeBackupUrl').value, 'the main video']].concat(validAdminAngles.map((a,i)=>[a.youtubeId, a.backup, (a.label||('camera angle '+(i+2)))]));
+      for(const [vid, raw, what] of want){
+        if(!(window.cohesionIsBunnyId && cohesionIsBunnyId(vid)) || !String(raw||'').trim()) continue;
+        const y = adminBackupId(raw);
+        if(!y){ showError('The YouTube backup link for '+what+' does not look like a YouTube link — paste the video\'s address (youtube.com/watch?v=… or youtu.be/…), or leave the box empty.'); return; }
+        videoBackups[String(vid).toLowerCase()] = y; } }
+
     const gameMeta = {
       id: gameId,
       section: cohesionUploadSection(),
@@ -3084,6 +3116,7 @@ async function processGame(){
       thumbnail: cohesionVideoThumb(ytId),
       eventCount: events.length,
       ...(anglesField ? {angles: anglesField} : {}),
+      ...(Object.keys(videoBackups).length ? {videoBackups} : {}),
       ...(existingPlayerRoster ? {playerRoster: existingPlayerRoster} : {}),
       ...(keepRosters ? {rosters: keepRosters} : {}),
       ...(keepKeepers ? {keepers: keepKeepers} : {}),

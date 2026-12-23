@@ -158,6 +158,7 @@ exports.handler = async (event, context) => {
     else if (email) gameMeta.uploadedBy = email;
     // Release to players (gameAdmin 'release'): the server's stamp — a re-parse keeps it, an upload can never set it
     { const rel = prev && (metaObj(prev.meta) || {}).released; if (rel && rel.at) gameMeta.released = rel; else delete gameMeta.released; }
+    require('../lib/videobackup').carryBackups(gameMeta, (prev && metaObj(prev.meta)) || {}, gameMeta.videoBackups);   // YouTube backups: an upload may bring them; one that brings none keeps the stored ones
     if (prev) { try { require('../lib/pitchfile').refilePitch(prev.meta, gameMeta); } catch (_) {} }   // 📐 a set-up made before the camera had a link follows the link
 
     // ========================================================================
