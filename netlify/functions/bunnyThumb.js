@@ -20,7 +20,7 @@
 const LIBS = (process.env.BUNNY_LIBRARIES
   ? process.env.BUNNY_LIBRARIES.split(',').map(x => x.trim().split(':')).filter(x => x.length === 2 && x[0] && x[1]).map(x => ({ id: x[0], host: x[1] }))
   : process.env.BUNNY_LIBRARY && process.env.BUNNY_HOST ? [{ id: process.env.BUNNY_LIBRARY, host: process.env.BUNNY_HOST }]
-  : [{ id: '820929', host: 'vz-328a2303-060.b-cdn.net' }, { id: '825115', host: 'vz-91e05972-2fa.b-cdn.net' }]);
+  : [{ id: '820929', host: 'vz-328a2303-060.b-cdn.net' }, { id: '825115', host: 'vz-91e05972-2fa.b-cdn.net' }, { id: '851918', host: 'vz-f466905d-a71.b-cdn.net' }]);
 const SITE = 'https://cohesion-team-analysis.netlify.app/';
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

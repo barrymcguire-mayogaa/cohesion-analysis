@@ -119,13 +119,14 @@
   // (https://<host>/<guid>/play_<quality>.mp4 — CORS-open, so a still of the frame can be drawn to a canvas).
   // window.COHESION_BUNNY = {host, quality} (quality: the first one tried; lower ones follow if it is missing).
   //
-  // SEVERAL LIBRARIES (Barry, Nov 2026: one for games, one for training). Each Bunny library serves its files from its
+  // SEVERAL LIBRARIES (Barry, Nov 2026: one for games, one for training; Dec 2026: a third, Mayo GAA). Each Bunny library serves its files from its
   // own address, and COHESION stores only the video's id — so a video is looked for in each library in turn and the
   // one it plays from is remembered (on this device) for next time. TO ADD A LIBRARY: one line here, and the same
   // line in netlify/functions/bunnyThumb.js (and src/main.js BUNNY_HOSTS in the desktop app).
   const BUNNY_LIBS=[
     {id:'820929', host:'vz-328a2303-060.b-cdn.net', name:'Games'},
     {id:'825115', host:'vz-91e05972-2fa.b-cdn.net', name:'Training'},
+    {id:'851918', host:'vz-f466905d-a71.b-cdn.net', name:'Mayo GAA'},   // Barry, 23 Dec 2026
   ];
   const BUNNY=window.COHESION_BUNNY=Object.assign({host:BUNNY_LIBS[0].host, quality:'720p', libraries:BUNNY_LIBS}, window.COHESION_BUNNY||{});
   const BUNNY_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, BUNNY_Q=['1080p','720p','480p','360p','240p'];
