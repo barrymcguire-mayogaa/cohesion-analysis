@@ -611,6 +611,8 @@ body.crfit .crsv{flex:1;min-height:0;}
 <script src="crests/index.js"></script>
 <script src="crests/counties.js"></script>
 <script src="cohesion-edit.js"></script>
+<script src="cohesion-tele.js"></script>
+<script src="cohesion-draw.js"></script>
 <script src="cohesion-player.js"></script>
 <script src="cohesion-pitch.js"></script>
 <script src="cohesion-fullpitch.js"></script>
@@ -717,6 +719,7 @@ body.crfit .crsv{flex:1;min-height:0;}
             <button class="vbtn" data-rate="2" onclick="vrate(2)" title="Playback speed ( - slower · = faster )">2×</button>
             <span id="crAngleGrp" style="display:none;gap:4px;align-items:center;"></span>
             <button class="vbtn" style="border-color:var(--green);color:var(--green)" onclick="openAdd()">＋ Add event here</button>
+            <button class="vbtn coh-draw-btn" id="crDrawBtn" onclick="crDraw()" title="Draw on the video right here: it freezes where it is, you draw, and Save keeps the clip and your drawing in a playlist">✏ Draw</button>
             <span style="width:1px;height:20px;background:var(--border);margin:0 3px;"></span>
             <span style="font:700 10px 'Barlow Condensed',sans-serif;color:var(--t3);letter-spacing:.5px;">SIZE</span>
             <div class="crsz" data-crh="340" onclick="crSetH(340)">S</div>
@@ -3646,6 +3649,24 @@ function crClipOf(e){
   if(e.id!=null&&e.id!=='') clip.eventId=String(e.id);   // a playlist recognises the same event twice (append skips it), as the dashboard's clips
   if(idx>0) clip.angle=ang.label||('Cam '+(idx+1));
   return clip;
+}
+// ✏ DRAW on the video, right here (Barry, 24 Dec 2026; cohesion-draw.js). The clip that goes into the playlist is the
+// row picked when the video is inside it, else ten seconds around the moment drawn on. A game played from a file on
+// this computer has no clip a playlist can hold (as Add to playlist), so there is nowhere to keep a drawing.
+function crDrawClip(t){
+  if(!GAME) return 'Open a game first.';
+  if(GAME._local&&!GAME.youtubeId) return 'This game is playing from a video file on this computer. Playlists need the game on YouTube or Bunny, so a drawing cannot be kept on it here.';
+  const e=activeId!=null?EVENTS.find(x=>String(x._rowId)===String(activeId)):null;
+  if(e){ const c=crClipOf(e); if(c&&c.videoId&&t>=c.start-2&&t<=c.end+2) return c; }
+  const A=crAngles(), idx=A[crAngleIdx]?crAngleIdx:0, ang=A[idx]||{}, vid=ang.youtubeId||GAME.youtubeId; if(!vid) return 'This game has no video link.';
+  const s=Math.max(0, Math.round((t-5)*10)/10);
+  const clip={ videoId:vid, gameId:GAME.id, gameTitle:GAME.title||'', driveT:Math.max(0, videoTimeToDrive(s, idx)), start:s, end:Math.round((t+5)*10)/10, label:'Drawing at '+Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0'), code:'CLIP', player:'' };
+  if(idx>0) clip.angle=ang.label||('Cam '+(idx+1));
+  return clip;
+}
+function crDraw(){
+  if(!window.cohesionDraw) return;
+  cohesionDraw.open({ box:document.getElementById('vwrap'), videoEl:()=>document.getElementById('vid'), player:()=>YTP, clip:crDrawClip, fetch:p=>crAuthFetch('playlists',p), section:()=>cohesionSection() });
 }
 async function crAddToPlaylist(ids){
   if(GAME&&GAME._local){ alert('Local sessions have no shareable video link yet — upload the game first, then build playlists from it.'); return; }

@@ -1388,6 +1388,8 @@ body[data-sub=tempo] #tt-tempo{display:block;}
 <script src="cohesion-ink.js"></script>
 <script src="cohesion-labels.js"></script>
 <script src="cohesion-edit.js"></script>
+<script src="cohesion-tele.js"></script>
+<script src="cohesion-draw.js"></script>
 <script src="cohesion-crests.js"></script>
 <script src="cohesion-photos.js"></script>
 <script src="cohesion-xp.js"></script>
@@ -6800,7 +6802,7 @@ function cpHTML(o){   // o.queue (the Player Dashboard's ▶ Watch queues): a "S
     +'<div class="cp-vid" id="cpVid"></div><div class="cp-cams" id="cpCams" role="group" aria-label="Camera" hidden></div>'
     +'<div class="cp-bar"><div class="cp-nav"><button type="button" class="tt-btn" id="cpPrev" data-cp="prev" aria-label="Previous clip">‹ Previous</button><span class="cp-pos" id="cpPos" aria-live="polite"></span>'
     +'<button type="button" class="tt-btn" id="cpNext" data-cp="next" aria-label="Next clip">Next ›</button></div>'
-    +'<button type="button" class="tt-btn" data-cp="replay">Replay clip</button><button type="button" class="tt-btn pri" data-act="pl" aria-haspopup="menu">Add to playlist</button>'
+    +'<button type="button" class="tt-btn" data-cp="replay">Replay clip</button><button type="button" class="tt-btn coh-draw-btn" data-cp="draw" title="Draw on the clip right here: it freezes where it is, you draw, and Save keeps the clip and your drawing in a playlist">✏ Draw</button><button type="button" class="tt-btn pri" data-act="pl" aria-haspopup="menu">Add to playlist</button>'
     +(o&&o.queue?'<button type="button" class="tt-btn" data-cp="saveall" aria-haspopup="menu">Save all '+o.queue+' as playlist</button>':'')
     +'<a class="tt-btn cp-dash" id="cpDash" href="#" target="_blank" rel="opener">Open in dashboard</a></div>'
     +'<div class="cp-msg" id="cpMsg" role="status"></div><div class="tt-plm cp-plm" id="ttPlMenu" aria-live="polite"></div></div>';
@@ -6878,7 +6880,14 @@ function cpMarker(m){   // the marker of the clip on screen, else the one the wi
   if(cur&&arr&&arr[cur.idx]===cur.s){ try{ el=m.kind==='to'?document.querySelector('#tvResSec [data-act="tv-watch"][data-i="'+cur.idx+'"]'):m.kind==='ms'?document.querySelector('#mmLogSec [data-act="mm-watch"][data-i="'+cur.idx+'"]'):document.querySelector('#'+(m.kind==='ko'?'tkMapSec':m.kind==='pko'?'pyKoSec':m.kind==='pshot'?'pyMapSec':'ttMapSec')+' [data-tip="'+m.kind+':'+cur.idx+'"]'); }catch(_){ } }
   return el||m.opener||null;
 }
+// ✏ DRAW on the clip, in this window (Barry, 24 Dec 2026; cohesion-draw.js): the clip on the camera chosen here
+function cpDraw(){
+  if(!window.cohesionDraw) return;
+  cohesionDraw.open({ box:ssEl('cpVid'), player:()=>CP.player, clip:()=>cpPlayClip()||'There is no clip playing to draw on.',
+    fetch:p=>cohesionAuthFetch('playlists',p), section:()=>cohesionSection() });
+}
 function cpClose(){
+  if(window.cohesionDraw&&cohesionDraw.isOpen()) cohesionDraw.close();
   const m=CP; if(!m) return;
   CP=null; TT_JOB=null;
   clearInterval(m.iv);
@@ -6917,6 +6926,8 @@ function cpClick(ev){
     const a=b.dataset.cp;
     if(a==='close'){ cpClose(); return; }
     if(a==='saveall'){ TT_JOB={shots:m.list.map(x=>x.s), bulk:true}; ttPlOpen(); return; }   // the whole queue to one playlist (the existing playlists flow)
+    if(a==='draw'){ cpDraw(); return; }
+    if(window.cohesionDraw&&cohesionDraw.isOpen()) cohesionDraw.close();   // moving to another clip or camera: the drawing layer goes
     if(a==='prev') cpStep(-1); else if(a==='next') cpStep(1); else if(a==='replay') cpReplay(); else if(a==='cam') cpCam(+b.dataset.i);
     if(ev.detail||b.disabled) cpFocusCard();            // a mouse / touch press: Space is play / pause again
     return; }

@@ -281,7 +281,7 @@ function mgNavHTML(){
 function mgHTML(V){
   const left=`<div class="mg-box" id="mgClips">${mgHeadHTML(V)}`
     +(V.played&&V.cats.length?`<div class="mg-vwrap"><div class="mg-video" id="mgVid"><div class="mg-vhint" id="mgVhint"></div></div><div class="mg-cap" id="mgCap" aria-live="polite"></div>`
-      +`<div class="mg-ctrl"><button type="button" class="mg-btn" data-mg="prev" id="mgPrevBtn">◀ BACK</button><button type="button" class="mg-btn" data-mg="next" id="mgNextBtn">NEXT ▶</button><button type="button" class="mg-btn" data-mg="replay">↺ REPLAY</button>`
+      +`<div class="mg-ctrl"><button type="button" class="mg-btn" data-mg="prev" id="mgPrevBtn">◀ BACK</button><button type="button" class="mg-btn" data-mg="next" id="mgNextBtn">NEXT ▶</button><button type="button" class="mg-btn" data-mg="replay">↺ REPLAY</button><button type="button" class="mg-btn coh-draw-btn" data-mg="draw" title="Draw on this clip right here: it freezes where it is, you draw, and Save keeps the clip and your drawing in a playlist of yours">✏ DRAW</button>`
       +`<label class="mg-sw"><input type="checkbox" id="mgOn"${MG.on?' checked':''}> Play on to the next clip</label></div></div>`
       +`<div class="mg-chips" id="mgChips" role="group" aria-label="Clip category">${mgChipsHTML()}</div><div class="mg-list" id="mgList">${mgListHTML()}</div><div class="mg-msg" id="mgMsg" role="status"></div>`
       :`<div class="mg-empty" id="mgNoClips">${V.played?'No clips of yours are tagged in this game yet.':'You have no clips or figures in this game.'}</div>`)+`</div>`;
@@ -397,6 +397,13 @@ function mgInit(){
       try{ history.replaceState(null, '', '?my=game&g='+encodeURIComponent(MG.gid)); }catch(_){ }
       (async()=>{ try{ await fetchBundle(MG.gid); }catch(_){ } mgRender(); mgRefreshStaff(); mgBuildAvg(); mgRefreshNums(); try{ window.scrollTo(0,0); }catch(_){ } })(); return; }
     if((x=c('[data-mg]'))){ const k=x.dataset.mg, cur=mgCur();
+      if(k==='draw'){                                    // ✏ draw on the clip, here (Barry, 24 Dec 2026; cohesion-draw.js)
+        if(!window.cohesionDraw) return;
+        if(!MG.player||!MG.armed){ alert('Press play on a clip first, then pause where you want to draw.'); return; }
+        cohesionDraw.open({ box:ssEl('mgVid'), player:()=>MG.player, clip:()=>MG.armed||'There is no clip playing to draw on.',
+          fetch:p=>cohesionAuthFetch('playlists',p), section:()=>(typeof cohesionSection==='function'?cohesionSection():undefined) });
+        return; }
+      if(window.cohesionDraw&&cohesionDraw.isOpen()) cohesionDraw.close();
       if(k==='prev') mgShow(MG.i-1, true); else if(k==='next') mgShow(MG.i+1, true); else if(k==='replay'||k==='play') mgShow(MG.i, true);
       else if(k==='playall'){ mgSetCat('all', true); const v=ssEl('mgClips'); if(v&&v.scrollIntoView){ try{ v.scrollIntoView({behavior:'smooth', block:'start'}); }catch(_){ } } }
       return; }

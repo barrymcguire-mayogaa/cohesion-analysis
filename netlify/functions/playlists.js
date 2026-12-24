@@ -655,20 +655,23 @@ exports.handler = async (event, context) => {
       const items = Array.isArray(data.items) ? data.items : [];
       // the same event twice = the same event from the SAME camera (Dec 2026: a clip of it from another angle is its own clip)
       const camKeys = c => clipKeys(c).map(k => k + '|v|' + String((c && c.videoId) || ''));
-      const seen = new Set(); items.forEach(it => camKeys(it).forEach(k => seen.add(k)));
-      let added = 0, skipped = 0; const names = [];
+      // clipIds (24 Dec 2026, ✏ Draw from the clip players): for each clip sent, the id of the clip it now is in the
+      // playlist — the new one, or the one already there when it was a duplicate — so a drawing can be pinned to it.
+      const seen = new Map(); items.forEach(it => camKeys(it).forEach(k => { if (!seen.has(k)) seen.set(k, it); }));
+      let added = 0, skipped = 0, gaveId = false; const names = [], clipIds = [];
       for (const c of clean) {
-        const keys = camKeys(c);
-        if (keys.some(k => seen.has(k))) { skipped++; continue; }
-        keys.forEach(k => seen.add(k)); c.cid = newCid(); items.push(c); added++; names.push(clipName(c));
+        const keys = camKeys(c), hit = keys.map(k => seen.get(k)).find(Boolean);
+        if (hit) { skipped++; if (!hit.cid) { hit.cid = newCid(); gaveId = true; } clipIds.push(hit.cid); continue; }
+        c.cid = newCid(); keys.forEach(k => seen.set(k, c)); items.push(c); added++; names.push(clipName(c)); clipIds.push(c.cid);
       }
+      if (!added && gaveId) { data.items = items; const w0 = await writeRow('update', { data }, id); if (w0.error) throw new Error(w0.error.message); }
       if (added) {
         data.items = items; data.section = sectionOf(existing.data);   // the stored section never changes
         const { error } = await writeRow('update', { data, updated_at: nowISO() }, id);
         if (error) throw new Error(error.message);
         await logAction(existing, u, 'clips_added', { count: added, skipped, clips: names.slice(0, 20) });
       }
-      return J(200, { ok: true, id, name: existing.name, added, skipped, total: items.length });
+      return J(200, { ok: true, id, name: existing.name, added, skipped, total: items.length, clipIds });
     }
 
     // ── share: change the level ──
