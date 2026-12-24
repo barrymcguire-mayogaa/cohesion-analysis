@@ -88,7 +88,7 @@ function cleanClip(c) {
   return out;
 }
 // A saved playlist's clip: the clip fields plus what the Playlists page edits (note, drawings, trims) and its id.
-const ITEM_KEYS = ['videoId', 'gameId', 'gameTitle', 'driveT', 'start', 'end', 'label', 'code', 'player', 'eventId', 'angle', 'note', 'draws', 'draw', 'cid', 'cmOrder'];   // cmOrder: the editors' order of the clip's comments (ids)
+const ITEM_KEYS = ['videoId', 'gameId', 'gameTitle', 'driveT', 'start', 'end', 'label', 'code', 'player', 'eventId', 'angle', 'note', 'draws', 'draw', 'cid', 'cmOrder', 'holds'];   // cmOrder: the editors' order of the clip's comments (ids)
 // the stored items (comments of old copies, legacy single 'draw') keep what they had; NEW drawing data is whitelisted
 const STR_CAP = { videoId: 40, gameId: 80, gameTitle: 200, label: 200, code: 120, player: 120, eventId: 80, angle: 40, note: 1000, cid: 16 };
 function cleanItem(it, pid) {
@@ -100,6 +100,8 @@ function cleanItem(it, pid) {
     else if (k === 'start' || k === 'end' || k === 'driveT') { const n = Number(it[k]); if (Number.isFinite(n)) o[k] = n; }
     else if (k === 'draws') { const d = T.cleanStops(it[k], pid); if (d) o.draws = d; }      // staff drawings: shapes whitelisted (telestration.js)
     else if (k === 'cmOrder') { if (Array.isArray(it[k])) { const ids = it[k].slice(0, 300).map(x => str(x, 40)).filter(Boolean); if (ids.length) o.cmOrder = ids; } }
+    else if (k === 'holds') {                              // ⏱ how long each step holds, set by the playlist's editors: { comment id: seconds } (24 Dec 2026)
+      if (it[k] && typeof it[k] === 'object' && !Array.isArray(it[k])) { const h = {}; Object.keys(it[k]).slice(0, 300).forEach(id => { const n = Math.round(Number(it[k][id]) * 2) / 2; if (/^[A-Za-z0-9_-]{1,40}$/.test(id) && Number.isFinite(n) && n >= 1 && n <= 60) h[id] = n; }); if (Object.keys(h).length) o.holds = h; } }
     else if (k === 'draw') { const d = T.cleanStops([it[k]], pid); if (d) o.draw = d[0]; }   // the oldest single-drawing form
   });
   return o;

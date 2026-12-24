@@ -543,6 +543,12 @@ html.pl-guest .ptop{flex-wrap:wrap;row-gap:6px;}
 .drawbar.rail .dtool.dfav{width:66px;height:38px;}
 .vid.narrow .drawbar.rail .dtool.dfav{width:34px;min-width:34px;height:34px;padding:0;} .vid.narrow .drawbar.rail .dtool.dfav .dnm{display:none;}
 @media (max-width:600px){ .vid .drawbar.rail .dtool.dfav,.vid.narrow .drawbar.rail .dtool.dfav{width:auto;min-width:40px;height:40px;padding:1px 4px;} .vid .drawbar.rail .dtool.dfav .dnm,.vid.narrow .drawbar.rail .dtool.dfav .dnm{display:block;font-size:8.5px;} .drawbar .dfavs .dmore{order:-1;} }
+.dg-step{font:700 10.5px 'Barlow Condensed',sans-serif;letter-spacing:.6px;text-transform:uppercase;color:#fff;background:rgba(10,12,18,.85);border-radius:6px;padding:3px 7px;text-align:center;}
+#dgGo{position:relative;overflow:hidden;} #dgGo .dg-l{position:relative;z-index:1;}
+#dgGo.timed::before{content:'';position:absolute;left:0;top:0;bottom:0;width:100%;background:rgba(255,255,255,.28);transform-origin:left center;animation:dgHold var(--hold,3s) linear forwards;}
+@keyframes dgHold{from{transform:scaleX(0);}to{transform:scaleX(1);}}
+.cmhold{font:700 10px 'Barlow Condensed',sans-serif;letter-spacing:.4px;color:var(--t3);border:1px solid var(--border);border-radius:5px;padding:1px 5px;margin-left:auto;flex:none;white-space:nowrap;} .cmhold+.cmjump{margin-left:6px;}
+.cmhold.set{color:var(--t1);border-color:var(--accent,#4fc3f7);} .cmhold.can{cursor:pointer;} .cmhold.can:hover{color:var(--t1);}
 </style>
 </head>
 <body>
@@ -637,7 +643,7 @@ html.pl-guest .ptop{flex-wrap:wrap;row-gap:6px;}
             <input type="text" class="txtedit" id="txtEdit" maxlength="160" autocomplete="off">
             <div class="drawgo" id="drawGo">
               <div class="lt-card" id="ltCard"></div>
-              <div class="lt-btns"><button class="dbtn ghost" id="ltAll" onclick="momentShowAll()" style="display:none;"></button><button class="dbtn go" onclick="continueDrawing()">▶ Continue</button></div>
+              <div class="lt-btns"><button class="dbtn ghost" id="ltAll" onclick="momentShowAll()" style="display:none;"></button><span class="dg-step" id="dgStep" style="display:none;"></span><button class="dbtn go" id="dgGo" onclick="continueDrawing()"><span class="dg-l">▶ Continue</span></button></div>
             </div>
             <div class="cmgo" id="cmGo"><div id="cmGoList"></div></div>
             <span class="dgT" id="dgT" style="display:none;"></span>
@@ -652,6 +658,7 @@ html.pl-guest .ptop{flex-wrap:wrap;row-gap:6px;}
             <button class="vbtn" onclick="prevClip()">⏮ Prev</button>
             <button class="vbtn" id="playAllBtn" onclick="togglePlayAll()">▶ Play all</button>
             <button class="vbtn" onclick="nextClip()">Next ⏭</button>
+            <button class="vbtn" id="throughBtn" onclick="toggleThrough()" aria-pressed="false" title="Play through: at each drawing or comment the video holds for that step's time, then carries on by itself. Off: it waits for Continue. Kept on this device.">⏩ Play through</button>
             <button class="vbtn" id="loopBtn" onclick="toggleLoop()">⟳ Loop</button>
             <button class="vbtn" id="drawBtn" style="display:none;" onclick="startDraw()" title="Pause and draw on this moment — arrows, rings, names. Saved in your colour; a comment with it is optional. Everyone who can see the playlist sees it here on playback.">✏ Draw</button>
             <button class="vbtn" id="trimBtn" style="display:none;" onclick="startTrim()" title="Change this clip's length — drag the yellow handles like a video trimmer; ⊖ widens the window 30s each side">✂ Trim</button>
@@ -936,7 +943,7 @@ function openPlaylist(id, startClip){
   if(si>=0){
     playAll=true;
     paintPlayAll();
-    setTimeout(()=>playClip(si),120);
+    const cur0=CUR; setTimeout(()=>{ if(CUR===cur0&&playIdx<0) playClip(si); },120);   // (a clip already picked in that moment is left alone)
   }
 }
 function closePlayer(){
@@ -1581,8 +1588,9 @@ setInterval(()=>{
     if(shownCms.size) (Array.isArray(it.comments)?it.comments:[]).forEach(c=>{ if(c.t!=null&&shownCms.has(c.id)&&back<c.t-0.6) shownCms.delete(c.id); });
     if(shownDraws.size) getDraws(it).forEach((d,di)=>{ if(shownDraws.has(di)&&back<d.t-0.6) shownDraws.delete(di); });
   }
-  // telestration stops: pause at each drawing's moment (once per play-through)
-  if(!drawMode){
+  // STOPS (Barry, 24 Dec 2026): the clip pauses at each moment that has a drawing or a timed comment. Everything at
+  // that one moment is a list of STEPS shown one after another on the same frozen frame (stepsAt / stepShow).
+  if(!drawMode && !dispShapes){
     const draws=getDraws(it);
     if(draws.length){
       const st=YTP.getPlayerState?YTP.getPlayerState():-1, tt=YTP.getCurrentTime()||0;
@@ -1591,10 +1599,9 @@ setInterval(()=>{
         if(curVideoId&&want&&curVideoId!==want) continue;
         if(d.t<(it.start||0)-1) continue;                // trimmed out of the clip
         if(!shownDraws.has(di) && tt>=d.t-0.3 && tt<=Math.min(d.t+1.5, Math.ceil(it.end)+0.4)){   // just reached (never a jump back to one skipped past)
-          shownDraws.add(di);
           YTP.pauseVideo&&YTP.pauseVideo();
           YTP.seekTo&&YTP.seekTo(d.t,true);              // exact frame, every play
-          showSavedDrawing(d); return;
+          stepsStart(it, d.t); return;
         }
       }
     }
@@ -1608,11 +1615,9 @@ setInterval(()=>{
       if(cm.t<(it.start||0)-1) continue;                   // trimmed out of the clip
       if(cm.vid&&curVideoId&&!vidSame(cm.vid,curVideoId)) continue;   // pinned on another camera
       if(ct>=cm.t-0.3 && ct<=Math.min(cm.t+1.5, Math.ceil(it.end)+0.4)){
-        const group=cms.filter(x=>x.t!=null&&!shownCms.has(x.id)&&!cmIsReply(it,x)&&Math.abs(x.t-cm.t)<=0.75&&(!x.vid||!curVideoId||vidSame(x.vid,curVideoId)));
-        group.forEach(x=>shownCms.add(x.id));
         YTP.pauseVideo&&YTP.pauseVideo();
         YTP.seekTo&&YTP.seekTo(cm.t,true);                    // exact frame, every play
-        showCmStop(group); return;
+        stepsStart(it, cm.t); return;
       }
     }
   }
@@ -1805,6 +1810,7 @@ function plSwitchAngle(i){
 // to the clip it was opened on — auto-advance never steals a half-typed
 // comment (it only rebinds when the composer is idle).
 let cmIdx=null, cmAnchor=null, shownCms=new Set();
+document.addEventListener('focusin',e=>{ const t=e.target; if(STEP_T&&t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA')) stepTimerOff(); });   // typing at a stop: Play through waits for Continue
 // the same camera? (a comment made on a Bunny video before 15 Dec 2026 kept only the first 20 characters of the video's id)
 function vidSame(a,b){ a=String(a||'').toLowerCase(); b=String(b||'').toLowerCase(); return a===b||(a.length===20&&b.length>20&&b.startsWith(a))||(b.length===20&&a.length>20&&a.startsWith(b)); }
 function cmFmt(s){ s=Math.max(0,Math.round(s)); return Math.floor(s/60)+':'+('0'+(s%60)).slice(-2); }
@@ -1892,10 +1898,12 @@ function cmItemHtml(cm, it, isClip, k, n, isReply){
     +(isClip&&!isReply&&CAN_EDIT&&n>1?'<span class="cmmv" title="Move this comment up or down the list (saved by itself)"><span class="'+(k===0?'off':'')+'" onclick="event.stopPropagation();cmMove(\''+esc(cm.id)+'\',-1)">▲</span><span class="'+(k===n-1?'off':'')+'" onclick="event.stopPropagation();cmMove(\''+esc(cm.id)+'\',1)">▼</span></span>':'')
     +'</div>';
   const when=cm.ts?cmAgo(cm.ts):'', full=cm.ts?new Date(cm.ts).toLocaleString('en-IE',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+  const hSet=isClip&&cm.t!=null&&!isReply?holdSet(it,{c:cm}):null;
+  const hold=(isClip&&cm.t!=null&&!isReply)?'<span class="cmhold'+(hSet?' set':'')+(CAN_EDIT?' can':'')+'"'+(CAN_EDIT?' onclick="event.stopPropagation();cmHold(\''+esc(cm.id)+'\')"':'')+' title="'+(hSet?'Holds '+hSet+' s on screen (set by hand)':'Holds '+holdAuto({c:cm})+' s on screen (by its length)')+(CAN_EDIT?' — click to change':'')+' · used by ⏩ Play through">⏱ '+(hSet||holdAuto({c:cm}))+'s</span>':'';
   const at=(isClip&&cm.t!=null)?'<span class="cmjump" title="The video stops here — click to go to this moment">'+cmFmt(cm.t-(it.start||0))+'</span>':'';
   return '<div class="cmitem'+(isReply?' reply':'')+'" data-id="'+esc(cm.id)+'" style="--c:'+esc(col)+'"'+(isClip?' onclick="cmClick(event,\''+esc(cm.id)+'\')" title="'+(cm.t!=null?'Show this moment'+(cm.drawing?' and its drawing':''):'')+'"':'')+'>'
     +'<span class="cmav" aria-hidden="true">'+esc(initialsOf(cm.author))+'</span>'
-    +'<div class="cmhead"><span class="cma">'+esc(cm.author||'user')+'</span><span class="cmts" title="'+esc(full)+'">'+esc(when)+(cm.edited?' · edited':'')+'</span>'+(cm.drawing?'<span class="cmdr" title="This comment has a drawing">✏ drawing</span>':'')+at+'</div>'
+    +'<div class="cmhead"><span class="cma">'+esc(cm.author||'user')+'</span><span class="cmts" title="'+esc(full)+'">'+esc(when)+(cm.edited?' · edited':'')+'</span>'+(cm.drawing?'<span class="cmdr" title="This comment has a drawing">✏ drawing</span>':'')+hold+at+'</div>'
     +'<div class="cmt'+(cm.drawing&&!String(cm.text||'').trim()?' cmt-draw':'')+'" id="'+(isClip?'cmt-':'pct-')+esc(cm.id)+'">'+(cm.drawing&&!String(cm.text||'').trim()?'✏ Drawing':cmTextHtml(cm))+'</div>'+ops+'</div>';
 }
 function cmClick(ev, id){ if(ev.target.closest('input,.cmops')) return; if(drawMode) return; cmFocus(id); }
@@ -1910,7 +1918,7 @@ function renderComments(idx){
   document.getElementById('cmHd').textContent='Comments on this clip'+(all.length?' ('+all.length+')':'');
   document.getElementById('cmList').innerHTML=tops.length?tops.map((cm,k)=>cmItemHtml(cm,it,true,k,tops.length)+cmRepliesOf(it,cm.id).map(r=>cmItemHtml(r,it,true,-1,0,true)).join('')).join(''):'<div style="font-size:12px;color:var(--t3);">No comments yet — write the first one above.</div>';
   if(MOMENT&&MOMENT.cmIds) document.querySelectorAll('#cmList .cmitem').forEach(x=>x.classList.toggle('focus', MOMENT.cmIds.includes(x.dataset.id)));
-  paintCmDraft(); paintShowAll(); paintTimeline(); cmPlace();
+  paintCmDraft(); paintShowAll(); paintThrough(); paintTimeline(); cmPlace();
   if(PENDING_CM&&it.cid===PENDING_CM.cid){
     const id=PENDING_CM.cm; PENDING_CM=null;
     setTimeout(()=>{ if(!(it.comments||[]).some(c=>c.id===id)) return; cmFocus(id,{scroll:true}); const inp=document.getElementById('cmInput'); if(inp) inp.focus({preventScroll:true}); },80);
@@ -2325,6 +2333,7 @@ function momentAt(it, t, vid){
   return {cms, staff, n:cms.filter(c=>c.drawing).length+staff.length};
 }
 function showMoment(m){
+  stepTimerOff();
   MOMENT=Object.assign({shownAt:Date.now(), holdUntil:LAST_LOAD+4000}, m);   // just after a video load, YouTube may still start: hold the frame
   dispLayers=m.layers||[]; dispShapes=dispLayers;
   freezeShow(m.still||null);
@@ -2339,8 +2348,10 @@ function showMoment(m){
   const dt=document.getElementById('dgT'); if(dt) dt.textContent=(m.cards&&m.cards[0]&&(m.cards[0].caption||m.cards[0].text))||'';
   loadTagPhotos(dispLayers);
   sizeDrawSvg(); paintTimeline();
+  stepPaintGo();
 }
 function hideMoment(){
+  stepTimerOff();
   dispLayers=null; dispShapes=null; MOMENT=null; freezeHide(); pvMapRender(null);
   if(!drawMode){ const s=document.getElementById('drawSvg'); if(s){ s.style.display='none'; s.innerHTML=''; } }
   const g=document.getElementById('drawGo'); if(g) g.style.display='none';
@@ -2359,7 +2370,69 @@ function showCmStop(list){
   showMoment({t, layers:list.filter(c=>c.drawing).map(c=>({shapes:c.drawing.shapes, color:c.color})), still:(list.find(c=>c.stillUrl)||{}).stillUrl||null, cards:list, allCount:m.n, cmIds:list.map(c=>c.id)});
 }
 function hideCmStop(){ hideMoment(); }
-function continueDrawing(){ hideMoment(); if(YTP&&YTP.playVideo) YTP.playVideo(); }
+function continueDrawing(){
+  if(MOMENT&&MOMENT.steps&&MOMENT.stepI<MOMENT.steps.length-1){ stepShow(MOMENT.steps, MOMENT.stepI+1, MOMENT.t); return; }   // the next step on this same frame
+  hideMoment(); if(YTP&&YTP.playVideo) YTP.playVideo();
+}
+// ── STEPS: what a stop is made of ─────────────────────────────────────────────────────────────────────────────────
+// A step = one drawing or one timed comment. Those at the same moment (within ¾ s, same camera) play one after
+// another on the same frozen frame, the earlier drawings staying on screen: the older clip drawings first, then the
+// comments in the list's order (the editors' ▲▼ order). Each step HOLDS for a time: the editors' own (it.holds, by
+// comment id) or, when none is set, by its length — a drawing alone 3 s; words add reading time (3 a second), to 12 s.
+// ⏩ Play through (the viewer's own switch, OFF to start, kept on this device): each step holds for its time and then
+// carries on by itself. Off = every step waits for Continue, as it always did.
+let THROUGH=false, STEP_T=null; try{ THROUGH=localStorage.getItem('pl_through')==='1'; }catch(_){}
+function holdAuto(step){ const tx=step.staff?String(step.d.caption||''):cmPlain(step.c).trim(); const w=tx?tx.split(/\s+/).length:0; return w?Math.min(12, Math.round((3+w/3)*2)/2):3; }
+function holdSet(it, step){ const h=!step.staff&&it&&it.holds?Number(it.holds[step.c.id]):NaN; return h>=1&&h<=60?h:null; }
+function holdOf(it, step){ return holdSet(it, step)||holdAuto(step); }
+function stepsAt(it, t, vid){
+  const out=[];
+  getDraws(it).forEach((d,di)=>{ if(Math.abs(d.t-t)<=0.75&&(!vid||(d.videoId||it.videoId)===vid||!(d.videoId||it.videoId))) out.push({staff:true, d, di}); });
+  cmTops(it).forEach(c=>{ if(c.t!=null&&Math.abs(c.t-t)<=0.75&&(!c.vid||!vid||vidSame(c.vid,vid))) out.push({c}); });
+  return out;
+}
+function stepsStart(it, t){
+  const steps=stepsAt(it, t, curVideoId).filter(s=>s.staff?!shownDraws.has(s.di):!shownCms.has(s.c.id));
+  if(!steps.length) return;
+  steps.forEach(s=>{ if(s.staff) shownDraws.add(s.di); else shownCms.add(s.c.id); });
+  stepShow(steps, 0, t);
+}
+function stepShow(steps, i, t){
+  const it=ITEMS[playIdx]||{}, m=momentAt(it, t, curVideoId), upto=steps.slice(0,i+1), cur=steps[i];
+  const layers=[]; upto.forEach(s=>{ if(s.staff) layers.push({shapes:s.d.shapes||[], color:STAFF_DEF}); else if(s.c.drawing) layers.push({shapes:s.c.drawing.shapes, color:s.c.color}); });
+  let still=null; upto.forEach(s=>{ still=still||(s.staff?s.d.stillUrl:s.c.stillUrl)||null; });
+  showMoment({t, layers, still, cards:[cur.staff?{staff:true, caption:cur.d.caption}:cur.c], allCount:m.n, staff:!!cur.staff, cmIds:upto.filter(s=>!s.staff).map(s=>s.c.id), steps, stepI:i, hold:holdOf(it, cur)});
+  if(!cur.staff&&cmIdx===playIdx) document.querySelectorAll('#cmList .cmitem').forEach(x=>x.classList.toggle('focus', x.dataset.id===String(cur.c.id)));
+}
+function stepTimerOff(){ if(STEP_T){ clearTimeout(STEP_T); STEP_T=null; } const g=document.getElementById('dgGo'); if(g){ g.classList.remove('timed'); g.style.removeProperty('--hold'); } }
+// the Continue button: "Next step (2 of 3)" while more steps wait on this frame; with Play through on it counts the hold down
+function stepPaintGo(){
+  const g=document.getElementById('dgGo'), n=document.getElementById('dgStep'); if(!g) return;
+  const M=MOMENT, multi=!!(M&&M.steps&&M.steps.length>1), more=multi&&M.stepI<M.steps.length-1;
+  g.querySelector('.dg-l').textContent=more?'Next step ▸':'▶ Continue';
+  if(n){ n.style.display=multi?'':'none'; n.textContent=multi?('Step '+(M.stepI+1)+' of '+M.steps.length):''; }
+  if(STEP_T){ clearTimeout(STEP_T); STEP_T=null; }
+  g.classList.remove('timed');
+  if(M&&M.steps&&THROUGH&&!drawMode){
+    void g.offsetWidth; g.style.setProperty('--hold', M.hold+'s'); g.classList.add('timed');
+    STEP_T=setTimeout(()=>{ STEP_T=null; if(MOMENT===M&&!drawMode) continueDrawing(); }, Math.max(400, M.hold*1000));
+  }
+}
+function toggleThrough(){ THROUGH=!THROUGH; try{ localStorage.setItem('pl_through', THROUGH?'1':'0'); }catch(_){} paintThrough(); if(MOMENT&&MOMENT.steps) stepPaintGo(); }
+document.addEventListener('DOMContentLoaded',()=>paintThrough()); setTimeout(()=>paintThrough(),0);
+function paintThrough(){ const b=document.getElementById('throughBtn'); if(b){ b.classList.toggle('on', THROUGH); b.setAttribute('aria-pressed', THROUGH?'true':'false'); } }
+// ⏱ an editor sets how long a step holds (empty = by its length again)
+async function cmHold(id){
+  const it=ITEMS[cmIdx]; if(!it||!CAN_EDIT) return;
+  const c=(it.comments||[]).find(x=>String(x.id)===String(id)); if(!c) return;
+  const auto=holdAuto({c}), cur=holdSet(it,{c});
+  const v=await cohPrompt('Hold this step on screen for how many seconds?\nLeave it empty to go by its length ('+auto+' s).', cur?String(cur):'', {title:'⏱ Hold time', ok:'Set'});
+  if(v==null) return;
+  const tx=String(v).trim().replace(',','.');
+  if(!tx){ if(it.holds){ delete it.holds[c.id]; if(!Object.keys(it.holds).length) delete it.holds; } }
+  else{ const n=Math.round(Number(tx)*2)/2; if(!Number.isFinite(n)||n<1||n>60){ alert('Give a time between 1 and 60 seconds.'); return; } it.holds=Object.assign({}, it.holds, {[c.id]:n}); }
+  markDirty(); renderComments(cmIdx);
+}
 function continueComments(){ continueDrawing(); }
 // clicking a comment: seek to its moment and show ONLY its drawing (or every drawing there with ◎)
 function cmFocus(id, opts){
