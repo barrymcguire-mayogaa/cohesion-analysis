@@ -783,11 +783,18 @@ exports.handler = async (event, context) => {
 
     // ── telestration: the players a name tag can name — the clip's game, both teams (team sheets + tagged names) ──
     if (action === 'players') {
-      if (body.id == null) return J(400, { error: 'id is required' });
-      const row = await loadRow(body.id);
-      if (!R.canView(row, u)) return forbid('no access to this playlist');
-      const items = R.arr((metaObj(row.data) || {}).items);
-      const it = body.clipId ? items.find(x => x && x.cid === body.clipId) : items[Number(body.clipIdx)];
+      // by playlist clip (Playlists), or by game alone (✏ Draw on the Dashboard / Analysis / Code Room, before the clip is in
+      // any playlist — Barry, 24 Dec 2026). Either way the game must be in a section the user belongs to (checked below).
+      let it = null;
+      if (body.id == null) {
+        if (body.gameId == null || !/^[A-Za-z0-9_.:-]{1,80}$/.test(String(body.gameId))) return J(400, { error: 'id or gameId is required' });
+        it = { gameId: String(body.gameId) };
+      } else {
+        const row = await loadRow(body.id);
+        if (!R.canView(row, u)) return forbid('no access to this playlist');
+        const items = R.arr((metaObj(row.data) || {}).items);
+        it = body.clipId ? items.find(x => x && x.cid === body.clipId) : items[Number(body.clipIdx)];
+      }
       if (!it || it.gameId == null) return J(200, { ok: true, teams: [] });
       const g = await safe(supabase.from('games').select('id, meta').eq('id', it.gameId));
       const grow = (g.data || [])[0], m = grow && metaObj(grow.meta);

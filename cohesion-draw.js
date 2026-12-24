@@ -7,6 +7,8 @@
  * leaves the page they are on. The drawing itself is the same engine and the same stored shapes as Playlists
  * (cohesion-tele.js; the server whitelists them), so it can be opened and changed there afterwards.
  *
+ * The name tag offers the game's players (team sheet first) to pick from, or a typed name.
+ *
  * NOT here (they need the Playlists page: a still of the frame, the pitch line-up): magnifier, distance, pitch
  * line-up, mark players, team styles, choosing favourites. Open the clip in Playlists to carry on with those.
  *
@@ -84,6 +86,12 @@
 .cdw-b{padding:7px 12px;border-radius:8px;font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.5px;cursor:pointer;border:1px solid rgba(255,255,255,.22);background:#1c1f2a;color:#fff;white-space:nowrap;}
 .cdw-b.go{background:#2e9d4f;border-color:#2e9d4f;} .cdw-b:disabled{opacity:.5;cursor:default;}
 .cdw-txt{position:absolute;z-index:3;display:none;padding:3px 6px;border-radius:5px;border:1.5px solid #4fc3f7;background:#0a0c12;color:#fff;font-weight:700;font-family:Barlow,sans-serif;outline:none;}
+.cdw-tp{position:absolute;z-index:4;flex-direction:column;background:rgba(10,12,18,.97);border:1px solid rgba(255,255,255,.16);border-radius:10px;box-shadow:0 12px 34px rgba(0,0,0,.6);overflow:hidden;}
+.cdw-tpt{display:flex;gap:4px;padding:6px;border-bottom:1px solid rgba(255,255,255,.1);} .cdw-tpt input{flex:1;min-width:0;padding:6px 8px;border-radius:7px;border:1px solid rgba(255,255,255,.18);background:#171922;color:#fff;font:500 13px Barlow,sans-serif;outline:none;}
+.cdw-tpx{border:none;background:transparent;color:#aab;cursor:pointer;font-size:13px;padding:0 6px;}
+.cdw-tpl{overflow-y:auto;flex:1;min-height:0;} .cdw-tph{padding:6px 10px 3px;font:800 10px 'Barlow Condensed',sans-serif;letter-spacing:.8px;text-transform:uppercase;color:#8a8fa3;}
+.cdw-tpi{padding:6px 10px;font:500 13px Barlow,sans-serif;color:#e6e7ee;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .cdw-tpi b{display:inline-block;min-width:22px;color:#8a8fa3;font-weight:700;}
+.cdw-tpi:hover,.cdw-tpi.on{background:rgba(79,195,247,.22);color:#fff;}
 .cdw-toast{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);z-index:71;background:rgba(10,12,18,.95);color:#fff;border:1px solid rgba(255,255,255,.16);border-radius:10px;padding:8px 12px;font:600 12.5px Barlow,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.5);max-width:calc(100% - 16px);text-align:center;}
 .cdw-toast a{color:#4fc3f7;font-weight:700;margin-left:8px;white-space:nowrap;}
 .cdw.small .cdw-who,.cdw.small .cdw-act input{display:none;} .cdw.small .cdw-t.fav{min-width:36px;height:34px;} .cdw.small .cdw-t.fav .nm{font-size:8.5px;}
@@ -167,20 +175,60 @@
     inp.style.display = 'block'; inp.style.left = (parseFloat(sv.style.left) + o.box.x) + 'px'; inp.style.top = (parseFloat(sv.style.top) + o.box.y) + 'px';
     inp.style.fontSize = Math.max(13, Math.round(o.box.fs)) + 'px'; inp.style.width = Math.max(140, o.box.w + 40) + 'px';
     inp.value = o.isNew ? '' : (o.shape.text || ''); inp.placeholder = 'Type the label…';
-    let done = false; const fin = v => { if (done) return; done = true; inp.style.display = 'none'; inp.onkeydown = null; inp.onblur = null; o.done(v); paint(); };
-    inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); fin(inp.value); } else if (e.key === 'Escape') { e.preventDefault(); fin(o.isNew ? null : o.shape.text); } };
+    let done = false; const fin = v => { if (done) return; done = true; inp.style.display = 'none'; inp._key = null; inp.onblur = null; o.done(v); paint(); };
+    inp._key = e => { if (e.key === 'Enter') { e.preventDefault(); fin(inp.value); } else if (e.key === 'Escape') { e.preventDefault(); fin(o.isNew ? null : o.shape.text); } };
     inp.onblur = () => fin(inp.value);
     setTimeout(() => { inp.focus(); inp.select(); }, 0);
   }
-  async function pickPlayer() {
-    const ask = window.cohPrompt; if (!ask) return null;          // the page's own dialog (the desktop app has no browser one)
-    const v = await ask('Player\'s name for the tag:', '', { title: 'Name tag', ok: 'Add' });
-    const name = String(v == null ? '' : v).trim().slice(0, 60); return name ? { name, team: '' } : null;
+  // The name tag: the game's players (team sheet first, as in Playlists) to pick from, filtered as he types; a name that
+  // is not on the list can still be typed and used (Barry, 24 Dec 2026).
+  const SHEETS = new Map();     // gameId → Promise<[{team, players:[{name, no?}]}]>
+  function sheetOf(s) {
+    const g = String(s.clip.gameId);
+    if (!SHEETS.has(g)) SHEETS.set(g, Promise.resolve().then(() => s.o.fetch({ action: 'players', gameId: g })).then(j => (j && j.teams) || []).catch(() => { SHEETS.delete(g); return []; }));
+    return SHEETS.get(g);
+  }
+  let TP = null;
+  function tpClose(v) { const t = TP; TP = null; if (!t) return; t.el.style.display = 'none'; t.resolve(v); }
+  function tpDraw() {
+    if (!TP) return; const inp = TP.el.querySelector('input'), raw = inp.value.trim(), q = raw.toLowerCase(), rows = [];
+    TP.teams.forEach(T => (T.players || []).forEach(p => { if (!q || String(p.name).toLowerCase().includes(q) || (p.no != null && String(p.no) === q)) rows.push({ team: T.team, name: p.name, no: p.no }); }));
+    if (raw && !rows.some(r => String(r.name).toLowerCase() === q)) rows.push({ team: '', name: raw.slice(0, 60), free: true });
+    TP.rows = rows; TP.i = Math.max(0, Math.min(TP.i, rows.length - 1));
+    let last = null;
+    TP.el.querySelector('.cdw-tpl').innerHTML = rows.length ? rows.slice(0, 80).map((r, i) => { const hd = !r.free && r.team !== last ? '<div class="cdw-tph">' + esc(r.team) + '</div>' : ''; last = r.team;
+      return hd + '<div class="cdw-tpi' + (i === TP.i ? ' on' : '') + '" data-i="' + i + '">' + (r.free ? 'Use “' + esc(r.name) + '”' : (r.no != null ? '<b>' + esc(r.no) + '</b>' : '') + esc(r.name)) + '</div>'; }).join('')
+      : '<div class="cdw-tph">' + (TP.loading ? 'Loading players…' : 'No names for this game yet — type one') + '</div>';
+    const on = TP.el.querySelector('.cdw-tpi.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+  }
+  function pickPlayer(at) {
+    return new Promise(resolve => {
+      const s = S; if (!s) return resolve(null);
+      tpClose(null);
+      const el = s.root.querySelector('.cdw-tp'), rr = s.root.getBoundingClientRect(), inp = el.querySelector('input');
+      TP = { el, resolve, teams: [], rows: [], i: 0, loading: true };
+      el.style.display = 'flex';
+      const w = Math.min(250, rr.width - 16), h = Math.min(280, rr.height - 16); el.style.width = w + 'px'; el.style.maxHeight = h + 'px';
+      el.style.left = Math.max(8, Math.min(rr.width - w - 8, (at && at.clientX != null ? at.clientX - rr.left : rr.width / 2) + 12)) + 'px';
+      el.style.top = Math.max(8, Math.min(rr.height - h - 8, (at && at.clientY != null ? at.clientY - rr.top : rr.height / 2) - 20)) + 'px';
+      inp.value = ''; tpDraw(); setTimeout(() => inp.focus(), 0);
+      const me = TP; sheetOf(s).then(teams => { if (TP !== me) return; TP.teams = teams; TP.loading = false; tpDraw(); });
+    });
+  }
+  function tpWire(el) {
+    const inp = el.querySelector('input');
+    inp.addEventListener('input', () => { if (TP) { TP.i = 0; tpDraw(); } });
+    el._key = e => { if (!TP) return;        // (called by the key guard below: it stops the event before it gets here)
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); TP.i = Math.max(0, Math.min(TP.rows.length - 1, TP.i + (e.key === 'ArrowDown' ? 1 : -1))); tpDraw(); }
+      else if (e.key === 'Enter') { e.preventDefault(); const r = TP.rows[TP.i]; tpClose(r && r.name ? { name: r.name, team: r.team } : null); }
+      else if (e.key === 'Escape') { e.preventDefault(); tpClose(null); } };
+    el.querySelector('.cdw-tpl').addEventListener('click', e => { const x = e.target.closest('.cdw-tpi'); const r = x && TP && TP.rows[+x.dataset.i]; if (r) tpClose({ name: r.name, team: r.team }); });
+    el.querySelector('.cdw-tpx').addEventListener('click', () => tpClose(null));
   }
 
   function unsaved() { try { return !!(S && S.ed && (S.ed.hasCurrent() || S.ed.shapes().length)); } catch (_) { return false; } }
   function close(silent) {
-    if (!S) return; const s = S; S = null;
+    if (!S) return; tpClose(null); const s = S; S = null;
     try { s.ed && s.ed.destroy(); } catch (_) {}
     try { s.ro && s.ro.disconnect(); } catch (_) {}
     window.removeEventListener('resize', place);
@@ -256,13 +304,14 @@
     { const old = o.box.querySelector('.cdw-toast'); if (old) old.remove(); }      // the last "Saved" note would sit on the Save row
     const root = document.createElement('div'); root.className = 'cdw';
     root.innerHTML = '<svg class="cdw-svg" xmlns="http://www.w3.org/2000/svg"></svg><div class="cdw-bar" role="toolbar" aria-label="Drawing tools"></div><input class="cdw-txt" maxlength="80">'
+      + '<div class="cdw-tp" style="display:none" role="dialog" aria-label="Name tag: choose a player"><div class="cdw-tpt"><input maxlength="60" placeholder="Player — pick or type…" aria-label="Player name"><button type="button" class="cdw-tpx" aria-label="Close">✕</button></div><div class="cdw-tpl"></div></div>'
       + '<div class="cdw-act"><span class="cdw-who">Your drawing</span><input class="cdw-cap" maxlength="1000" placeholder="Comment (optional)…"><button type="button" class="cdw-b go cdw-save">✓ Save drawing</button><button type="button" class="cdw-b cdw-cancel">Cancel</button></div>';
     o.box.appendChild(root);
     S = { o, root, svg: root.querySelector('svg'), bar: root.querySelector('.cdw-bar'), txt: root.querySelector('.cdw-txt'), t, clip, tool: 'arrow', color: null, w: 4, textStyle: 'dark', beam: true, more: false, busy: false };
     place();
     S.ed = window.CohTele.editor(S.svg, { color: null, layerColor: '#4fc3f7', w: 4, textStyle: 'dark', beam: true, shapes: [], pickPlayer, editText, onChange: () => paint(), onSelect: () => paint() });
     S.ed.setTool('arrow');
-    S.bar.addEventListener('click', barClick);
+    S.bar.addEventListener('click', barClick); tpWire(root.querySelector('.cdw-tp'));
     root.querySelector('.cdw-save').onclick = () => save();
     root.querySelector('.cdw-cancel').onclick = () => cancel();
     ['click', 'dblclick', 'mousedown', 'pointerdown', 'touchstart'].forEach(ev => root.addEventListener(ev, e => e.stopPropagation()));   // the page under it (click-to-play, row picks) never sees these
@@ -280,7 +329,8 @@
     if (!S.root.contains(tg) && typing) return;                       // a dialog's own box (the picker, the new-playlist form)
     if (!S.root.contains(tg) && document.querySelector('.coh-share,.coh-prompt')) return;
     e.stopImmediatePropagation();
-    if (typing) { if (e.key === 'Enter' && tg.classList.contains('cdw-cap')) { e.preventDefault(); save(); } return; }
+    if (typing) { const own = tg._key || (tg.closest('.cdw-tp') || {})._key; if (own) { own(e); return; }
+      if (e.key === 'Enter' && tg.classList.contains('cdw-cap')) { e.preventDefault(); save(); } return; }
     if (S.busy) { e.preventDefault(); return; }
     const k = String(e.key || ''), mod = e.metaKey || e.ctrlKey, ed = S.ed;
     if (mod && k.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) ed.redo(); else ed.undo(); paint(); return; }
