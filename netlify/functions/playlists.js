@@ -52,6 +52,7 @@ const { verifiedClaims, UNAUTH } = require('../lib/identity');
 const { rolesOf, allowedSections, sectionOf, normSection, metaObj, groupLabel } = require('../lib/access');
 const R = require('../lib/playlistRules');
 const { listUsers } = require('../lib/directory');
+const SL = require('../lib/sharelink');
 const T = require('../lib/telestration');
 const TM = require('../lib/team');
 
@@ -387,12 +388,117 @@ async function loadRow(id) {
 }
 const renamed = (row, name) => Object.assign({}, row, { name });
 
+// ── 🔗 SHARE LINK: a playlist opened WITHOUT sign-in (netlify/lib/sharelink.js — Barry's rulings are there) ──────────
+// The link's record is a small JSON file in the private stills bucket; nothing here trusts the caller beyond the token
+// (and the PIN, when the link has one).
+async function readJson(path) {
+  const store = stillStore(); if (!store) return null;
+  const r = await safe(store.download(path)); if (r.error || !r.data) return null;
+  let txt = ''; try { txt = typeof r.data.text === 'function' ? await r.data.text() : Buffer.isBuffer(r.data) ? r.data.toString('utf8') : String(r.data); } catch (_) { return null; }
+  try { const o = JSON.parse(txt); return o && typeof o === 'object' ? o : null; } catch (_) { return null; }
+}
+async function writeJson(path, obj) {
+  const store = stillStore(); if (!store) return { error: { message: 'Storage is not set up' } };
+  return safe(store.upload(path, Buffer.from(JSON.stringify(obj)), { contentType: 'application/json', upsert: true, cacheControl: '0' }));
+}
+async function removeJson(paths) { const store = stillStore(); if (store) await safe(store.remove(paths)); }
+// the playlist's current link ('' when it has none)
+async function linkOfPlaylist(id) {
+  const ptr = await readJson(SL.playlistPath(id)); if (!ptr || !SL.tokenOk(ptr.token)) return null;
+  const rec = await readJson(SL.linkPath(ptr.token));
+  return rec && String(rec.playlistId) === String(id) && rec.token === ptr.token ? rec : null;
+}
+// the management of a section, by email — written into the link (a call with no sign-in cannot read roles)
+async function managementOf(section, context) {
+  const users = await listUsers(context); if (!users) return null;
+  return users.filter(x => SL.isManagement(x.roles) && (x.roles.includes('admin') || allowedSections(x.roles).includes(section))).map(x => x.email);
+}
+const GUEST = { email: '\u0000guest', id: '', roles: [], sections: [], groups: [], admin: false, analyst: false, staff: false, name: 'Guest' };
+// what a link viewer may be given of a game: only what plays the clip on its cameras
+const numOrNull = v => (v == null || v === '' || !Number.isFinite(Number(v))) ? null : Number(v);
+function guestGameMeta(m) {
+  const pick = a => { const o = { label: str(a.label, 40), youtubeId: str(a.youtubeId, 40), half1Start: numOrNull(a.half1Start) || 0, half2Start: numOrNull(a.half2Start) || 0,
+    et1Start: numOrNull(a.et1Start), et2Start: numOrNull(a.et2Start) };
+    if (a.dirOfPlay != null) o.dirOfPlay = a.dirOfPlay; if (a.pitchSetup != null) o.pitchSetup = a.pitchSetup; return o; };
+  const o = Object.assign({ id: m.id }, pick(m)); delete o.label;
+  if (Array.isArray(m.angles) && m.angles.length) o.angles = m.angles.filter(a => a && typeof a === 'object').map(pick);
+  return o;
+}
+async function guestGames(row) {
+  const ids = [...new Set(R.arr((metaObj(row.data) || {}).items).map(it => it && it.gameId).filter(x => x != null && x !== '').map(String))].slice(0, 200);
+  if (!ids.length) return [];
+  const r = await safe(supabase.from('games').select('id, meta').in('id', ids));
+  return (r.data || []).map(g => metaObj(g.meta)).filter(m => m && m.id != null);
+}
+// the row as a link viewer may see it: management's comments only (a reply goes with the comment it answers), no tags
+function guestRow(row, tbl, mgmt) {
+  const ok = new Set((mgmt || []).map(e => String(e).toLowerCase()));
+  const keepT = new Set();
+  const rows = (tbl || []).filter(c => String(c.playlist_id) === String(row.id) && ok.has(String(c.author_email || '').toLowerCase()));
+  rows.forEach(c => { if (c.parent_id == null || c.parent_id === '') keepT.add(String(c.id)); });
+  const tblOut = rows.filter(c => c.parent_id == null || c.parent_id === '' || keepT.has(String(c.parent_id)));
+  const legacy = list => { const top = R.arr(list).filter(c => c && ok.has(String(c.email || '').toLowerCase())); const ids = new Set(top.filter(c => !c.parent).map(c => c.id));
+    return top.filter(c => !c.parent || ids.has(c.parent)); };
+  const data = Object.assign({}, metaObj(row.data) || {});
+  data.items = R.arr(data.items).map(it => { const o = Object.assign({}, it); delete o.tags; delete o.cmOrder;
+    const l = legacy(it && it.comments); if (l.length) o.comments = l; else delete o.comments; return o; });
+  data.comments = legacy(data.comments);
+  return { row: Object.assign({}, row, { data }), tbl: tblOut };
+}
+async function guestLink(body) {
+  const token = body.linkToken, now = Date.now();
+  const gone = why => J(200, { ok: false, gone: why });
+  if (!SL.tokenOk(token)) return gone('off');
+  const rec = await readJson(SL.linkPath(token));
+  if (!rec || rec.token !== token) return gone('off');
+  const st = SL.statusOf(rec, now); if (st !== 'ok') return gone(st);
+  const ptr = await readJson(SL.playlistPath(rec.playlistId));
+  if (!ptr || ptr.token !== token) return gone('off');           // a newer link replaced this one
+  if (rec.pin) {
+    const wait = SL.lockedFor(rec, now);
+    if (wait > 0) return J(200, { ok: false, needPin: true, locked: Math.ceil(wait / 60000) });
+    if (body.pin === undefined || body.pin === null || body.pin === '') return J(200, { ok: false, needPin: true });
+    if (!SL.pinMatches(rec, String(body.pin))) {
+      rec.fails = (Number(rec.fails) || 0) + 1;
+      if (rec.fails >= SL.MAX_FAILS) { rec.fails = 0; rec.lockUntil = new Date(now + SL.LOCK_MS).toISOString(); }
+      await writeJson(SL.linkPath(token), rec);
+      return J(200, { ok: false, needPin: true, wrong: true, locked: rec.lockUntil ? Math.ceil(SL.LOCK_MS / 60000) : 0 });
+    }
+  }
+  const got = await safe(supabase.from('playlists').select('*').eq('id', rec.playlistId).single());
+  if (got.error || !got.data) return gone('off');
+  const row = got.data, action = body.action;
+  if (action === 'list') {
+    const tbl = await commentsFor([row.id]);
+    const g = guestRow(row, tbl.rows, rec.mgmt);
+    const urls = await signStills(stillPathsOf([g.row], g.tbl));
+    const p = decorate(g.row, GUEST, g.tbl, 0, urls);
+    Object.assign(p, { owner: '', ownerName: '', sharePeople: [], shareGroups: [], mine: false, sharedWithMe: false, adminView: false,
+      canEdit: false, canShare: false, canDelete: false, canModerate: false, unread: 0 });
+    rec.opens = (Number(rec.opens) || 0) + 1; rec.last = new Date(now).toISOString(); if (rec.fails) rec.fails = 0;
+    await writeJson(SL.linkPath(token), rec);                    // the count of opens (never who)
+    return J(200, { ok: true, guest: { by: rec.byName || 'Staff', expires: rec.exp || null }, playlists: [p], sections: [], unreadTotal: 0, commentsTable: tbl.ok,
+      me: { id: '', name: 'Guest', admin: false, staff: false, guest: true, groups: [], emailOptOut: true, tele: true, palette: T.PALETTE } });
+  }
+  if (action === 'gamesMeta') return J(200, { ok: true, metas: (await guestGames(row)).map(guestGameMeta) });
+  if (action === 'videoBackups') {
+    const VB = require('../lib/videobackup'), map = {};
+    (await guestGames(row)).forEach(m => { const b = VB.cleanBackups(m.videoBackups); if (!b) return; VB.bunnyVideosOf(m).forEach(v => { if (b[v.id]) map[v.id] = b[v.id]; }); });
+    const sw = await VB.readSwitch(supabase);
+    return J(200, { ok: true, on: !!sw.on, map });
+  }
+  return J(403, { error: 'This link is view only' });
+}
+
 exports.handler = async (event, context) => {
   try {
     if (event.httpMethod !== 'POST') return J(405, { error: 'Method not allowed' });
     let body;
     try { body = JSON.parse(event.body); } catch (e) { return J(400, { error: 'Invalid JSON body' }); }
     body = body && typeof body === 'object' ? body : {};
+
+    // 🔗 a share link: no sign-in — the token (and PIN) is the whole of the caller's standing; view only
+    if (body.linkToken !== undefined) return await guestLink(body);
 
     // ── auth (Netlify Identity JWT, verified by Netlify) ──
     const token = ((event.headers && event.headers.authorization) || '').replace('Bearer ', '');
@@ -596,6 +702,7 @@ exports.handler = async (event, context) => {
       const stills = stillPathsOf([existing], tbl.rows);
       if (stills.length && stillStore()) await safe(stillStore().remove(stills));
       await safe(supabase.from('playlist_seen').delete().eq('playlist_id', Number(existing.id)));
+      { const lk = await linkOfPlaylist(existing.id); await removeJson([SL.playlistPath(existing.id)].concat(lk ? [SL.linkPath(lk.token)] : [])); }   // its share link dies with it
       return J(200, { ok: true });
     }
 
@@ -958,6 +1065,41 @@ exports.handler = async (event, context) => {
       return answer();
     }
 
+    // ── 🔗 the playlist's share link (admins and analysts): read it · make / change / switch off / replace it ──
+    // { action:'link', id } → { ok, link | null }      { action:'linkSet', id, on?, days?, pin?, renew? } → { ok, link }
+    if (action === 'link' || action === 'linkSet') {
+      const id = body.id; if (id == null || id === '') return J(400, { error: 'id is required' });
+      if (!u.staff) return forbid('only admins and analysts make a share link');
+      const row = await loadRow(id);
+      if (!R.canView(row, u)) return forbid('no access to that playlist');
+      if (!stillStore()) return J(500, { error: 'Storage is not set up' });
+      const now = Date.now();
+      let rec = await linkOfPlaylist(row.id);
+      const mgmt = await managementOf(sectionOf(row.data), context);
+      if (action === 'link') {
+        if (rec && mgmt && JSON.stringify(mgmt) !== JSON.stringify(rec.mgmt || [])) { rec.mgmt = mgmt; await writeJson(SL.linkPath(rec.token), rec); }
+        return J(200, { ok: true, link: SL.staffView(rec, now) });
+      }
+      if (body.pin !== undefined && body.pin !== null && body.pin !== '' && !SL.pinOk(String(body.pin))) return J(400, { error: 'The PIN must be 4 digits' });
+      const opts = { on: typeof body.on === 'boolean' ? body.on : undefined, days: body.days, pin: body.pin == null ? undefined : String(body.pin) };
+      const old = rec;
+      if (!rec || body.renew === true) {
+        if (opts.on === false && !rec) return J(200, { ok: true, link: null });
+        rec = SL.make(row.id, u, { days: opts.days === undefined && old ? old.days : opts.days, pin: opts.pin }, now);
+        if (old && old.pin && opts.pin === undefined) { rec.pin = old.pin; rec.salt = old.salt; }   // a new link keeps the PIN unless one is typed (or taken away)
+      } else rec = SL.change(rec, opts, now);
+      rec.mgmt = mgmt || (old && old.mgmt) || [u.email];
+      const w = await writeJson(SL.linkPath(rec.token), rec);
+      if (w.error) return J(500, { error: /bucket/i.test(w.error.message || '') ? 'The link could not be saved: the drawings store is not set up (supabase/telestration.sql).' : 'The link could not be saved: ' + w.error.message });
+      if (!old || old.token !== rec.token) {
+        const w2 = await writeJson(SL.playlistPath(row.id), { token: rec.token });
+        if (w2.error) return J(500, { error: 'The link could not be saved: ' + w2.error.message });
+        if (old) await removeJson([SL.linkPath(old.token)]);       // the old link stops for everybody
+      }
+      await logAction(row, u, 'link', { on: rec.on !== false, days: rec.days, pin: !!rec.pin, renewed: !!(old && old.token !== rec.token) });
+      return J(200, { ok: true, link: SL.staffView(rec, now) });
+    }
+
     return J(400, { error: 'action must be list, save, append, share, delete, comment, commentEdit, commentDelete, directory, mentionable, tagClip, players, still, seen, unread, prefs or log' });
 
   } catch (error) {
@@ -968,5 +1110,5 @@ exports.handler = async (event, context) => {
 };
 
 // for the tests
-exports._internals = { matchItems, cleanItem, clipKeys, unreadMap, viewersOf, stillPathsOf };
+exports._internals = { matchItems, cleanItem, clipKeys, unreadMap, viewersOf, stillPathsOf, guestRow, guestGameMeta };
 exports._resetForTests = () => { TELE_OK = false; };

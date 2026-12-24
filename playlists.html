@@ -495,6 +495,40 @@ body.pl-offline .cmrow,body.pl-offline .cmops,body.pl-offline #cmDrawBtn,body.pl
 .pp-def>span,.pp-mapc>span{color:#9aa0b4;font-size:11.5px;min-width:86px;} .pp-def .pp-seg,.pp-mapc .pp-seg{flex:1;margin:0;} .pp-def em{font-style:normal;color:#22c55e;font-size:11px;}
 .pp-mapc .pp-seg button{padding:4px 2px;}
 
+
+/* 🔗 share link (no sign-in): the page as a viewer — nothing that writes, nowhere else to go */
+html.pl-guest header a.hdr-btn,html.pl-guest header .hdr-btn:not(#themeToggle),html.pl-guest #browse,html.pl-guest #offBar,
+html.pl-guest .ptop>.backbtn,html.pl-guest #saveBar,html.pl-guest #coverFile,html.pl-guest .cmrow,html.pl-guest .cmops,html.pl-guest #cmNew,
+html.pl-guest #drawBtn,html.pl-guest #trimBtn,html.pl-guest #cmDrawBtn,html.pl-guest #tagBar,html.pl-guest #plLogWrap,html.pl-guest .coh-bell,html.pl-guest #plKeepAng{display:none !important;}
+html.pl-guest header a.logo{pointer-events:none;}
+.guesttag{font:700 11px 'Barlow Condensed',sans-serif;letter-spacing:.5px;color:var(--accent);border:1px solid var(--accent);border-radius:6px;padding:3px 8px;line-height:1.35;}
+html.pl-guest .ptop{flex-wrap:wrap;row-gap:6px;}
+.guestbox{max-width:420px;margin:60px auto;padding:26px 22px;background:var(--panel);border:1px solid var(--border);border-radius:14px;text-align:center;}
+.guestbox h2{font:800 22px 'Barlow Condensed',sans-serif;letter-spacing:.5px;margin-bottom:8px;}
+.guestbox p{font-size:14px;color:var(--t2);line-height:1.5;margin-bottom:14px;}
+.guestbox input{width:150px;font:700 28px 'Barlow Condensed',sans-serif;letter-spacing:10px;text-align:center;padding:10px 8px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--t1);}
+.guestbox button{display:block;margin:14px auto 0;padding:11px 26px;border-radius:9px;border:none;background:var(--accent);color:#06121a;font:800 14px 'Barlow Condensed',sans-serif;letter-spacing:.6px;cursor:pointer;}
+.guestbox .bad{color:var(--orange);font-size:13px;margin-top:10px;min-height:18px;}
+.pubwrap{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px;}
+.pubbox{width:100%;max-width:470px;max-height:92vh;overflow:auto;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px 18px 16px;box-shadow:0 18px 50px var(--shadow);}
+.pubbox h3{font:800 20px 'Barlow Condensed',sans-serif;letter-spacing:.5px;margin-bottom:4px;}
+.pubbox .pb-sub{font-size:12.5px;color:var(--t2);line-height:1.45;margin-bottom:12px;}
+.pubbox .pb-st{font-size:13px;padding:9px 11px;border-radius:9px;background:var(--card);border:1px solid var(--border);margin-bottom:12px;line-height:1.5;}
+.pubbox .pb-st b.on{color:var(--green);} .pubbox .pb-st b.off{color:var(--orange);}
+.pubbox .pb-row{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;}
+.pubbox .pb-row label{font:700 12px 'Barlow Condensed',sans-serif;letter-spacing:.6px;color:var(--t2);width:92px;flex:none;}
+.pubbox select,.pubbox input[type=text]{padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--t1);font:500 14px 'Barlow',sans-serif;}
+.pubbox input[type=text]{width:92px;letter-spacing:4px;text-align:center;}
+.pubbox .pb-hint{font-size:11.5px;color:var(--t3);}
+.pubbox input.pb-url{width:100%;font:500 12px ui-monospace,Menlo,monospace;padding:9px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--t1);margin-bottom:10px;letter-spacing:0;text-align:left;}
+.pubbox .pb-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;}
+.pubbox button{padding:10px 10px;border-radius:9px;border:1px solid var(--border);background:var(--card);color:var(--t1);font:700 13px 'Barlow Condensed',sans-serif;letter-spacing:.5px;cursor:pointer;}
+.pubbox button:hover{border-color:var(--accent);color:var(--accent);}
+.pubbox button.go{background:var(--accent);border-color:var(--accent);color:#06121a;}
+.pubbox button.go:hover{color:#06121a;filter:brightness(1.08);}
+.pubbox button.warn{color:var(--orange);}
+.pubbox .pb-foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--border);padding-top:10px;margin-top:4px;}
+.pubbox .pb-err{color:var(--orange);font-size:12.5px;min-height:16px;margin-bottom:6px;}
 </style>
 </head>
 <body>
@@ -509,6 +543,9 @@ body.pl-offline .cmrow,body.pl-offline .cmops,body.pl-offline #cmDrawBtn,body.pl
 
 <div class="page">
   <div class="offbar" id="offBar"><b>Offline</b><span id="offTx">You are looking at the copy kept on this computer. Comments, drawings and @mentions are available online.</span></div>
+
+  <!-- 🔗 a share link: the PIN box, or why the link no longer opens -->
+  <div id="guestBox" class="guestbox" style="display:none;"></div>
 
   <!-- BROWSE -->
   <div id="browse">
@@ -549,10 +586,12 @@ body.pl-offline .cmrow,body.pl-offline .cmops,body.pl-offline #cmDrawBtn,body.pl
       <span class="pname" id="plName"></span>
       <button id="plKindBtn" class="backbtn" style="display:none;" onclick="changePlKind()"></button>
       <span style="font-size:11px;color:var(--t3);" id="plMeta"></span>
+      <span class="guesttag" id="guestTag" style="display:none;"></span>
       <span style="flex:1;"></span>
       <button id="sharingBtn" class="backbtn sharebtn" title="Who can see this playlist" onclick="editSharing()">👥 <span class="lv" id="sharingLv"></span></button>
       <button id="plLogBtn" class="backbtn" style="display:none;" title="Admins: this playlist's activity" onclick="openLog(CUR&&CUR.id)">📜</button>
       <button id="shareBtn" class="backbtn" title="Copy a link that opens this exact playlist (only people who can see it can open it)" onclick="sharePlaylist()">🔗 Link</button>
+      <button id="pubBtn" class="backbtn" style="display:none;" title="A link that opens this playlist WITHOUT sign-in — for WhatsApp or email. View only." onclick="pubOpen()">📲 Send link</button>
       <button id="coverBtn" class="backbtn" style="display:none;" title="Set a square cover image" onclick="document.getElementById('coverFile').click()">📷</button>
       <button id="coverRm" class="backbtn" style="display:none;" title="Remove cover image" onclick="plRemoveCover()">✕</button>
       <input type="file" id="coverFile" accept="image/*" style="display:none;" onchange="plPickCover(this)">
@@ -662,6 +701,7 @@ body.pl-offline .cmrow,body.pl-offline .cmops,body.pl-offline #cmDrawBtn,body.pl
     </div>
   </div>
 </div>
+<div class="pubwrap" id="pubWrap" style="display:none;" onclick="if(event.target===this) pubClose()"><div class="pubbox" id="pubBox" role="dialog" aria-label="Send link"></div></div>
 
 <script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
@@ -672,12 +712,18 @@ body.pl-offline .cmrow,body.pl-offline .cmops,body.pl-offline #cmDrawBtn,body.pl
 <script src="cohesion-pitch.js"></script>
 <script src="cohesion-tele.js"></script>
 <script>
-if(typeof cohesionAuthGate==='function') cohesionAuthGate(); else if(!sessionStorage.getItem('cohesion_auth')) window.location.href='index.html';   // the gate restores a signed-in tab's marker, or goes to index.html?next=<this page> (cohesion-edit.js)
+// 🔗 A SHARE LINK (playlists.html?t=<token>, Barry 24 Dec 2026): this page with NO sign-in, view only — one playlist, its
+// clips, drawings and management's comments. Everything it is given comes from the playlists function by the token
+// (netlify/lib/sharelink.js); nothing here can write.
+const GUEST_T=(()=>{ try{ const t=new URLSearchParams(location.search).get('t')||''; return /^[A-Za-z0-9_-]{22,40}$/.test(t)?t:''; }catch(_){ return ''; } })();
+let GUEST_PIN=''; try{ if(GUEST_T) GUEST_PIN=sessionStorage.getItem('coh_link_pin_'+GUEST_T)||''; }catch(_){}
+if(GUEST_T) document.documentElement.classList.add('pl-guest');
+else if(typeof cohesionAuthGate==='function') cohesionAuthGate(); else if(!sessionStorage.getItem('cohesion_auth')) window.location.href='index.html';   // the gate restores a signed-in tab's marker, or goes to index.html?next=<this page> (cohesion-edit.js)
 // EVERY signed-in user makes playlists (Barry, Oct 2026). What he may do with the OPEN one comes from the playlists
 // function (netlify/lib/playlistRules.js) on each playlist: canEdit (rename / re-order / clips / notes / drawings /
 // trims / cover), canShare, canDelete, canModerate; and on each comment canEdit / canDelete. CAN_EDIT follows CUR.
 // IS_REAL_ADMIN only draws the admin's extras (every playlist, the filters by owner / section, the activity log).
-const IS_REAL_ADMIN = sessionStorage.getItem('cohesion_auth')==='admin';
+const IS_REAL_ADMIN = !GUEST_T && sessionStorage.getItem('cohesion_auth')==='admin';
 let CAN_EDIT = false;
 function logout(){ netlifyIdentity.logout(); sessionStorage.clear(); window.location.href='index.html'; }
 const SUPABASE_URL='https://uycptgjngtoxuawnsdzi.supabase.co';
@@ -694,7 +740,22 @@ let PLAYLISTS=[], CUR=null, ITEMS=[], COVER=null, dirty=false, ME=null, UNREAD_T
 let YTP=null, playIdx=-1, playAll=false, loop=false, curVideoId=null;
 
 // ── auth'd writes (admin JWT → playlists function) ────────────
+async function plGuestFetch(payload){
+  const res=await fetch('/.netlify/functions/playlists',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({}, payload, {linkToken:GUEST_T}, GUEST_PIN?{pin:GUEST_PIN}:{}))});
+  const j=await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(j.error||('HTTP '+res.status));
+  return j;
+}
+const GUEST_QUIET={seen:{ok:true}, players:{ok:true, players:[]}, mentionable:{ok:true, people:[]}, teleStyles:{ok:true, styles:[], canShare:false}, unread:{ok:true, total:0, byPlaylist:{}}};
+if(GUEST_T){   // the shared readers (game details for camera angles, YouTube backups) go by the token too; nothing else is asked
+  window.cohesionRead=p=>plAuthFetch(p);
+  window.cohesionAuthFetch=(fn,p)=>fn==='data'?plAuthFetch(p):Promise.reject(new Error('This link is view only'));
+}
 async function plAuthFetch(payload){
+  if(GUEST_T){ const a=payload&&payload.action;
+    if(a==='list'||a==='gamesMeta'||a==='videoBackups') return plGuestFetch(payload);
+    if(GUEST_QUIET[a]) return GUEST_QUIET[a];
+    throw new Error('This link is view only'); }
   const ni=window.netlifyIdentity;
   const cu=ni&&((ni.gotrue&&ni.gotrue.currentUser&&ni.gotrue.currentUser())||(ni.currentUser&&ni.currentUser()));
   let t=(cu&&cu.jwt?await cu.jwt().catch(()=>null):null)||(cu&&cu.token&&cu.token.access_token);
@@ -709,6 +770,7 @@ async function plAuthFetch(payload){
 // ── load & list ───────────────────────────────────────────────
 function myEmail(){ try{ const u=netlifyIdentity.gotrue&&netlifyIdentity.gotrue.currentUser(); return ((u&&u.email)||'').toLowerCase(); }catch(_){ return ''; } }
 async function loadPlaylists(){
+  if(GUEST_T) return guestLoad();
   try{
     // an admin sees every playlist in every section (the Section filter narrows it); everyone else his section's
     const j=await plAuthFetch(IS_REAL_ADMIN?{action:'list', all:true}:{action:'list', section: cohesionSection()});
@@ -838,12 +900,13 @@ function openPlaylist(id, startClip){
   dirty=false; playIdx=-1; playAll=false;
   plMarkSeen(CUR);
   const lw=document.getElementById('plLogWrap'); if(lw){ lw.style.display='none'; lw.innerHTML=''; }
-  try{ history.replaceState(null,'',location.pathname+'?pl='+CUR.id+'&n='+plSlug(CUR.name)); }catch(_){}
+  if(!GUEST_T) try{ history.replaceState(null,'',location.pathname+'?pl='+CUR.id+'&n='+plSlug(CUR.name)); }catch(_){}
   document.getElementById('browse').style.display='none';
   document.getElementById('player').style.display='';
   plInitVH();
   const db=document.getElementById('drawBtn'); if(db) db.style.display=CAN_EDIT?'':'none';
   const tb=document.getElementById('trimBtn'); if(tb) tb.style.display=CAN_EDIT?'':'none';
+  pubPaintBtn();
   document.getElementById('nowPlaying').textContent='Select a clip on the left to start.';
   const nn=document.getElementById('npNote'); if(nn) nn.textContent='';
   cmIdx=null; const cw=document.getElementById('cmWrap'); if(cw) cw.style.display='none';
@@ -860,6 +923,7 @@ function openPlaylist(id, startClip){
   }
 }
 function closePlayer(){
+  if(GUEST_T) return;
   if(dirty && !confirm('You have unsaved changes on this playlist. Discard them?')) return;
   if(drawMode) cancelDraw(); hideMoment();
   if(YTP&&YTP.pauseVideo) try{ YTP.pauseVideo(); }catch(_){}
@@ -891,7 +955,7 @@ function renderClips(){
   document.getElementById('plName').className='pname'+(CAN_EDIT?' rn':'');
   document.getElementById('plName').title=CAN_EDIT?'Click to rename the playlist':'';
   document.getElementById('plName').onclick=CAN_EDIT?renamePlaylist:null;
-  document.getElementById('plMeta').textContent=ITEMS.length+' clips · '+(CUR.mine?'yours':'by '+(CUR.ownerName||'Staff'))+(CUR.adminView?' · admin view':'')+(CAN_EDIT?'':' · view and comment');
+  document.getElementById('plMeta').textContent=GUEST_T?(ITEMS.length+' clip'+(ITEMS.length===1?'':'s')):ITEMS.length+' clips · '+(CUR.mine?'yours':'by '+(CUR.ownerName||'Staff'))+(CUR.adminView?' · admin view':'')+(CAN_EDIT?'':' · view and comment');
   const kb=document.getElementById('plKindBtn'); if(kb){ kb.style.display=''; kb.textContent='Type: '+cohPlKindLabel(cohPlKind(CUR))+(CAN_EDIT?' ▾':''); kb.disabled=!CAN_EDIT; kb.style.cursor=CAN_EDIT?'pointer':'default'; kb.title=CAN_EDIT?'Change this playlist\'s type (Game, Training or Scouting)':'This playlist\'s type'; }
   const sl=document.getElementById('sharingLv'); if(sl) sl.textContent=cohesionShareLabel(CUR)+(CUR.visibility==='people'&&CUR.sharePeople?' ('+CUR.sharePeople.length+')':CUR.visibility==='groups'&&CUR.shareGroups?': '+CUR.shareGroups.map(g=>g.name).join(', '):'');
   const sbn=document.getElementById('sharingBtn'); if(sbn){ sbn.disabled=!CUR.canShare; sbn.style.cursor=CUR.canShare?'pointer':'default'; sbn.title=CUR.canShare?'Change who can see this playlist':'Who can see this playlist (only its owner or an admin changes it)'; }
@@ -1061,6 +1125,106 @@ async function plPickCover(input){
   catch(e){ alert(e.message||'Could not use that image.'); }
 }
 function plRemoveCover(){ if(!CUR) return; COVER=null; markDirty(); renderClips(); renderPlRows(); }
+// ── 🔗 SHARE LINK (no sign-in) ─────────────────────────────────────────────────────────────────────────────────────
+// VIEWER: guestLoad asks for the playlist by the token; a link with a PIN shows the PIN box first; a link that is off or
+// past its date says so. The playlist then opens straight away (at &clip=n when the link says so).
+function guestBox(html){ const b=document.getElementById('guestBox'); if(!b) return; b.innerHTML=html; b.style.display=html?'':'none';
+  document.getElementById('player').style.display=html?'none':''; }
+async function guestLoad(){
+  let j; try{ j=await plGuestFetch({action:'list'}); }
+  catch(e){ guestBox('<h2>This link could not be opened</h2><p>'+esc(e.message||'Check your connection and try again.')+'</p><button onclick="guestLoad()">Try again</button>'); return; }
+  if(j&&j.needPin){ guestPin(j); return; }
+  if(!j||!j.ok||!(j.playlists||[]).length){
+    const why=j&&j.gone==='expired'?'This link has passed its end date.':'This link has been switched off.';
+    guestBox('<h2>This link is no longer open</h2><p>'+why+' Ask whoever sent it to you for a new one.</p>'); return; }
+  try{ if(GUEST_PIN) sessionStorage.setItem('coh_link_pin_'+GUEST_T, GUEST_PIN); }catch(_){}
+  PLAYLISTS=j.playlists; ME=j.me||null; UNREAD_TOTAL=0;
+  guestBox('');
+  const g=j.guest||{}, tg=document.getElementById('guestTag');
+  if(tg){ tg.textContent='Shared by '+(g.by||'staff')+' · view only'+(g.expires?' · open until '+new Date(g.expires).toLocaleString('en-IE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):''); tg.style.display=''; }
+  try{ document.title='COHESION — '+(PLAYLISTS[0].name||'Playlist'); }catch(_){}
+  const ci=parseInt(new URLSearchParams(location.search).get('clip'),10);
+  openPlaylist(PLAYLISTS[0].id, ci>=1?ci-1:undefined);
+}
+function guestPin(j){
+  const locked=j.locked?('Too many wrong tries. Try again in about '+j.locked+' minute'+(j.locked===1?'':'s')+'.'):'';
+  guestBox('<h2>Enter the PIN</h2><p>This playlist was shared with a 4-digit PIN. Whoever sent you the link has it.</p>'
+    +'<input id="guestPinIn" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" aria-label="4-digit PIN"'+(locked?' disabled':'')+' onkeydown="if(event.key===\'Enter\') guestPinGo()">'
+    +'<button onclick="guestPinGo()"'+(locked?' disabled':'')+'>Open playlist</button>'
+    +'<div class="bad" id="guestPinBad">'+esc(locked||(j.wrong?'That PIN is not right.':''))+'</div>');
+  const i=document.getElementById('guestPinIn'); if(i&&!locked) try{ i.focus(); }catch(_){}
+}
+function guestPinGo(){ const i=document.getElementById('guestPinIn'), v=((i&&i.value)||'').trim();
+  if(!/^\d{4}$/.test(v)){ const b=document.getElementById('guestPinBad'); if(b) b.textContent='The PIN is 4 digits.'; return; }
+  GUEST_PIN=v; guestLoad(); }
+
+// STAFF (admins and analysts): 📲 Send link — make the link, set how long it lasts and an optional PIN, then copy it or
+// hand it to WhatsApp / email / the phone's own share sheet. One link per playlist.
+let PUB=null, PUB_BUSY=false;
+const PUB_DAYS=[[1,'24 hours'],[7,'7 days'],[30,'30 days'],[0,'No end date']];
+const PUB_SITE='https://cohesion-team-analysis.netlify.app';
+function pubUrl(clip){ const base=(/^https?:$/.test(location.protocol)?location.origin:PUB_SITE)+'/playlists.html?t='+PUB.token; return base+(clip&&playIdx>=0?'&clip='+(playIdx+1):''); }
+function pubWhen(iso){ return new Date(iso).toLocaleString('en-IE',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); }
+function pubPaintBtn(){ const b=document.getElementById('pubBtn'); if(b) b.style.display=(CUR&&ME&&ME.staff&&!OFFLINE&&!GUEST_T)?'':'none'; }
+async function pubOpen(){
+  if(!CUR) return;
+  if(dirty&&!confirm('This playlist has changes that are not saved yet. People opening the link see the SAVED playlist. Carry on?')) return;
+  document.getElementById('pubWrap').style.display='flex'; PUB=null; pubDraw('Loading…');
+  try{ const j=await plAuthFetch({action:'link', id:CUR.id}); PUB=j.link||null; pubDraw(''); }catch(e){ pubDraw(e.message||'Could not read the link'); }
+}
+function pubClose(){ document.getElementById('pubWrap').style.display='none'; }
+function pubDraw(err){
+  const box=document.getElementById('pubBox'); if(!box) return;
+  const live=PUB&&PUB.status==='ok', days=PUB?PUB.days:7;
+  const st=!PUB?'<b class="off">No link yet.</b> Nobody outside COHESION can open this playlist.'
+    :live?'<b class="on">Link is on</b> · '+(PUB.expires?'open until '+esc(pubWhen(PUB.expires)):'no end date')+(PUB.hasPin?' · PIN set':' · no PIN')
+        +'<br>Opened '+PUB.opens+' time'+(PUB.opens===1?'':'s')+(PUB.lastOpened?', last on '+esc(pubWhen(PUB.lastOpened)):'')+' · made by '+esc(PUB.by||'staff')
+    :'<b class="off">Link is '+(PUB.status==='expired'?'past its end date':'switched off')+'.</b> It opens for nobody until you turn it on again.'
+        +'<br>Opened '+PUB.opens+' time'+(PUB.opens===1?'':'s')+' while it was on.';
+  const sel='<select id="pubDays">'+PUB_DAYS.map(([d,l])=>'<option value="'+d+'"'+(d===days?' selected':'')+'>'+l+'</option>').join('')+'</select>';
+  box.innerHTML='<h3>📲 Send link — '+esc(CUR.name||'Playlist')+'</h3>'
+    +'<div class="pb-sub">Anyone with this link can watch this playlist <b>without signing in</b>: the clips, the drawings and the comments of admins, analysts and coaches. They cannot comment or see anything else in COHESION.</div>'
+    +'<div class="pb-st">'+st+'</div>'
+    +(live?'<input class="pb-url" id="pubUrlIn" type="text" readonly value="'+esc(pubUrl(false))+'" onclick="this.select()">'
+      +'<div class="pb-btns"><button class="go" onclick="pubCopy(false,this)">Copy link</button><button onclick="pubCopy(true,this)"'+(playIdx>=0?'':' disabled')+'>Copy link at this clip</button>'
+      +'<button onclick="pubSend(\'wa\')">WhatsApp</button><button onclick="pubSend(\'mail\')">Email</button>'
+      +(navigator.share?'<button onclick="pubSend(\'share\')" style="grid-column:1/3;">Share…</button>':'')+'</div>':'')
+    +'<div class="pb-row"><label>OPEN FOR</label>'+sel+'<span class="pb-hint">'+(live?'counted from now if you change it':'')+'</span></div>'
+    +'<div class="pb-row"><label>PIN (optional)</label><input id="pubPin" type="text" inputmode="numeric" maxlength="4" placeholder="'+(PUB&&PUB.hasPin?'••••':'none')+'" autocomplete="off">'
+      +'<span class="pb-hint">'+(PUB&&PUB.hasPin?'Leave empty to keep the PIN.':'4 digits. Send it separately from the link.')+'</span></div>'
+    +'<div class="pb-err" id="pubErr">'+esc(err||'')+'</div>'
+    +'<div class="pb-foot">'
+      +(live?'<button class="go" onclick="pubSave({})">Save changes</button>'+(PUB.hasPin?'<button onclick="pubSave({pin:\'\'})">Remove PIN</button>':'')
+          +'<button class="warn" onclick="pubSave({on:false})">Switch off</button><button class="warn" onclick="pubRenew()" title="Makes a new link. The old one stops working for everybody.">New link</button>'
+        :PUB?'<button class="go" onclick="pubSave({on:true})">Turn the link on again</button><button class="warn" onclick="pubRenew()">New link</button>'
+        :'<button class="go" onclick="pubSave({})">Create link</button>')
+      +'<span style="flex:1;"></span><button onclick="pubClose()">Close</button></div>';
+}
+async function pubSave(extra){
+  if(PUB_BUSY||!CUR) return;
+  const pinEl=document.getElementById('pubPin'), pin=((pinEl&&pinEl.value)||'').trim(), dEl=document.getElementById('pubDays');
+  if(pin&&!/^\d{4}$/.test(pin)){ document.getElementById('pubErr').textContent='The PIN must be 4 digits.'; return; }
+  const pay=Object.assign({action:'linkSet', id:CUR.id}, extra||{});
+  const d=dEl?Number(dEl.value):7;
+  if(!PUB||extra.renew||extra.on===true||d!==PUB.days) pay.days=d;      // a new length is counted from now; unchanged = the end date stays
+  if(pin&&pay.pin===undefined) pay.pin=pin;
+  PUB_BUSY=true; document.getElementById('pubErr').textContent='Saving…';
+  try{ const j=await plAuthFetch(pay); PUB=j.link||null; pubDraw(''); }
+  catch(e){ const el=document.getElementById('pubErr'); if(el) el.textContent=e.message||'Could not save the link'; }
+  PUB_BUSY=false;
+}
+function pubRenew(){ if(confirm('Make a new link? The old link stops working for everybody who has it.')) pubSave({renew:true, on:true}); }
+function pubCopy(clip, btn){
+  const url=pubUrl(clip), done=()=>{ if(btn){ const t=btn.textContent; btn.textContent='✓ Copied'; setTimeout(()=>{ btn.textContent=t; },1500); } };
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done,()=>prompt('Copy this link:',url)); else prompt('Copy this link:',url);
+}
+function pubSend(how){
+  const url=pubUrl(false), name=CUR.name||'Playlist', text=name+' — video clips to watch: '+url;
+  if(how==='share'&&navigator.share){ navigator.share({title:name, text:name+' — video clips to watch', url}).catch(()=>{}); return; }
+  if(how==='wa'){ window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener'); return; }
+  window.location.href='mailto:?subject='+encodeURIComponent(name)+'&body='+encodeURIComponent(text);
+}
+
 // ── Share link: playlists.html?pl=<id>[&clip=<n>] ─────────────
 // Recipients sign in with the normal club login and land straight on the
 // playlist (personal playlists stay invisible to anyone but their owner).
@@ -3181,9 +3345,12 @@ function paintPlSectionSwitch(){
   if(box&&box.style.display==='flex') box.style.display='inline-flex';
 }
 function plSwitchSection(s){ cohesionSetSection(s); paintPlSectionSwitch(); const fs=document.getElementById('fSection'); if(fs&&IS_REAL_ADMIN) fs.value=s; loadPlaylists(); }
+if(GUEST_T) loadPlaylists();
+else{
 netlifyIdentity.on('init',()=>loadPlaylists());
 netlifyIdentity.init();
 setTimeout(()=>{ if(!PLAYLISTS.length) loadPlaylists(); },1500);
+}
 </script>
 <script src="cohesion-notify.js"></script>
 <script src="cohesion-theme.js"></script>
