@@ -282,12 +282,16 @@ function authorColours(row, tbl) {
   all.sort(byTs).forEach(x => { const k = authorKey(x); if (!m.has(k)) m.set(k, m.size); });
   return m;
 }
+// A DRAWING (one Draw button for everyone, 24 Dec 2026 — every drawing belongs to the person who made it): its maker
+// changes or removes it, and so do admins and analysts on a playlist they can edit. Players and coaches: only their own.
+const canDrawOn = (row, u, mine) => !!(mine || u.admin || (u.analyst && R.canEdit(row, u)));
 function commentsOfTarget(row, u, tbl, clip, urls) {
   const mod = R.canModerate(row, u), who = authorColours(row, tbl);
   return rawOfTarget(row, tbl, clip).map(x => {
     const o = x.legacy ? cmLegacy(x.c, u, mod, urls) : cmTable(x.c, u, mod, urls);
     o.colorIdx = who.has(authorKey(x)) ? who.get(authorKey(x)) : 0;
     o.color = T.colorOf(o.colorIdx);
+    o.canDraw = canDrawOn(row, u, o.mine);   // change or remove its drawing
     return o;
   });
 }
@@ -585,14 +589,19 @@ exports.handler = async (event, context) => {
         const existing = await loadRow(id);
         if (!R.canView(existing, u)) return forbid('no access to this playlist');
         if (!R.canEdit(existing, u)) return forbid('Not your playlist — only its owner, an admin or (for official playlists) an analyst can edit it');
+        // saves-by-itself (24 Dec 2026): the page says which copy it started from; if the playlist was changed somewhere
+        // else since (another editor, clips added from the Dashboard in another tab) this save would wipe that — refuse it
+        const stamp = existing.updated_at || existing.created_at;
+        if (body.ifUpdatedAt && stamp && Date.parse(body.ifUpdatedAt) !== Date.parse(stamp)) return J(409, { error: 'This playlist was changed somewhere else since you opened it.', conflict: true });
         const ex = metaObj(existing.data) || {}, stored = R.arr(ex.items);
         const { pairs, removed } = matchItems(items, stored);
+        const savedAt = nowISO();
         const newData = { items: pairs.map(p => p.item), section: sectionOf(existing.data) };   // updates keep the stored section
         if (cover) newData.cover = cover;
         const kindWas = ['training', 'scouting'].includes(ex.kind) ? ex.kind : 'game', kindNow = kind || kindWas;   // a save that names no category keeps the stored one
         if (kindNow !== 'game' || ex.kind) newData.kind = kindNow;
         if (Array.isArray(ex.comments) && ex.comments.length) newData.comments = ex.comments;     // legacy playlist-level comments
-        const { error } = await writeRow('update', { name: nm, data: newData, updated_at: nowISO() }, id);
+        const { error } = await writeRow('update', { name: nm, data: newData, updated_at: savedAt }, id);
         if (error) return error.needsSql ? J(424, { error: NEEDS_SQL }) : J(500, { error: error.message });
         // freeze-frame stills of drawing stops that are gone (stop deleted or redrawn) are removed from storage
         const keepStills = stopStills(newData), gone = [...stopStills(ex)].filter(p => !keepStills.has(p) && T.stillPathOk(p, existing.id));
@@ -608,7 +617,7 @@ exports.handler = async (event, context) => {
         const edited = pairs.filter(p => p.from && !sameEdit(p.item, p.from)).map(p => clipName(p.item));
         const coverChanged = (ex.cover || null) !== (cover || null);
         if (edited.length || coverChanged || kindNow !== kindWas) await logAction(after, u, 'edit', Object.assign({ count: edited.length, clips: edited.slice(0, 20) }, coverChanged ? { cover: true } : {}, kindNow !== kindWas ? { category: kindWas + ' → ' + kindNow } : {}));
-        return J(200, { ok: true, id, items: newData.items.map(it => { const o = Object.assign({}, it); delete o.comments; return o; }) });
+        return J(200, { ok: true, id, updatedAt: savedAt, items: newData.items.map(it => { const o = Object.assign({}, it); delete o.comments; return o; }) });
       }
 
       // create: the section is stamped from the caller's context, the owner is the caller
@@ -865,6 +874,30 @@ exports.handler = async (event, context) => {
       return J(200, { ok: true, styles, canShare: true });
     }
 
+    // ── ★ my favourite drawing tools (Barry, 24 Dec 2026: remembered WITH THE ACCOUNT, so the same bar shows on every
+    // device): one small private JSON file per person in the stills bucket — no table. The file name is a hash of
+    // the sign-in email, so nobody's address is a file name. { action:'teleFavs' } → { favs | null }
+    // { action:'teleFavsSave', favs:[tool ids] } → { favs }
+    if (action === 'teleFavs' || action === 'teleFavsSave') {
+      const store = stillStore(), path = 'favs/' + require('crypto').createHash('sha256').update('fav:' + String(u.email || '').toLowerCase()).digest('hex').slice(0, 40) + '.json';
+      const clean = a => { const out = []; (Array.isArray(a) ? a : []).forEach(x => { const t = String(x || ''); if (/^[a-z]{2,10}$/.test(t) && !out.includes(t) && out.length < 8) out.push(t); }); return out; };
+      if (action === 'teleFavs') {
+        if (!store) return J(200, { ok: true, favs: null });
+        const r = await safe(store.download(path));
+        if (r.error || !r.data) return J(200, { ok: true, favs: null });          // never chosen: the page shows the coaching set
+        let txt = ''; try { txt = typeof r.data.text === 'function' ? await r.data.text() : Buffer.isBuffer(r.data) ? r.data.toString('utf8') : String(r.data); } catch (_) { txt = ''; }
+        let arr = null; try { arr = JSON.parse(txt); } catch (_) { arr = null; }
+        const favs = clean(arr);
+        return J(200, { ok: true, favs: favs.length ? favs : null });
+      }
+      const favs = clean(body.favs);
+      if (!favs.length) return J(400, { error: 'Keep at least one favourite tool' });
+      if (!store) return J(500, { error: 'Storage is not set up' });
+      const up = await safe(store.upload(path, Buffer.from(JSON.stringify(favs)), { contentType: 'application/json', upsert: true, cacheControl: '0' }));
+      if (up.error) return J(500, { error: 'Your favourites could not be saved: ' + up.error.message });
+      return J(200, { ok: true, favs });
+    }
+
     // ── 🎯 the section's match targets (one small JSON file in the stills bucket, like the team styles) ──
     // {team, items:[{m, op, v}]} — read: anyone in the section · save: staff
     if (action === 'teamTargets' || action === 'teamTargetsSave') {
@@ -999,15 +1032,23 @@ exports.handler = async (event, context) => {
       if (hasDraw) { dr = T.cleanDrawing(body.drawing); if (dr.error) return J(400, { error: dr.error }); }
       if (action === 'commentEdit' && !hasText && !hasDraw) return J(400, { error: 'Nothing to change (text or drawing)' });
       const mayEdit = mine => mine || u.admin;
-      const removingOnly = hasDraw && !dr.drawing && !hasText;
+      const removingOnly = hasDraw && !dr.drawing && !hasText, drawOnly = hasDraw && !hasText;
+      const wordless = c => !String((c && c.text) || '').trim();   // a drawing saved with no comment: its line IS the drawing
       if (/^db-\d+$/.test(cidStr)) {
         const r = await safe(supabase.from('playlist_comments').select('*').eq('id', Number(cidStr.slice(3))));
         const cm = (r.data || [])[0];
         if (!cm || String(cm.playlist_id) !== String(row.id)) return J(400, { error: 'Comment not found' });
         const mine = String(cm.author_email || '').toLowerCase() === u.email;
         if (action === 'commentEdit') {
-          if (removingOnly ? !(mine || mod) : !mayEdit(mine)) return J(403, { error: 'Not your comment' });
+          if (drawOnly ? !(canDrawOn(row, u, mine) || (removingOnly && mod)) : !mayEdit(mine)) return J(403, { error: drawOnly ? 'Not your drawing' : 'Not your comment' });
           if (dr.drawing && cm.t == null) return J(400, { error: 'This comment has no moment to pin a drawing to' });
+          if (removingOnly && wordless(cm)) {                  // nothing would be left of it: the line goes with the drawing
+            const wd = await safe(supabase.from('playlist_comments').delete().eq('id', cm.id));
+            if (wd.error) throw new Error(wd.error.message);
+            if (cm.still && T.stillPathOk(cm.still, row.id) && stillStore()) await safe(stillStore().remove([cm.still]));
+            await logAction(row, u, 'comment_remove', { on: where, author: cm.author_name, authorEmail: cm.author_email, text: '(drawing)', removedBy: u.name, byModerator: !mine });
+            return answer();
+          }
           const patch = { edited_at: nowISO() }; let mm = { text: cm.text, mentions: R.arr(cm.mentions), users: null };
           if (hasText) {
             const text = String(body.text || '').trim().slice(0, 1000);
@@ -1027,7 +1068,7 @@ exports.handler = async (event, context) => {
             hasDraw ? { drawing: dr.drawing ? dr.drawing.shapes.length : 'removed' } : {}, !mine ? { byModerator: true } : {}));
           if (hasText) await notifyMentions(Number(cm.id), mm.mentions.filter(m => !before.has(String(m.id))), mm.users, mm.text);
         } else {
-          if (!mine && !mod) return J(403, { error: 'Not your comment' });
+          if (!mine && !mod && !(wordless(cm) && canDrawOn(row, u, mine))) return J(403, { error: 'Not your comment' });
           const w = await safe(supabase.from('playlist_comments').delete().eq('id', cm.id));
           if (w.error) throw new Error(w.error.message);
           if (cm.still && T.stillPathOk(cm.still, row.id) && stillStore()) await safe(stillStore().remove([cm.still]));
@@ -1040,8 +1081,16 @@ exports.handler = async (event, context) => {
       if (!cm) return J(400, { error: 'Comment not found' });
       const mine = !!u.email && String(cm.email || '').toLowerCase() === u.email;
       if (action === 'commentEdit') {
-        if (removingOnly ? !(mine || mod) : !mayEdit(mine)) return J(403, { error: 'Not your comment' });
+        if (drawOnly ? !(canDrawOn(row, u, mine) || (removingOnly && mod)) : !mayEdit(mine)) return J(403, { error: drawOnly ? 'Not your drawing' : 'Not your comment' });
         if (dr.drawing && cm.t == null) return J(400, { error: 'This comment has no moment to pin a drawing to' });
+        if (removingOnly && wordless(cm)) {
+          const keep0 = list.filter(x => x.id !== cidStr);
+          if (it) it.comments = keep0; else data.comments = keep0;
+          await saveData();
+          if (cm.still && T.stillPathOk(cm.still, row.id) && stillStore()) await safe(stillStore().remove([cm.still]));
+          await logAction(row, u, 'comment_remove', { on: where, author: cm.author, authorEmail: cm.email || '', text: '(drawing)', removedBy: u.name, byModerator: !mine });
+          return answer();
+        }
         const from = cm.text, before = new Set(R.arr(cm.mentions).map(m => String(m && m.id)));
         let mm = { text: cm.text, mentions: R.arr(cm.mentions), users: null };
         if (hasText) {
@@ -1055,7 +1104,7 @@ exports.handler = async (event, context) => {
         await logAction(row, u, 'comment_edit', Object.assign({ on: where, author: cm.author, from: str(from, 300), to: str(T.plainText(cm.text, mm.mentions), 300) }, hasDraw ? { drawing: dr.drawing ? dr.drawing.shapes.length : 'removed' } : {}));
         if (hasText) await notifyMentions(null, mm.mentions.filter(m => !before.has(String(m.id))), mm.users, mm.text);
       } else {
-        if (!mine && !mod) return J(403, { error: 'Not your comment' });
+        if (!mine && !mod && !(wordless(cm) && canDrawOn(row, u, mine))) return J(403, { error: 'Not your comment' });
         const keep = list.filter(x => x.id !== cidStr);
         if (it) it.comments = keep; else data.comments = keep;
         await saveData();

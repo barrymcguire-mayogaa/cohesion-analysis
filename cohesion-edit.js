@@ -399,6 +399,9 @@
     const pickedG = new Set((cur.shareGroups || []).map(x => String(x.id || x)));
     const secLab = typeof window.cohSectionLabel === 'function' ? window.cohSectionLabel(opts.section) : 'this';
     let dir = null, dirErr = '';
+    // NEW PLAYLIST in ONE form (Barry, 24 Dec 2026): opts.newPlaylist adds the name and the type above the sharing
+    // choices, so making a playlist is one box, not four. Sharing starts on "Only me", the type on Game.
+    const np = opts.newPlaylist ? { name: String(opts.newPlaylist.name || ''), kind: window.cohPlKind({ kind: opts.newPlaylist.kind }) } : null;
     return new Promise(resolve => {
       const ov = document.createElement('div');
       ov.className = 'coh-share';
@@ -423,6 +426,12 @@
         card.innerHTML = '<div style="font:800 18px \'Barlow Condensed\',sans-serif;letter-spacing:.5px;margin-bottom:6px;">'+esc2(opts.title||'Who can see this playlist?')+'</div>'
           + '<div style="font-size:12.5px;color:var(--t2,#999);line-height:1.5;margin-bottom:12px;">Only people who can see the '+esc2(secLab)+' section can ever see it. Everyone who can see it can comment.</div>'
           + '<div style="overflow-y:auto;flex:1;">'
+          + (np ? '<label style="display:block;font:700 11px \'Barlow Condensed\',sans-serif;letter-spacing:.8px;color:var(--t2,#999);margin-bottom:4px;">NAME</label>'
+              + '<input class="coh-np-name" maxlength="80" autocomplete="off" placeholder="e.g. Kickouts v Dublin" value="'+esc2(np.name)+'" style="width:100%;box-sizing:border-box;margin-bottom:12px;padding:10px 12px;border-radius:9px;border:1px solid var(--border,#333);background:var(--card,#252530);color:var(--t1,#eee);font:600 15px Barlow,sans-serif;">'
+              + '<label style="display:block;font:700 11px \'Barlow Condensed\',sans-serif;letter-spacing:.8px;color:var(--t2,#999);margin-bottom:4px;">TYPE</label>'
+              + '<div class="coh-np-kinds" style="display:flex;gap:6px;margin-bottom:4px;">' + window.COH_PL_KINDS.map(k => '<button type="button" class="coh-np-kind" data-kind="'+k[0]+'" aria-pressed="'+(np.kind===k[0])+'" style="flex:1;padding:9px 6px;border-radius:9px;cursor:pointer;font:700 13px \'Barlow Condensed\',sans-serif;letter-spacing:.5px;border:1px solid '+(np.kind===k[0]?'var(--accent,#4fc3f7)':'var(--border,#333)')+';background:'+(np.kind===k[0]?'var(--accent,#4fc3f7)':'var(--card,#252530)')+';color:'+(np.kind===k[0]?'#06121a':'var(--t1,#eee)')+';">'+k[1]+'</button>').join('') + '</div>'
+              + '<div style="font-size:11.5px;color:var(--t3,#777);line-height:1.4;margin-bottom:12px;">'+({game:'Clips from our own games.',training:'Clips from training sessions.',scouting:'Opposition analysis and games we do not play in.'})[np.kind]+'</div>'
+              + '<label style="display:block;font:700 11px \'Barlow Condensed\',sans-serif;letter-spacing:.8px;color:var(--t2,#999);margin-bottom:4px;">WHO CAN SEE IT</label>' : '')
           + opt('private', 'Only me', 'Just you.', '<span class="coh-admin-note" style="display:block;margin-top:3px;font-size:11px;color:var(--orange,#ff9800);">'+esc2(window.COH_ADMIN_NOTE)+'</span>')
           + opt('people', 'Named people', 'You and the people you pick.', level==='people'?pickList((dir&&dir.people)||[], pickedP, 'p'):'')
           + opt('groups', 'Groups', 'You and everyone in the groups you pick (e.g. Forwards, Coaches).', level==='groups'?pickList((dir&&dir.groups)||[], pickedG, 'g'):'')
@@ -433,12 +442,16 @@
         card.querySelectorAll('input[name="cohShLevel"]').forEach(r => r.onchange = () => { level = r.value; if ((level === 'people' || level === 'groups') && !dir) loadDir(); draw(); });
         card.querySelectorAll('input[type="checkbox"]').forEach(c => c.onchange = () => { const set = c.dataset.kind === 'p' ? pickedP : pickedG; if (c.checked) set.add(c.value); else set.delete(c.value); });
         const q = card.querySelector('.coh-sh-q'); if (q) q.oninput = () => { const t = q.value.trim().toLowerCase(); card.querySelectorAll('.coh-sh-list label').forEach(l => l.style.display = !t || l.dataset.n.includes(t) ? '' : 'none'); };
+        const nameIn = card.querySelector('.coh-np-name');
+        if (nameIn) { nameIn.oninput = () => { np.name = nameIn.value; }; nameIn.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); card.querySelector('.coh-sh-ok').click(); } }; }
+        card.querySelectorAll('.coh-np-kind').forEach(b => b.onclick = () => { np.kind = b.dataset.kind; draw(); });
         card.querySelector('.coh-sh-cancel').onclick = () => done(null);
         card.querySelector('.coh-sh-ok').onclick = () => {
           const err = card.querySelector('.coh-sh-err');
+          if (np && !np.name.trim()) { err.textContent = 'Give the playlist a name.'; if (nameIn) nameIn.focus(); return; }
           if (level === 'people' && !pickedP.size) { err.textContent = 'Pick at least one person.'; return; }
           if (level === 'groups' && !pickedG.size) { err.textContent = 'Pick at least one group.'; return; }
-          done({ visibility: level, scope: level === 'section' ? 'club' : 'personal', people: level === 'people' ? [...pickedP] : [], groups: level === 'groups' ? [...pickedG] : [] });
+          done(Object.assign({ visibility: level, scope: level === 'section' ? 'club' : 'personal', people: level === 'people' ? [...pickedP] : [], groups: level === 'groups' ? [...pickedG] : [] }, np ? { name: np.name.trim().slice(0, 80), kind: np.kind } : {}));
         };
       };
       const loadDir = () => {
@@ -451,17 +464,17 @@
       ov.onclick = ev => { if (ev.target === ov) done(null); };
       if (level === 'people' || level === 'groups') loadDir();
       draw();
+      if (np) { const n0 = card.querySelector('.coh-np-name'); if (n0) { try { n0.focus(); } catch (_) {} setTimeout(() => { try { if (document.contains(n0) && !card.contains(document.activeElement)) n0.focus(); } catch (_) {} }, 30); } }
     });
   };
-  // New playlist: a name, then who can see it. Resolves {name, share} or null.
+  // New playlist: one box — its name, its type and who can see it. Resolves {name, share, kind} or null.
   window.cohesionAskNewPlaylist = async function(opts){
     opts = opts || {};
-    const name = String((await window.cohPrompt(opts.message || 'New playlist name:', '')) || '').trim().slice(0, 80);   // the themed box (Electron has no prompt())
-    if (!name) return null;
-    const kind = await window.cohesionAskPlaylistKind({ name, kind: opts.kind });
-    if (!kind) return null;
-    const share = await window.cohesionShareDialog({ section: opts.section, title: 'Who can see “' + name + '”?', ok: opts.ok || 'Create', fetch: opts.fetch, level: opts.level || 'private' });
-    return share ? { name, share, kind } : null;
+    // ONE form: name, type, who can see it (it was three boxes in a row before 24 Dec 2026)
+    const r = await window.cohesionShareDialog({ section: opts.section, title: opts.title || 'New playlist', ok: opts.ok || 'Create', fetch: opts.fetch, level: opts.level || 'private', newPlaylist: { kind: opts.kind, name: opts.name } });
+    if (!r) return null;
+    const share = { visibility: r.visibility, scope: r.scope, people: r.people, groups: r.groups };
+    return { name: r.name, share, kind: r.kind };
   };
   // A playlist's category: Game (clips from our own games), Training, or Scouting (opposition analysis, games we do not
   // play in). Picked when the playlist is made and changeable afterwards. One with none stored reads as Game.

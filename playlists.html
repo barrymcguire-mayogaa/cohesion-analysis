@@ -423,7 +423,7 @@ body.pl-offline .cmrow,body.pl-offline .cmops,body.pl-offline #cmDrawBtn,body.pl
   .plcard{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:center;} .plcard .art{width:92px;height:92px;} .plcard .art.ph{font-size:30px;}
   .ptop{gap:6px;margin-bottom:8px;} .ptop>*{white-space:nowrap;} .ptop .backbtn,.ptop .savebtn,.ptop .delbtn{padding:8px 10px;margin:0;}
   .ptop>.backbtn:first-child{order:-5;} .ptop .pname{order:-4;max-width:38vw;overflow:hidden;text-overflow:ellipsis;font-size:18px;}
-  .ptop #saveBar:not([style*="none"]){display:contents!important;} #saveBtn{order:-3;} #plStatus{order:-2;max-width:52vw;overflow:hidden;text-overflow:ellipsis;align-self:center;min-height:0;} #plStatus:empty{display:none;}
+  .ptop #saveBar:not([style*="none"]){display:contents!important;} #undoBtn{order:-3;} #plStatus{order:-2;max-width:52vw;overflow:hidden;text-overflow:ellipsis;align-self:center;min-height:0;} #plStatus:empty{display:none;}
   .ptop #plDelBtn{order:9;margin-left:16px!important;} #plMeta{order:8;}
   .pview{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding-bottom:calc(100px + env(safe-area-inset-bottom));}
   .pmain{display:contents;} .pmain>*{order:4;margin-top:0;} .pldh{display:none;}
@@ -529,6 +529,20 @@ html.pl-guest .ptop{flex-wrap:wrap;row-gap:6px;}
 .pubbox button.warn{color:var(--orange);}
 .pubbox .pb-foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--border);padding-top:10px;margin-top:4px;}
 .pubbox .pb-err{color:var(--orange);font-size:12.5px;min-height:16px;margin-bottom:6px;}
+#undoBtn:disabled{opacity:.4;cursor:default;}
+.stbtn{border:1px solid currentColor;background:transparent;color:inherit;border-radius:6px;padding:2px 8px;font:700 11px 'Barlow Condensed',sans-serif;letter-spacing:.4px;cursor:pointer;}
+.cmt.cmt-draw{font-style:italic;color:var(--t2);}
+.drawbar:not(.more) .dgrp[data-more]{display:none!important;}
+.dtool.dfav{width:auto;min-width:44px;height:38px;flex-direction:column;gap:1px;padding:2px 5px;}
+.dtool.dfav .dnm{font:700 9.5px 'Barlow Condensed',sans-serif;letter-spacing:.3px;line-height:1;white-space:nowrap;opacity:.9;}
+.dtool.dfav .dmo{font-size:17px;line-height:19px;height:19px;}
+.dtool.dmore.on{background:rgba(255,255,255,.16);color:#fff;}
+.drawbar.favedit .dgrp[data-more] .dtool[data-tool]{outline:1px dashed rgba(255,214,0,.45);outline-offset:-2px;}
+.dtool.pinned::after{content:'★';position:absolute;top:-2px;right:0;font-size:9px;color:#ffd600;text-shadow:0 0 2px #000;pointer-events:none;}
+.drawbar.rail .dgrp.dfavs,.drawbar.rail .dgrp.dmoregrp{grid-template-columns:1fr;}
+.drawbar.rail .dtool.dfav{width:66px;height:38px;}
+.vid.narrow .drawbar.rail .dtool.dfav{width:34px;min-width:34px;height:34px;padding:0;} .vid.narrow .drawbar.rail .dtool.dfav .dnm{display:none;}
+@media (max-width:600px){ .vid .drawbar.rail .dtool.dfav,.vid.narrow .drawbar.rail .dtool.dfav{width:auto;min-width:40px;height:40px;padding:1px 4px;} .vid .drawbar.rail .dtool.dfav .dnm,.vid.narrow .drawbar.rail .dtool.dfav .dnm{display:block;font-size:8.5px;} .drawbar .dfavs .dmore{order:-1;} }
 </style>
 </head>
 <body>
@@ -596,8 +610,9 @@ html.pl-guest .ptop{flex-wrap:wrap;row-gap:6px;}
       <button id="coverRm" class="backbtn" style="display:none;" title="Remove cover image" onclick="plRemoveCover()">✕</button>
       <input type="file" id="coverFile" accept="image/*" style="display:none;" onchange="plPickCover(this)">
       <span class="savebar" id="saveBar" style="display:none;padding:0;gap:8px;">
-        <button class="savebtn" id="saveBtn" onclick="savePlaylist()">💾 Save</button>
-        <span class="status" id="plStatus"></span>
+        <button class="backbtn" id="undoBtn" onclick="plUndo()" disabled>↶ Undo</button>
+        <button class="backbtn" id="redoBtn" onclick="plRedo()" style="display:none;" title="Put back what Undo took away — ⇧⌘Z">↷ Redo</button>
+        <span class="status" id="plStatus" aria-live="polite"></span>
         <button class="delbtn" id="plDelBtn" onclick="deletePlaylist()" style="margin-left:0;" title="Delete this entire PLAYLIST (not a drawing)">🗑 Playlist</button>
       </span>
     </div>
@@ -638,7 +653,7 @@ html.pl-guest .ptop{flex-wrap:wrap;row-gap:6px;}
             <button class="vbtn" id="playAllBtn" onclick="togglePlayAll()">▶ Play all</button>
             <button class="vbtn" onclick="nextClip()">Next ⏭</button>
             <button class="vbtn" id="loopBtn" onclick="toggleLoop()">⟳ Loop</button>
-            <button class="vbtn" id="drawBtn" style="display:none;" onclick="startDraw()" title="Pause and draw on this clip — lines, arrows, shapes; shown to everyone at this moment on playback">✏ Draw</button>
+            <button class="vbtn" id="drawBtn" style="display:none;" onclick="startDraw()" title="Pause and draw on this moment — arrows, rings, names. Saved in your colour; a comment with it is optional. Everyone who can see the playlist sees it here on playback.">✏ Draw</button>
             <button class="vbtn" id="trimBtn" style="display:none;" onclick="startTrim()" title="Change this clip's length — drag the yellow handles like a video trimmer; ⊖ widens the window 30s each side">✂ Trim</button>
             <button class="vbtn" id="presentBtn" onclick="togglePresent()" title="Fullscreen presentation — clip name and note overlaid; ←/→ = 5s back/forward, ↑/↓ = previous/next clip, Esc exits">⛶ Present</button>
             <span style="width:1px;height:20px;background:var(--border);margin:0 3px;"></span>
@@ -673,7 +688,7 @@ html.pl-guest .ptop{flex-wrap:wrap;row-gap:6px;}
           <div class="tagbar" id="tagBar" style="display:none;"></div>
         </div>
         <div class="cmnew" id="cmNew" style="display:none;">
-          <div class="cmnew-hd"><b>＋ New comment on this clip</b><span>Pause where you want it — your comment and drawing pin to that moment</span></div>
+          <div class="cmnew-hd"><b>＋ New comment on this clip</b><span>Pause where you want it — your comment pins to that moment. To draw, use ✏ Draw under the video.</span></div>
           <div class="cmreply" id="cmReply" style="display:none;"><span></span><i onclick="cmReplyClear()" title="Not a reply">✕</i></div>
           <div class="cmrow">
             <span class="cmchip" id="cmAt" title="This comment is pinned to this moment — playback will pause here so everyone reads it. Press ✕ to post without a timestamp."><b></b><i onclick="cmDisarm()">✕</i></span>
@@ -746,7 +761,7 @@ async function plGuestFetch(payload){
   if(!res.ok) throw new Error(j.error||('HTTP '+res.status));
   return j;
 }
-const GUEST_QUIET={seen:{ok:true}, players:{ok:true, players:[]}, mentionable:{ok:true, people:[]}, teleStyles:{ok:true, styles:[], canShare:false}, unread:{ok:true, total:0, byPlaylist:{}}};
+const GUEST_QUIET={teleFavs:{ok:true, favs:null}, seen:{ok:true}, players:{ok:true, players:[]}, mentionable:{ok:true, people:[]}, teleStyles:{ok:true, styles:[], canShare:false}, unread:{ok:true, total:0, byPlaylist:{}}};
 if(GUEST_T){   // the shared readers (game details for camera angles, YouTube backups) go by the token too; nothing else is asked
   window.cohesionRead=p=>plAuthFetch(p);
   window.cohesionAuthFetch=(fn,p)=>fn==='data'?plAuthFetch(p):Promise.reject(new Error('This link is view only'));
@@ -763,7 +778,7 @@ async function plAuthFetch(payload){
   if(!t) throw new Error('Not signed in — sign out and back in, then retry.');
   const res=await fetch('/.netlify/functions/playlists',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+t},body:JSON.stringify(payload)});
   const j=await res.json().catch(()=>({}));
-  if(!res.ok) throw new Error(j.error||('HTTP '+res.status));
+  if(!res.ok){ const er=new Error(j.error||('HTTP '+res.status)); er.status=res.status; er.conflict=!!j.conflict; throw er; }
   return j;
 }
 
@@ -891,20 +906,22 @@ async function newPlaylist(){
   }catch(e){ alert('Could not create playlist: '+e.message); }
 }
 function openPlaylist(id, startClip){
-  if(dirty && !confirm('You have unsaved changes on the current playlist. Discard them?')) return;
+  if(drawUnsaved()){ drawLeave(()=>openPlaylist(id, startClip)); return; }
+  if(dirty) savePlaylist({quiet:true});   // saves by itself: nothing to discard
   CUR=PLAYLISTS.find(p=>String(p.id)===String(id)); if(!CUR) return;
   ITEMS=((CUR.data&&CUR.data.items)||[]).map(x=>({...x}));
   COVER=(CUR.data&&CUR.data.cover)||null;
   if(window.cohesionUsage) cohesionUsage.set({ tab: CUR.name||'' });   // usage log: the playlist that is open
   CAN_EDIT=!!CUR.canEdit&&!OFFLINE;
   dirty=false; playIdx=-1; playAll=false;
+  plUndoReset();
   plMarkSeen(CUR);
   const lw=document.getElementById('plLogWrap'); if(lw){ lw.style.display='none'; lw.innerHTML=''; }
   if(!GUEST_T) try{ history.replaceState(null,'',location.pathname+'?pl='+CUR.id+'&n='+plSlug(CUR.name)); }catch(_){}
   document.getElementById('browse').style.display='none';
   document.getElementById('player').style.display='';
   plInitVH();
-  const db=document.getElementById('drawBtn'); if(db) db.style.display=CAN_EDIT?'':'none';
+  const db=document.getElementById('drawBtn'); if(db) db.style.display=(CAN_EDIT||teleOn())?'':'none';   // ONE Draw button, for everyone who can comment
   const tb=document.getElementById('trimBtn'); if(tb) tb.style.display=CAN_EDIT?'':'none';
   pubPaintBtn();
   document.getElementById('nowPlaying').textContent='Select a clip on the left to start.';
@@ -924,7 +941,8 @@ function openPlaylist(id, startClip){
 }
 function closePlayer(){
   if(GUEST_T) return;
-  if(dirty && !confirm('You have unsaved changes on this playlist. Discard them?')) return;
+  if(drawUnsaved()){ drawLeave(()=>closePlayer()); return; }
+  if(dirty) savePlaylist({quiet:true});
   if(drawMode) cancelDraw(); hideMoment();
   if(YTP&&YTP.pauseVideo) try{ YTP.pauseVideo(); }catch(_){}
   CUR=null; ITEMS=[]; COVER=null; dirty=false; playIdx=-1; playAll=false;
@@ -936,12 +954,53 @@ function closePlayer(){
 }
 
 // ── clips list: rename inline, reorder (drag + ▲▼), remove ────
-function markDirty(){ dirty=true; renderSaveBar(); }
+// ── SAVES BY ITSELF + UNDO (Barry, 24 Dec 2026) ─────────────────────────────────────────────────────────────────────
+// Every change to the open playlist (trim, rename, note, order, clip removed, cover, type, kept angle, a staff drawing)
+// is saved a moment after it is made — there is no Save button. ↶ Undo / ↷ Redo (⌘Z / ⇧⌘Z) step through every change
+// made since the playlist was opened; each step is saved too. A snapshot is the playlist as text WITHOUT its comments
+// and player tags (those are kept by the server on their own and never undone); CLIPS_SEEN gives them back to a clip
+// that an Undo restores.
+let UNDO=[], REDO=[], SNAP=null, CHG=0, saveT=null, SAVE_CHAIN=Promise.resolve(), SAVE_BAD=null; const CLIPS_SEEN=new Map();
+function plSnap(){ return JSON.stringify({name:CUR.name, kind:cohPlKind(CUR), cover:COVER||null, items:ITEMS.map(it=>{ const o=Object.assign({}, it); delete o.comments; delete o.tags; return o; })}); }
+function plSeeClips(){ ITEMS.forEach(it=>{ if(it&&it.cid) CLIPS_SEEN.set(it.cid, it); }); }
+function plUndoReset(){ UNDO=[]; REDO=[]; CHG=0; SAVE_BAD=null; clearTimeout(saveT); CLIPS_SEEN.clear(); SNAP=CUR?plSnap():null; plSeeClips(); }
+function markDirty(){
+  if(!CUR) return;
+  const now=plSnap();
+  if(SNAP!=null&&now!==SNAP){ UNDO.push(SNAP); if(UNDO.length>100) UNDO.shift(); REDO=[]; }
+  SNAP=now; CHG++; dirty=true; plSeeClips(); renderSaveBar(); plSaveSoon();
+}
+function plSaveSoon(){ clearTimeout(saveT); if(!CAN_EDIT) return; saveT=setTimeout(()=>savePlaylist({quiet:true}), 700); }
+function plApplySnap(snap){
+  const o=JSON.parse(snap), playing=playIdx>=0&&ITEMS[playIdx]?ITEMS[playIdx].cid:null;
+  CUR.name=o.name; CUR.data=Object.assign({}, CUR.data, {kind:o.kind}); COVER=o.cover||null;
+  ITEMS=o.items.map(it=>{ const live=it.cid&&CLIPS_SEEN.get(it.cid); if(live){ if(live.comments) it.comments=live.comments; if(live.tags) it.tags=live.tags; } return it; });
+  plSeeClips();
+  playIdx=playing?ITEMS.findIndex(x=>x.cid===playing):-1;
+  SNAP=snap; CHG++; dirty=true;
+  renderClips(); renderPlRows(); renderSaveBar();
+  if(typeof paintTimeline==='function') try{ paintTimeline(); }catch(_){}
+  if(typeof renderAngleBtns==='function') try{ renderAngleBtns(); }catch(_){}
+  plSaveSoon();
+}
+function plUndoOk(){ return !!(CUR&&CAN_EDIT&&!drawMode&&!trimMode); }
+function plUndo(){ if(!plUndoOk()||!UNDO.length) return; REDO.push(SNAP); plApplySnap(UNDO.pop()); }
+function plRedo(){ if(!plUndoOk()||!REDO.length) return; UNDO.push(SNAP); plApplySnap(REDO.pop()); }
+function plReloadAfterConflict(){ const id=CUR&&CUR.id, at=playIdx; dirty=false; SAVE_BAD=null; loadPlaylists().then(()=>{ if(id!=null&&PLAYLISTS.some(x=>String(x.id)===String(id))) openPlaylist(id, at>=0?at:undefined); }); }
 function renderSaveBar(){
   const sb=document.getElementById('saveBar'); if(!sb) return;
   sb.style.display=CAN_EDIT&&CUR?'':'none';
   const db=document.getElementById('plDelBtn'); if(db) db.style.display=(CUR&&CUR.canDelete)?'':'none';
-  const st=document.getElementById('plStatus'); if(st&&dirty){ st.textContent='Unsaved changes'; st.style.color='var(--orange)'; } else if(st){ st.textContent=''; }
+  const ub=document.getElementById('undoBtn'), rb=document.getElementById('redoBtn');
+  if(ub){ ub.disabled=!UNDO.length; ub.title=UNDO.length?('Undo the last change ('+UNDO.length+' to undo) — ⌘Z'):'Nothing to undo yet'; }
+  if(rb){ rb.disabled=!REDO.length; rb.style.display=REDO.length?'':'none'; }
+  const st=document.getElementById('plStatus'); if(!st) return;
+  if(SAVE_BAD){ st.style.color='var(--orange)';
+    st.innerHTML=SAVE_BAD.conflict?'Changed somewhere else — <button type="button" class="stbtn" onclick="plReloadAfterConflict()">Reload it</button>'
+      :'Not saved ('+esc(SAVE_BAD.message||'no connection')+') — <button type="button" class="stbtn" onclick="savePlaylist()">Try again</button>'; }
+  else if(dirty){ st.textContent='Saving…'; st.style.color='var(--t3)'; }
+  else if(CHG){ st.textContent='Saved ✓'; st.style.color='var(--green)'; }
+  else st.textContent='';
 }
 function sideEditing(){ const el=document.activeElement; return !!(el && el.tagName==='INPUT' && el.closest && el.closest('#sideRows')); }
 function renderClips(){
@@ -1039,7 +1098,7 @@ function renderTagBar(){
 let CTP=null;
 async function ctpOpen(){
   const i=playIdx, it=ITEMS[i]; if(!it||!CUR||!CAN_EDIT) return;
-  if(!it.cid){ alert('Save the playlist first (💾 Save) — then this new clip can have players tagged on it.'); return; }
+  if(!it.cid){ alert('One moment — this clip is still being saved. Try again in a second.'); return; }
   ctpClose();
   const people=(await atPeople()).slice(), mineId=(()=>{ try{ const u=netlifyIdentity.currentUser(); return u&&u.id?{id:String(u.id), name:myName()||'Me'}:null; }catch(_){ return null; } })();
   if(mineId&&!people.some(p=>String(p.id)===mineId.id)) people.push(mineId);
@@ -1168,7 +1227,7 @@ function pubWhen(iso){ return new Date(iso).toLocaleString('en-IE',{weekday:'sho
 function pubPaintBtn(){ const b=document.getElementById('pubBtn'); if(b) b.style.display=(CUR&&ME&&ME.staff&&!OFFLINE&&!GUEST_T)?'':'none'; }
 async function pubOpen(){
   if(!CUR) return;
-  if(dirty&&!confirm('This playlist has changes that are not saved yet. People opening the link see the SAVED playlist. Carry on?')) return;
+  if(dirty) await savePlaylist({quiet:true});
   document.getElementById('pubWrap').style.display='flex'; PUB=null; pubDraw('Loading…');
   try{ const j=await plAuthFetch({action:'link', id:CUR.id}); PUB=j.link||null; pubDraw(''); }catch(e){ pubDraw(e.message||'Could not read the link'); }
 }
@@ -1310,20 +1369,27 @@ function initDrag(){
 }
 
 // ── save / delete ─────────────────────────────────────────────
-async function savePlaylist(o){   // o.quiet: no pop-up if it fails (the automatic save after a drawing) — the status line says so instead
-  if(!CUR) return;
-  const btn=document.getElementById('saveBtn'); btn.disabled=true; btn.textContent='Saving…';
-  try{
-    const payload={items:ITEMS, kind:cohPlKind(CUR)}; if(COVER) payload.cover=COVER;
-    const j=await plAuthFetch({action:'save', id:CUR.id, name:CUR.name, section: cohesionSection(), data:payload});
-    if(j&&Array.isArray(j.items)&&j.items.length===ITEMS.length) j.items.forEach((x,i)=>{ if(x&&x.cid) ITEMS[i].cid=x.cid; });   // the clip ids comments hang on
-    CUR.data=Object.assign({}, CUR.data, {items:ITEMS.map(x=>({...x}))}); if(COVER) CUR.data.cover=COVER; else delete CUR.data.cover; dirty=false;
-    const st=document.getElementById('plStatus'); st.textContent='Saved ✓'; st.style.color='var(--green)';
-    renderPlRows();
-  }catch(e){ if(o&&o.quiet){ const st=document.getElementById('plStatus'); if(st){ st.textContent='Drawing kept on this page, but the playlist could not be saved ('+e.message+') — press 💾 Save'; st.style.color='var(--orange)'; } btn.disabled=false; btn.textContent='💾 Save changes'; renderSaveBar(); return; }
-    alert('Could not save: '+e.message); }
-  btn.disabled=false; btn.textContent='💾 Save changes';
-  renderSaveBar(); if(!dirty){ const st=document.getElementById('plStatus'); st.textContent='Saved ✓'; st.style.color='var(--green)'; }
+// One save at a time, in order. What is sent is fixed when the save is ASKED for (so leaving the playlist straight after
+// a change still saves that playlist, not the next one opened). ifUpdatedAt: the copy this page started from — the server
+// refuses the save if the playlist was changed somewhere else meanwhile (it would wipe that change).
+function savePlaylist(o){
+  clearTimeout(saveT);
+  if(!CUR||!CAN_EDIT) return Promise.resolve();
+  const cur=CUR, items=ITEMS, chg=CHG, name=CUR.name, payload={items:ITEMS.map(x=>({...x})), kind:cohPlKind(CUR)}; if(COVER) payload.cover=COVER;
+  const cover=COVER, section=cohesionSection();
+  SAVE_CHAIN=SAVE_CHAIN.then(async()=>{
+    try{
+      const j=await plAuthFetch(Object.assign({action:'save', id:cur.id, name, section, data:payload}, cur.updated_at?{ifUpdatedAt:cur.updated_at}:{}));
+      if(j&&j.updatedAt) cur.updated_at=j.updatedAt;
+      if(j&&Array.isArray(j.items)&&j.items.length===items.length) j.items.forEach((x,i)=>{ if(x&&x.cid&&items[i]) items[i].cid=x.cid; });   // the clip ids comments hang on
+      cur.name=name; cur.data=Object.assign({}, cur.data, {items:items.map(x=>({...x}))}); if(cover) cur.data.cover=cover; else delete cur.data.cover;
+      if(CUR===cur){ SAVE_BAD=null; if(CHG===chg){ dirty=false; SNAP=plSnap(); } plSeeClips(); renderSaveBar(); renderPlRows(); }
+    }catch(e){
+      if(CUR===cur){ SAVE_BAD={message:e.message, conflict:!!e.conflict}; renderSaveBar(); if(!(o&&o.quiet)&&!e.conflict) alert('Could not save: '+e.message); }
+    }
+  });
+  renderSaveBar();
+  return SAVE_CHAIN;
 }
 async function deletePlaylist(){
   if(!CUR) return;
@@ -1354,6 +1420,7 @@ function ensurePlayer(cb){
 }
 function playClip(i){
   if(!ITEMS[i]) return;
+  if(drawUnsaved()){ drawLeave(()=>playClip(i)); return; }   // "Keep or discard?" first
   if(drawMode) cancelDraw();
   if(trimMode) endTrim();
   hideMoment();
@@ -1410,11 +1477,14 @@ document.addEventListener('keydown',e=>{
     const mod=e.metaKey||e.ctrlKey, k=String(e.key||'').toLowerCase();
     if(mod&&k==='z'){ e.preventDefault(); if(e.shiftKey) dRedo(); else dUndo(); return; }
     if(mod&&k==='y'){ e.preventDefault(); dRedo(); return; }
-    if(e.key==='Escape'){ e.preventDefault(); if(ED&&ED.hasCurrent()) ED.cancelCurrent(); else if(ED&&ED.selected()) ED.deselect(); else cancelDraw(); dPaintBar(); }
+    if(e.key==='Escape'){ e.preventDefault(); if(ED&&ED.hasCurrent()) ED.cancelCurrent(); else if(ED&&ED.selected()) ED.deselect(); else drawLeave(); dPaintBar(); }
     else if(e.key==='Enter'){ e.preventDefault(); if(ED&&ED.hasCurrent()) ED.finishCurrent(); else if(ED) ED.editSelectedText(); }
     else if(e.key==='Delete'||e.key==='Backspace'){ e.preventDefault(); dDelSel(); }
     return;
   }
+  { const mod=e.metaKey||e.ctrlKey, k=String(e.key||'').toLowerCase();
+    if(mod&&k==='z'&&CAN_EDIT){ e.preventDefault(); if(e.shiftKey) plRedo(); else plUndo(); return; }
+    if(mod&&k==='y'&&CAN_EDIT){ e.preventDefault(); plRedo(); return; } }
   if(MOMENT&&e.key==='Escape'){ e.preventDefault(); hideMoment(); return; }
   if(e.key===' '||e.code==='Space'){                 // Space: read the comments / drawing, then play on — or pause
     if(e.target&&e.target.isContentEditable) return;
@@ -1570,6 +1640,7 @@ let trimMode=false, trimW0=0, trimW1=0, trimS=0, trimE=0, trimAct=null, trimSeek
 const TRIM_MIN=1;
 function startTrim(){
   if(!CAN_EDIT||playIdx<0||!ITEMS[playIdx]) return;
+  if(drawUnsaved()){ drawLeave(()=>startTrim()); return; }
   if(drawMode) cancelDraw();
   hideSavedDrawing(); hideCmStop();
   stopPlayAll();   // a handle dragged past the clip's end must not count as "the clip ended → next clip" (which also closed the trimmer)
@@ -1712,7 +1783,7 @@ function plKeepAngle(){
   if(nd&&!confirm('This clip has drawings made on its present camera. They stay with that camera and will not show on '+nm+'. Keep '+nm+' anyway?')) return;
   it.videoId=p.videoId; it.start=p.start; it.end=p.end; if(p.angle) it.angle=p.angle; else delete it.angle;
   plAngleIdx=null; markDirty(); renderClips(); renderAngleBtns();
-  document.getElementById('nowPlaying').textContent=(playIdx+1)+'/'+ITEMS.length+' — '+(it.label||it.code||'Clip')+(it.gameTitle?' · '+it.gameTitle:'')+(it.angle?' · 🎥 '+it.angle:'')+' · kept — Save to keep it';
+  document.getElementById('nowPlaying').textContent=(playIdx+1)+'/'+ITEMS.length+' — '+(it.label||it.code||'Clip')+(it.gameTitle?' · '+it.gameTitle:'')+(it.angle?' · 🎥 '+it.angle:'')+' · kept';
 }
 function plSwitchAngle(i){
   const it=ITEMS[playIdx], A=plAnglesFor(it); if(!A||!A[i]||!A[i].youtubeId) return;
@@ -1800,7 +1871,6 @@ function cmMove(id, d){
   if(i<0||j<0||j>=ids.length) return;
   [ids[i],ids[j]]=[ids[j],ids[i]]; it.cmOrder=ids;
   markDirty(); renderComments(cmIdx);
-  const st=document.getElementById('plStatus'); if(st){ st.textContent='Comment order changed — remember 💾 Save'; st.style.color='var(--orange)'; }
 }
 function cmAgo(ts){
   const t=Date.parse(ts); if(!Number.isFinite(t)) return '';
@@ -1816,17 +1886,17 @@ function cmItemHtml(cm, it, isClip, k, n, isReply){
   const ops='<div class="cmops">'
     +(isClip&&!OFFLINE?'<span class="cmop rp" onclick="event.stopPropagation();replyTo(\''+esc(cm.author).replace(/'/g,'&#39;')+'\',\''+esc(cm.id)+'\')">↳ Reply</span>':'')
     +(cm.canEdit?'<span class="cmop" onclick="event.stopPropagation();'+(isClip?'editComment':'editPlComment')+'(\''+esc(cm.id)+'\')">Edit</span>':'')
-    +(canDrawOps&&cm.canEdit?'<span class="cmop" onclick="event.stopPropagation();cmDrawEdit(\''+esc(cm.id)+'\')">'+(cm.drawing?'✏ Redraw':'✏ Add drawing')+'</span>':'')
-    +(canDrawOps&&cm.drawing&&cm.canDelete&&!cm.canEdit?'<span class="cmop del" onclick="event.stopPropagation();cmDrawRemove(\''+esc(cm.id)+'\')">Remove drawing</span>':'')
+    +(canDrawOps&&(cm.drawing?(cm.canDraw||cm.canEdit):cm.canEdit)?'<span class="cmop" onclick="event.stopPropagation();cmDrawEdit(\''+esc(cm.id)+'\')">'+(cm.drawing?'✏ Change drawing':'✏ Add drawing')+'</span>':'')
+    +(canDrawOps&&cm.drawing&&(cm.canDraw||cm.canDelete)?'<span class="cmop del" onclick="event.stopPropagation();cmDrawRemove(\''+esc(cm.id)+'\')">Remove drawing</span>':'')
     +(cm.canDelete?'<span class="cmop del" onclick="event.stopPropagation();'+(isClip?'deleteComment':'deletePlComment')+'(\''+esc(cm.id)+'\')">'+(mine?'Delete':'Remove')+'</span>':'')
-    +(isClip&&!isReply&&CAN_EDIT&&n>1?'<span class="cmmv" title="Move this comment up or down the list (💾 Save to keep the order)"><span class="'+(k===0?'off':'')+'" onclick="event.stopPropagation();cmMove(\''+esc(cm.id)+'\',-1)">▲</span><span class="'+(k===n-1?'off':'')+'" onclick="event.stopPropagation();cmMove(\''+esc(cm.id)+'\',1)">▼</span></span>':'')
+    +(isClip&&!isReply&&CAN_EDIT&&n>1?'<span class="cmmv" title="Move this comment up or down the list (saved by itself)"><span class="'+(k===0?'off':'')+'" onclick="event.stopPropagation();cmMove(\''+esc(cm.id)+'\',-1)">▲</span><span class="'+(k===n-1?'off':'')+'" onclick="event.stopPropagation();cmMove(\''+esc(cm.id)+'\',1)">▼</span></span>':'')
     +'</div>';
   const when=cm.ts?cmAgo(cm.ts):'', full=cm.ts?new Date(cm.ts).toLocaleString('en-IE',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
   const at=(isClip&&cm.t!=null)?'<span class="cmjump" title="The video stops here — click to go to this moment">'+cmFmt(cm.t-(it.start||0))+'</span>':'';
   return '<div class="cmitem'+(isReply?' reply':'')+'" data-id="'+esc(cm.id)+'" style="--c:'+esc(col)+'"'+(isClip?' onclick="cmClick(event,\''+esc(cm.id)+'\')" title="'+(cm.t!=null?'Show this moment'+(cm.drawing?' and its drawing':''):'')+'"':'')+'>'
     +'<span class="cmav" aria-hidden="true">'+esc(initialsOf(cm.author))+'</span>'
     +'<div class="cmhead"><span class="cma">'+esc(cm.author||'user')+'</span><span class="cmts" title="'+esc(full)+'">'+esc(when)+(cm.edited?' · edited':'')+'</span>'+(cm.drawing?'<span class="cmdr" title="This comment has a drawing">✏ drawing</span>':'')+at+'</div>'
-    +'<div class="cmt" id="'+(isClip?'cmt-':'pct-')+esc(cm.id)+'">'+cmTextHtml(cm)+'</div>'+ops+'</div>';
+    +'<div class="cmt'+(cm.drawing&&!String(cm.text||'').trim()?' cmt-draw':'')+'" id="'+(isClip?'cmt-':'pct-')+esc(cm.id)+'">'+(cm.drawing&&!String(cm.text||'').trim()?'✏ Drawing':cmTextHtml(cm))+'</div>'+ops+'</div>';
 }
 function cmClick(ev, id){ if(ev.target.closest('input,.cmops')) return; if(drawMode) return; cmFocus(id); }
 let PENDING_CM=null;   // a 🔔 mention link: open this comment once its clip is showing
@@ -2033,7 +2103,7 @@ async function editSharing(){
   if(!sh||!CUR) return;
   try{
     const j=await plAuthFetch(Object.assign({action:'share', id:CUR.id}, sh));
-    const np=j.playlist||{}; ['visibility','scope','sharePeople','shareGroups','sharedWithMe','adminView','canEdit','canShare','canDelete','canModerate','official'].forEach(k=>{ if(k in np) CUR[k]=np[k]; });
+    const np=j.playlist||{}; ['visibility','scope','sharePeople','shareGroups','sharedWithMe','adminView','canEdit','canShare','canDelete','canModerate','official','updated_at'].forEach(k=>{ if(k in np) CUR[k]=np[k]; });
     const st=document.getElementById('plStatus'); if(st){ st.textContent='Sharing saved ✓'+(j.notified?' · '+j.notified+' to be emailed':''); st.style.color='var(--green)'; }
     renderClips(); renderPlRows();
   }catch(e){ alert('Could not change sharing: '+e.message); }
@@ -2390,6 +2460,31 @@ const TOOLS=[
   {g:'text', items:[['text','Text label','click to place; double-click to edit']]},
   {g:'pitch', items:[['dist','Distance','drag between two spots on the grass — shows the metres once the pitch is lined up (📐)']]}
 ];
+// ★ FAVOURITES (Barry, 24 Dec 2026): the top row is the coaching set until the person chooses their own; it is
+// remembered with the account (a small private file — action teleFavs) and on this device meanwhile.
+const FAV_DEF=['select','arrow','carrow','ring','spot','tag','text'];
+const TOOL_SHORT={select:'Select',free:'Freehand',line:'Line',arrow:'Arrow',darrow:'Dashed',carrow:'Curved',rect:'Box',ellipse:'Ellipse',poly:'Polygon',pen:'Pen',spot:'Spotlight',ring:'Ring',mark:'Marker',tag:'Name tag',link:'Link',focus:'Focus',mag:'Magnify',text:'Text',dist:'Distance'};
+const TOOL_TIP={}; TOOLS.forEach(G=>G.items.forEach(([t,n,hint])=>{ TOOL_TIP[t]=n+(hint?' — '+hint:''); if(!TOOL_SHORT[t]) TOOL_SHORT[t]=n; }));
+const favClean=a=>{ const out=[]; (Array.isArray(a)?a:[]).forEach(t=>{ if(TOOL_TIP[t]&&!out.includes(t)&&out.length<8) out.push(t); }); return out; };
+let FAVS=(()=>{ try{ const a=favClean(JSON.parse(localStorage.getItem('coh_tele_favs')||'null')); return a.length?a:null; }catch(_){ return null; } })(), FAVS_ASKED=false, DMORE=false, DFAVEDIT=false;
+function dFavList(){ return FAVS&&FAVS.length?FAVS:FAV_DEF; }
+function dFavLoad(){
+  if(FAVS_ASKED||GUEST_T) return; FAVS_ASKED=true;
+  plAuthFetch({action:'teleFavs'}).then(j=>{ const a=favClean(j&&j.favs); if(!a.length) return;
+    if(JSON.stringify(a)!==JSON.stringify(FAVS)){ FAVS=a; try{ localStorage.setItem('coh_tele_favs', JSON.stringify(a)); }catch(_){} if(drawMode) buildDrawBar(); } }).catch(()=>{ FAVS_ASKED=false; });
+}
+function dMore(on){ DMORE=on==null?!DMORE:!!on; if(!DMORE) DFAVEDIT=false; const bar=document.getElementById('drawBar'); if(bar){ bar.classList.toggle('more', DMORE); bar.classList.toggle('favedit', DFAVEDIT); } const m=document.getElementById('dMoreBtn'); if(m){ m.setAttribute('aria-expanded', DMORE?'true':'false'); m.classList.toggle('on', DMORE); } dPaintBar(); }
+function dFavEdit(){ DFAVEDIT=!DFAVEDIT; const bar=document.getElementById('drawBar'); if(bar) bar.classList.toggle('favedit', DFAVEDIT); dPaintBar(); }
+// a tool in the "More" part: picks it — or, while ★ Favourites is on, puts it in / takes it out of the top row
+function dToolTap(t){
+  if(!DFAVEDIT){ dTool=t; DMORE=false; buildDrawBar(); return dSetTool(t); }   // picked: the drawer shuts (it covers the picture) and the tool sits at the end of the top row while in use
+  const cur=dFavList().slice(), i=cur.indexOf(t);
+  if(i>=0){ if(cur.length<=1){ alert('Keep at least one favourite.'); return; } cur.splice(i,1); }
+  else{ if(cur.length>=8){ alert('The top row holds 8 tools. Take one out first.'); return; } cur.push(t); }
+  FAVS=cur; try{ localStorage.setItem('coh_tele_favs', JSON.stringify(cur)); }catch(_){}
+  buildDrawBar(); const m=document.getElementById('dMoreBtn'); if(m) m.classList.add('on');
+  plAuthFetch({action:'teleFavsSave', favs:cur}).catch(()=>{});   // this device has it either way
+}
 // the tool panel: hidden (✏ Tools brings it back) and which side of the picture — remembered on this device
 let DPANEL=(()=>{ try{ const j=JSON.parse(localStorage.getItem('coh_tele_panel')||'{}'); return {min:!!j.min, side:j.side==='b'?'b':'a'}; }catch(_){ return {min:false, side:'a'}; } })();
 function dPanel(ch){
@@ -2411,9 +2506,14 @@ function buildDrawBar(){
   const bar=document.getElementById('drawBar'); if(!bar) return;
   const b=(attrs,inner,tip,kbd)=>'<button type="button" class="dtool" '+attrs+' data-tip="'+esc(tip)+'"'+(kbd?' data-kbd="'+esc(kbd)+'"':'')+' aria-label="'+esc(tip)+'">'+inner+'</button>';
   let h='<div class="dgrp" data-g="panel">'+b('onclick="dPanel({min:true})"',ico('hide'),'Hide the tools — see the whole picture (✏ Tools brings them back)','H')+b('onclick="dPanel({side:DPANEL.side===\'b\'?\'a\':\'b\'})"',ico('side'),'Move the tools to the other side')+'</div>';
-  TOOLS.forEach(G=>{ h+='<div class="dgrp" data-g="'+G.g+'">'+G.items.map(([t,n,hint])=>b('data-tool="'+t+'" onclick="dSetTool(\''+t+'\')"',ico(t),n+(hint?' — '+hint:''))).join('')
-    +(G.g==='text'?['plain','dark','box'].map(ts=>b('data-ts="'+ts+'" onclick="dSetTextStyle(\''+ts+'\')"','<span class="ts" style="'+(ts==='plain'?'color:#fff;text-shadow:0 1px 3px #000;':ts==='dark'?'background:#0a0c12;color:#fff;border:1px solid #444;':'background:#4fc3f7;color:#06121a;')+'">Aa</span>',{plain:'Text: plain with shadow',dark:'Text: dark box',box:'Text: colour box'}[ts])).join(''):'')
-    +(G.g==='players'?b('id="dBeamBtn" onclick="dToggleBeam()"',ico('beam'),'Spotlight light beam on / off'):'')
+  // ★ the favourites row: the few tools used most, each with its NAME under it; every other tool is behind "More"
+  // (a tool picked from More sits at the end of the row while it is the one in use)
+  h+='<div class="dgrp dfavs" data-g="favs">'+dFavList().concat(TOOL_TIP[dTool]&&!dFavList().includes(dTool)?[dTool]:[]).map(t=>'<button type="button" class="dtool dfav" data-tool="'+t+'" data-fav="1" onclick="dSetTool(\''+t+'\')" data-tip="'+esc(TOOL_TIP[t]||t)+'" aria-label="'+esc(TOOL_SHORT[t]||t)+'">'+ico(t)+'<span class="dnm">'+esc(TOOL_SHORT[t]||t)+'</span></button>').join('')
+    +'<button type="button" class="dtool dfav dmore" id="dMoreBtn" onclick="dMore()" data-tip="More tools — and ★ choose which ones sit in this row" aria-label="More tools" aria-expanded="'+(DMORE?'true':'false')+'"><span class="dmo">⋯</span><span class="dnm">More</span></button></div>';
+  // the options of the tool in use (text looks; the spotlight's beam) — shown only while that tool, or a shape of its kind, is the one in hand
+  h+='<div class="dgrp dopts" data-g="opts" style="display:none"><span data-for="text" style="display:contents">'+['plain','dark','box'].map(ts=>b('data-ts="'+ts+'" onclick="dSetTextStyle(\''+ts+'\')"','<span class="ts" style="'+(ts==='plain'?'color:#fff;text-shadow:0 1px 3px #000;':ts==='dark'?'background:#0a0c12;color:#fff;border:1px solid #444;':'background:#4fc3f7;color:#06121a;')+'">Aa</span>',{plain:'Text: plain with shadow',dark:'Text: dark box',box:'Text: colour box'}[ts])).join('')+'</span><span data-for="spot" style="display:contents">'+b('id="dBeamBtn" onclick="dToggleBeam()"',ico('beam'),'Spotlight light beam on / off')+'</span></div>';
+  h+='<div class="dgrp dmoregrp" data-g="favedit" data-more="1"><button type="button" class="dtool dfav" id="dFavEditBtn" onclick="dFavEdit()" data-tip="★ Choose your favourites — switch this on, then tap a tool to put it in the top row or take it out (up to 8). Remembered with your account." aria-label="Choose your favourites"><span class="dmo">★</span><span class="dnm">Favourites</span></button></div>';
+  TOOLS.forEach(G=>{ h+='<div class="dgrp" data-more="1" data-g="'+G.g+'">'+G.items.map(([t,n,hint])=>b('data-tool="'+t+'" onclick="dToolTap(\''+t+'\')"',ico(t),n+(hint?' — '+hint:''))).join('')
     +(G.g==='pitch'?b('id="dSpotBtn" onclick="dSpotAdd()"',ico('spotpin'),'📍 Tagged spot — put this clip’s shot or kickout location from Code Room on the frame (needs 📐 the pitch lined up)'):'')
     +(G.g==='pitch'?b('id="dPitchBtn" onclick="dPitchOpen()"',ico('pitch'),'📐 Line up the pitch — click 4 or more known points (line ends, rectangle corners…); then pitch lines, rings flat on the grass and distances in metres'):'')
     +(G.g==='pitch'?b('id="dPosBtn" onclick="dPosOpen()"',ico('posmap'),'👥 Mark players — click each player’s feet: a top-down map of where everyone stands, the teams’ width, depth and shape (needs 📐 the pitch lined up)'):'')+'</div>'; });
@@ -2429,7 +2529,7 @@ function buildDrawBar(){
     +b('id="dStylesBtn" onclick="dStylesOpen(this)"',ico('styles'),'Styles — ring looks, markers, and your saved styles')
     +'</div><div class="dgrp" data-g="history">'+b('id="dUndoBtn" onclick="dUndo()"',ico('undo'),'Undo','⌘Z')+b('id="dRedoBtn" onclick="dRedo()"',ico('redo'),'Redo','⇧⌘Z')
     +'</div><div class="dgrp" data-g="delete">'+b('id="dDelBtn" onclick="dDelSel()"',ico('del'),'Delete the selected shape','⌫')+b('onclick="dClear()"',ico('clear'),'Clear the whole drawing')+'</div>';
-  bar.innerHTML=h;
+  bar.innerHTML=h; bar.classList.toggle('more', DMORE); bar.classList.toggle('favedit', DFAVEDIT);
   // tooltips (a fixed bubble, so the rail's scrolling never clips it)
   let tip=document.getElementById('dTip'); if(!tip){ tip=document.createElement('div'); tip.id='dTip'; tip.className='dtip'; document.body.appendChild(tip); }
   bar.querySelectorAll('[data-tip]').forEach(el=>{
@@ -2442,7 +2542,11 @@ function buildDrawBar(){
 }
 function dPaintBar(){
   const bar=document.getElementById('drawBar'); if(!bar) return;
-  bar.querySelectorAll('.dtool[data-tool]').forEach(x=>x.classList.toggle('on',x.dataset.tool===dTool));
+  bar.querySelectorAll('.dtool[data-tool]').forEach(x=>{ x.classList.toggle('on',x.dataset.tool===dTool); if(!x.dataset.fav) x.classList.toggle('pinned', dFavList().includes(x.dataset.tool)); });
+  { const fe=document.getElementById('dFavEditBtn'); if(fe) fe.classList.toggle('on', DFAVEDIT); }
+  { let selT=null; try{ const sh=ED&&ED.selected&&ED.selected(); selT=sh&&sh.type||null; }catch(_){} let any=false;
+    bar.querySelectorAll('.dopts [data-for]').forEach(x=>{ const on=x.dataset.for===dTool||x.dataset.for===selT; x.style.display=on?'contents':'none'; if(on) any=true; });
+    const og=bar.querySelector('.dopts'); if(og) og.style.display=any?'':'none'; }
   bar.querySelectorAll('.dtool[data-w]').forEach(x=>x.classList.toggle('on',+x.dataset.w===dW));
   bar.querySelectorAll('.dtool[data-ts]').forEach(x=>x.classList.toggle('on',x.dataset.ts===dTextStyle));
   bar.querySelectorAll('.dsw').forEach(x=>x.classList.toggle('on',(x.dataset.c||null)===(dColor||null)));
@@ -3171,8 +3275,10 @@ function teleEditText(o){
 function enterDraw(ctx, shapes){
   hideDraftOnFrame();
   dCtx=ctx; drawMode=true; hideMoment();
+  try{ ctx.was=JSON.stringify(shapes||[]); }catch(_){ ctx.was='[]'; }   // what it held when opened (drawUnsaved)
   dColor=ctx.kind==='comment'?null:(dColor||STAFF_DEF);
   if(ED) ED.destroy();
+  DFAVEDIT=false; dFavLoad();
   buildDrawBar();
   const s=document.getElementById('drawSvg'); s.style.display='block'; s.classList.add('author'); s.style.pointerEvents='auto';
   sizeDrawSvg();
@@ -3184,9 +3290,9 @@ function enterDraw(ctx, shapes){
   document.getElementById('drawAct').style.display='flex';
   { const st=document.getElementById('stage'), r=st.getBoundingClientRect(); if(r.top<60||r.top>innerHeight*0.4) window.scrollBy(0, r.top-64); }   // (below the sticky header)   // a phone: the composer is far below the video
   const who=document.getElementById('daWho');
-  if(who) who.innerHTML=ctx.kind==='comment'?'<i style="background:'+esc(ctx.color)+';color:'+esc(ctx.color)+'"></i><span>'+(ctx.editing?'Your comment\'s drawing':'Drawing for your comment')+'</span>':'<i style="background:'+STAFF_DEF+';color:'+STAFF_DEF+'"></i><span>Coach\'s drawing</span>';
-  const cap=document.getElementById('dCap'); if(cap){ cap.style.display=ctx.kind==='comment'?'none':''; }
-  const sb=document.getElementById('dSaveBtn'), nar=!!document.querySelector('.stage .vid.narrow'); if(sb) sb.textContent=ctx.kind==='comment'?(ctx.editing?'✓ Save drawing':nar?'✓ Attach':'✓ Attach to comment'):nar?'✓ Save':'✓ Save drawing';
+  if(who) who.innerHTML=ctx.kind==='comment'?'<i style="background:'+esc(ctx.color)+';color:'+esc(ctx.color)+'"></i><span>'+(ctx.direct?'Your drawing':ctx.editing?(ctx.whose?esc(ctx.whose)+'\'s drawing':'Your drawing'):'Drawing for your comment')+'</span>':'<i style="background:'+STAFF_DEF+';color:'+STAFF_DEF+'"></i><span>Coach\'s drawing</span>';
+  const cap=document.getElementById('dCap'); if(cap){ cap.style.display=(ctx.kind==='comment'&&!ctx.direct)?'none':''; cap.placeholder=ctx.direct?'Comment (optional)…':'Caption (optional)…'; cap.maxLength=ctx.direct?1000:200; }
+  const sb=document.getElementById('dSaveBtn'), nar=!!document.querySelector('.stage .vid.narrow'); if(sb) sb.textContent=ctx.kind==='comment'&&!ctx.direct&&!ctx.editing?(nar?'✓ Attach':'✓ Attach to comment'):nar?'✓ Save':'✓ Save drawing';
   document.getElementById('drawGo').style.display='none';
   dPaintBar();
 }
@@ -3206,10 +3312,15 @@ function exitDraw(){
   freezeHide(); dCtx=null;
 }
 function cancelDraw(){ dShapes=null; exitDraw(); }
-async function startDraw(){
+// ✏ DRAW — the ONE way to draw (Barry, 24 Dec 2026): everyone who can comment uses this button. The drawing is saved
+// at this moment in the person's own colour as a comment whose words are optional ("Drawing · name · 0:08" when there
+// are none). An OLDER staff drawing (it.draws) at this moment is opened for whoever may edit the playlist, and my own
+// drawing at this moment is opened to be changed rather than a second one started on top of it.
+// the older kind: a drawing kept on the clip itself (it.draws), with a caption — whoever may edit the playlist.
+// ✏ Draw opens one of these only where one already sits; nothing new is started this way from the page.
+async function staffDrawStart(){
   if(trimMode) endTrim();
-  if(playIdx<0||!ITEMS[playIdx]){ alert('Play or select a clip first, then pause where you want to draw.'); return; }
-  if(!CAN_EDIT) return;
+  if(playIdx<0||!ITEMS[playIdx]||!CAN_EDIT) return;
   stopPlayAll();
   if(YTP&&YTP.pauseVideo) YTP.pauseVideo();
   const it=ITEMS[playIdx], draws=getDraws(it);
@@ -3226,10 +3337,50 @@ async function startDraw(){
   enterDraw({kind:'staff'}, stop?stop.shapes:[]);
   freezeShow((stop&&stop.stillUrl)||null);
 }
+async function startDraw(){
+  if(trimMode) endTrim();
+  if(playIdx<0||!ITEMS[playIdx]){ alert('Play or select a clip first, then pause where you want to draw.'); return; }
+  if(!CAN_EDIT&&!teleOn()) return;
+  stopPlayAll();
+  if(YTP&&YTP.pauseVideo) YTP.pauseVideo();
+  const it=ITEMS[playIdx], draws=getDraws(it);
+  const cur=(YTP&&YTP.getCurrentTime)?YTP.getCurrentTime():(it.start||0);
+  editIdx=null;
+  if(CAN_EDIT) for(let i=0;i<draws.length;i++) if(Math.abs(draws[i].t-cur)<1.5){ editIdx=i; break; }
+  if(editIdx!=null||!teleOn()){ if(CAN_EDIT) return staffDrawStart(); return; }   // an older staff drawing here (or drawings on comments not switched on yet)
+  if(cmIdx!==playIdx) renderComments(playIdx);
+  const vidNow=curVideoId||it.videoId;
+  const mineHere=(Array.isArray(it.comments)?it.comments:[]).find(c=>c&&c.mine&&c.drawing&&c.t!=null&&Math.abs(c.t-cur)<1.5&&(!c.vid||c.vid===vidNow));
+  if(mineHere) return cmDrawEdit(mineHere.id);
+  const t=Math.round(Math.max(it.start||0, Math.min(cur, it.end!=null?it.end:1e9))*10)/10;
+  if(YTP&&YTP.seekTo) YTP.seekTo(t,true);
+  hideMoment();
+  CM_STILL=await teleCapture();
+  const cap=document.getElementById('dCap'); if(cap) cap.value='';
+  enterDraw({kind:'comment', direct:true, color:nextCmColor(), t, vid:vidNow, clip:playIdx}, []);
+  freezeShow(null);
+}
+// has the open drawing anything in it that would be lost?
+function drawUnsaved(){ if(!drawMode||!ED||!dCtx) return false; try{ if(ED.hasCurrent()) return true; return JSON.stringify(ED.shapes())!==(dCtx.was||'[]'); }catch(_){ return false; } }
+// "Keep or discard?" before an unfinished drawing is left (another clip, Esc, back to the list) — it used to vanish
+// without a word. then() runs once the drawing is out of the way; "Go back to it" leaves everything as it is.
+let DRAW_ASKING=false;
+async function drawLeave(then){
+  if(!drawUnsaved()){ if(drawMode) cancelDraw(); if(then) then(); return true; }
+  if(DRAW_ASKING) return false; DRAW_ASKING=true;
+  let ch='back';
+  try{ ch=await cohesionModal({ title:'Keep this drawing?', message:'You have a drawing that is not saved yet.',
+    buttons:[{label:'✓ Keep it', value:'keep', primary:true},{label:'Discard it', value:'drop', danger:true},{label:'Go back to it', value:'back'}] }); }catch(_){ ch='back'; }
+  DRAW_ASKING=false;
+  if(ch==='keep'){ await saveDraw(); if(then) then(); return true; }
+  if(ch==='drop'){ cancelDraw(); if(then) then(); return true; }
+  return false;
+}
 async function saveDraw(){
   if(!ED||!dCtx){ exitDraw(); return; }
   if(ED.hasCurrent()) ED.finishCurrent();
   const shapes=ED.shapes(), ctx=dCtx;
+  if(ctx.kind==='comment'&&ctx.direct) return saveDirectDraw(ctx, shapes);
   if(ctx.kind==='comment') return saveCommentDraw(ctx, shapes);
   const it=ITEMS[playIdx]; if(!it){ exitDraw(); return; }
   const caption=((document.getElementById('dCap')||{}).value||'').trim();
@@ -3248,7 +3399,6 @@ async function saveDraw(){
   if(draws.length) it.draws=draws; else delete it.draws;
   delete it.draw;
   markDirty(); renderClips(); paintTimeline();
-  const st=document.getElementById('plStatus'); if(st){ st.textContent=draws.length?'Drawing saved — remember 💾 Save':'Drawing removed — remember 💾 Save'; st.style.color='var(--orange)'; }
   // A saved drawing is kept at once (Barry, Nov 2026): "Save drawing" then forgetting 💾 Save lost line-ups three times. The
   // playlist is saved straight away, with whatever else was waiting to be saved; if that fails the reminder above stays.
   if(CUR&&CAN_EDIT&&typeof savePlaylist==='function') await savePlaylist({quiet:true});
@@ -3294,7 +3444,28 @@ function paintCmDraft(){
   const c=document.getElementById('cmDrawChip'); if(!c) return;
   if(CM_DRAFT&&CM_DRAFT.shapes.length){ c.style.display='inline-flex'; c.style.setProperty('--c',CM_DRAFT.color); c.querySelector('b').textContent='✏ Drawing · '+CM_DRAFT.shapes.length+' shape'+(CM_DRAFT.shapes.length===1?'':'s'); }
   else c.style.display='none';
-  const b=document.getElementById('cmDrawBtn'); if(b){ b.style.display=teleOn()&&cmIdx!=null?'':'none'; b.textContent=CM_DRAFT?'✏ Edit drawing':'✏ Draw'; }
+  const b=document.getElementById('cmDrawBtn'); if(b){ b.style.display=CM_DRAFT?'':'none'; b.textContent='✏ Edit drawing'; }   // one Draw button now (under the video); this one only re-opens a drawing already attached
+}
+// a NEW drawing from ✏ Draw: posted there and then as a comment at that moment (its words are optional)
+async function saveDirectDraw(ctx, shapes){
+  const text=((document.getElementById('dCap')||{}).value||'').trim(), still=CM_STILL||null;
+  exitDraw(); CM_STILL=null;
+  const i=ctx.clip, it=ITEMS[i];
+  if(!shapes.length||!it||!CUR) return;                 // nothing drawn: nothing to keep
+  try{
+    const pay={action:'comment', id:CUR.id, clipIdx:i, text, t:ctx.t, vid:ctx.vid, drawing:{shapes}};
+    if(it.cid) pay.clipId=it.cid;
+    const j=await plAuthFetch(pay);
+    const cms=j.comments||[], last=cms.find(c=>c.id===j.commentId)||cms[cms.length-1];
+    if(last&&last.t!=null) shownCms.add(last.id);        // its maker has just seen it — no instant re-pause
+    if(j.clipId&&!it.cid) it.cid=j.clipId;
+    if(still&&j.commentId&&last){ const up=await teleUploadStill(still,{commentId:j.commentId}); if(up) last.stillUrl=up.url; }
+    if(j.drawingStored===false) alert('The drawing could not be kept: drawings are not switched on yet on the server (supabase/telestration.sql).');
+    it.comments=cms; if(CUR.data&&Array.isArray(CUR.data.items)&&CUR.data.items[i]) CUR.data.items[i].comments=cms;
+    if(cmIdx===i) renderComments(i); renderClips(); if(typeof paintTimeline==='function') paintTimeline();
+    if(last&&cmIdx===i) cmFocus(last.id);
+    const st=document.getElementById('plStatus'); if(st&&CAN_EDIT){ st.textContent='Drawing saved ✓'; st.style.color='var(--green)'; }
+  }catch(e){ alert('Could not save the drawing: '+e.message); }
 }
 async function saveCommentDraw(ctx, shapes){
   exitDraw();
@@ -3320,12 +3491,13 @@ async function cmDrawEdit(id){
   if(YTP.pauseVideo) YTP.pauseVideo(); if(YTP.seekTo) YTP.seekTo(cm.t,true);
   hideMoment();
   CM_STILL=await teleCapture();
-  enterDraw({kind:'comment', color:cm.color||'#4fc3f7', t:cm.t, editing:id}, cm.drawing?cm.drawing.shapes:[]);
+  enterDraw({kind:'comment', color:cm.color||'#4fc3f7', t:cm.t, editing:id, whose:cm.mine?'':(cm.author||'')}, cm.drawing?cm.drawing.shapes:[]);
   freezeShow(cm.stillUrl||null);
 }
 async function cmDrawRemove(id){
   const it=ITEMS[cmIdx]; const cm=it&&(it.comments||[]).find(x=>x.id===id); if(!cm) return;
-  if(!confirm(cm.mine?'Remove your drawing from this comment?':'Remove '+(cm.author||'this person')+'\'s drawing from the comment? (The comment stays.)')) return;
+  const bare=!String(cm.text||'').trim();
+  if(!confirm(cm.mine?(bare?'Remove your drawing?':'Remove your drawing from this comment? (The comment stays.)'):'Remove '+(cm.author||'this person')+'\'s drawing'+(bare?'?':' from the comment? (The comment stays.)'))) return;
   try{ const j=await plAuthFetch(Object.assign({action:'commentEdit', id:CUR.id, clipIdx:cmIdx, commentId:id, drawing:null}, plClipRef(cmIdx))); hideMoment(); cmSync(j.comments); }
   catch(e){ alert('Could not remove the drawing: '+e.message); }
 }
@@ -3336,8 +3508,13 @@ window.addEventListener('resize',()=>sizeDrawSvg());
 document.addEventListener('fullscreenchange',()=>setTimeout(sizeDrawSvg,80));
 
 // ── leave guard (unsaved playlist edits) ──────────────────────
-cohesionSetGuard(()=>dirty, savePlaylist);
-function plGo(t){ cohesionGuardedGo(t); return false; }
+cohesionSetGuard(()=>dirty||drawUnsaved(), savePlaylist);
+// leaving the page: an unfinished drawing asks "Keep or discard?"; anything else still waiting is saved on the way out
+function plGo(t){
+  if(drawUnsaved()){ drawLeave(()=>plGo(t)); return false; }
+  if(dirty){ savePlaylist({quiet:true}).then(()=>cohesionGuardedGo(t)); return false; }
+  cohesionGuardedGo(t); return false;
+}
 
 function paintPlSectionSwitch(){
   const box=document.getElementById('plSecSwitch');
