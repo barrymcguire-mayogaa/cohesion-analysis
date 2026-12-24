@@ -511,6 +511,19 @@ html.pl-guest .ptop{flex-wrap:wrap;row-gap:6px;}
 .guestbox .bad{color:var(--orange);font-size:13px;margin-top:10px;min-height:18px;}
 .pubwrap{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:14px;}
 .pubbox{width:100%;max-width:470px;max-height:92vh;overflow:auto;background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px 18px 16px;box-shadow:0 18px 50px var(--shadow);}
+.watchbox{max-width:640px;}
+.watchbox .wt-sum{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;} .watchbox .wt-tile{flex:1;min-width:120px;padding:9px 11px;border-radius:9px;background:var(--card);border:1px solid var(--border);}
+.watchbox .wt-tile b{display:block;font:800 22px 'Barlow Condensed',sans-serif;color:var(--t1);line-height:1.1;} .watchbox .wt-tile span{font-size:11.5px;color:var(--t2);}
+.watchbox .wt-hd{font:800 11px 'Barlow Condensed',sans-serif;letter-spacing:.9px;text-transform:uppercase;color:var(--t3);margin:12px 0 4px;}
+.watchbox .wt-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,1.3fr);gap:10px;align-items:center;width:100%;padding:8px 10px;border-radius:8px;border:1px solid transparent;border-bottom-color:var(--border);background:transparent;text-align:left;font:500 13px 'Barlow',sans-serif;letter-spacing:0;color:var(--t1);cursor:pointer;}
+.watchbox .wt-row:hover,.watchbox .wt-row[aria-expanded=true]{border-color:var(--border);background:var(--card);color:var(--t1);}
+.watchbox .wt-nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .watchbox .wt-op{font-size:12px;color:var(--t2);} .watchbox .wt-op.no{color:var(--orange);font-weight:600;}
+.watchbox .wt-cl{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--t2);white-space:nowrap;}
+.watchbox .wt-bar{flex:1;height:6px;border-radius:3px;background:var(--border);overflow:hidden;min-width:40px;} .watchbox .wt-bar i{display:block;height:100%;border-radius:3px;background:var(--accent);} .watchbox .wt-bar.all i{background:var(--green);}
+.watchbox .wt-det{padding:6px 10px 10px;font-size:12px;color:var(--t2);line-height:1.7;} .watchbox .wt-det span{display:inline-block;margin-right:10px;white-space:nowrap;} .watchbox .wt-det span.y{color:var(--t1);} .watchbox .wt-det span.n{opacity:.6;}
+.watchbox .wt-note{font-size:12px;color:var(--t2);padding:9px 11px;border-radius:9px;background:var(--card);border:1px solid var(--border);margin-bottom:12px;line-height:1.5;}
+.watchbox .wt-foot{display:flex;gap:8px;align-items:center;margin-top:12px;} .watchbox .wt-foot span{flex:1;font-size:11.5px;color:var(--t3);line-height:1.4;}
+@media(max-width:600px){ .watchbox .wt-row{grid-template-columns:1fr 1fr;} .watchbox .wt-row .wt-cl{grid-column:1 / -1;} }
 .pubbox h3{font:800 20px 'Barlow Condensed',sans-serif;letter-spacing:.5px;margin-bottom:4px;}
 .pubbox .pb-sub{font-size:12.5px;color:var(--t2);line-height:1.45;margin-bottom:12px;}
 .pubbox .pb-st{font-size:13px;padding:9px 11px;border-radius:9px;background:var(--card);border:1px solid var(--border);margin-bottom:12px;line-height:1.5;}
@@ -611,6 +624,7 @@ html.pl-guest .ptop{flex-wrap:wrap;row-gap:6px;}
       <button id="sharingBtn" class="backbtn sharebtn" title="Who can see this playlist" onclick="editSharing()">👥 <span class="lv" id="sharingLv"></span></button>
       <button id="plLogBtn" class="backbtn" style="display:none;" title="Admins: this playlist's activity" onclick="openLog(CUR&&CUR.id)">📜</button>
       <button id="shareBtn" class="backbtn" title="Copy a link that opens this exact playlist (only people who can see it can open it)" onclick="sharePlaylist()">🔗 Link</button>
+      <button id="watchBtn" class="backbtn" style="display:none;" title="Who has watched this playlist: everyone it is shared with, and which clips each has played" onclick="watchOpen()">👁 Watched</button>
       <button id="pubBtn" class="backbtn" style="display:none;" title="A link that opens this playlist WITHOUT sign-in — for WhatsApp or email. View only." onclick="pubOpen()">📲 Send link</button>
       <button id="coverBtn" class="backbtn" style="display:none;" title="Set a square cover image" onclick="document.getElementById('coverFile').click()">📷</button>
       <button id="coverRm" class="backbtn" style="display:none;" title="Remove cover image" onclick="plRemoveCover()">✕</button>
@@ -723,6 +737,7 @@ html.pl-guest .ptop{flex-wrap:wrap;row-gap:6px;}
     </div>
   </div>
 </div>
+<div class="pubwrap" id="watchWrap" style="display:none;" onclick="if(event.target===this) watchClose()"><div class="pubbox watchbox" id="watchBox" role="dialog" aria-label="Who has watched this playlist"></div></div>
 <div class="pubwrap" id="pubWrap" style="display:none;" onclick="if(event.target===this) pubClose()"><div class="pubbox" id="pubBox" role="dialog" aria-label="Send link"></div></div>
 
 <script src="https://identity.netlify.com/v1/netlify-identity-widget.js"></script>
@@ -1231,7 +1246,61 @@ const PUB_DAYS=[[1,'24 hours'],[7,'7 days'],[30,'30 days'],[0,'No end date']];
 const PUB_SITE='https://cohesion-team-analysis.netlify.app';
 function pubUrl(clip){ const base=(/^https?:$/.test(location.protocol)?location.origin:PUB_SITE)+'/playlists.html?t='+PUB.token; return base+(clip&&playIdx>=0?'&clip='+(playIdx+1):''); }
 function pubWhen(iso){ return new Date(iso).toLocaleString('en-IE',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}); }
-function pubPaintBtn(){ const b=document.getElementById('pubBtn'); if(b) b.style.display=(CUR&&ME&&ME.staff&&!OFFLINE&&!GUEST_T)?'':'none'; }
+function pubPaintBtn(){ const b=document.getElementById('pubBtn'); if(b) b.style.display=(CUR&&ME&&ME.staff&&!OFFLINE&&!GUEST_T)?'':'none';
+  const w=document.getElementById('watchBtn'); if(w) w.style.display=(CUR&&CUR.id!=null&&CUR.canWatch&&!OFFLINE&&!GUEST_T)?'':'none'; }
+// ── 👁 WHO WATCHED (Barry, 24 Dec 2026) ─────────────────────────────────────────────────────────────────────────────
+// Recording: a clip counts as PLAYED once it has really been playing for a few seconds (3 s, or half of a clip shorter
+// than 6 s) — not when it is only opened or lined up. Sent once per clip per visit; nothing is sent for a no-sign-in
+// link, offline, or a playlist not saved yet. Players are not shown anything about it (his ruling).
+// The list: the playlist's maker, admins, analysts and coaches (the server decides — canWatch).
+const WATCH_ACC=new Map(), WATCH_SENT=new Set(); let WATCH_AT=0;
+setInterval(()=>{
+  const now=Date.now(), dt=Math.min(1, (now-WATCH_AT)/1000); WATCH_AT=now;
+  if(GUEST_T||OFFLINE||!CUR||CUR.id==null||playIdx<0||!YTP||!YTP.getPlayerState||YTP.getPlayerState()!==1) return;
+  const it=ITEMS[playIdx]; if(!it||!it.cid) return;
+  const k=CUR.id+'|'+it.cid; if(WATCH_SENT.has(k)) return;
+  const acc=(WATCH_ACC.get(k)||0)+dt; WATCH_ACC.set(k, acc);
+  const len=Math.max(0,(it.end||0)-(it.start||0)), need=len>0?Math.min(3, Math.max(1, len/2)):3;
+  if(acc<need) return;
+  WATCH_SENT.add(k);
+  plAuthFetch({action:'watched', id:CUR.id, clipId:it.cid}).catch(()=>{ WATCH_SENT.delete(k); WATCH_ACC.set(k, 0); });
+},500);
+let WATCH=null, WATCH_OPEN=new Set();
+async function watchOpen(){
+  if(!CUR||CUR.id==null) return;
+  document.getElementById('watchWrap').style.display='flex'; WATCH=null; WATCH_OPEN=new Set(); watchDraw('Loading…');
+  try{ WATCH=await plAuthFetch({action:'watchers', id:CUR.id}); watchDraw(''); }catch(e){ watchDraw(e.message||'Could not read the list'); }
+}
+function watchClose(){ document.getElementById('watchWrap').style.display='none'; }
+window.addEventListener('keydown', e=>{ if(e.key==='Escape'&&document.getElementById('watchWrap').style.display!=='none'){ e.preventDefault(); e.stopImmediatePropagation(); watchClose(); } }, true);
+function watchDraw(msg){
+  const box=document.getElementById('watchBox'); if(!box) return;
+  const head='<h3>👁 Who has watched</h3><div class="pb-sub">'+esc(CUR?CUR.name:'')+(WATCH?' · '+WATCH.clips.length+' clip'+(WATCH.clips.length===1?'':'s'):'')+'</div>';
+  const foot=note=>'<div class="wt-foot"><span>'+note+'</span><button type="button" onclick="watchOpen()">↻ Refresh</button><button type="button" onclick="watchClose()">Close</button></div>';
+  if(!WATCH){ box.innerHTML=head+'<div class="wt-note">'+esc(msg||'')+'</div>'+foot(''); return; }
+  const W=WATCH, n=W.clips.length, P=W.people||[];
+  if(W.available===false){ box.innerHTML=head+'<div class="wt-note">The people list is not available right now — try again in a moment.</div>'+foot(''); return; }
+  if(!P.length){ box.innerHTML=head+'<div class="wt-note">This playlist is not shared with anyone yet, so there is nobody to list. Use <b>Sharing</b> to choose who sees it.</div>'+foot(''); return; }
+  const opened=P.filter(p=>p.opened).length, all=n?P.filter(p=>p.clips.length>=n).length:0;
+  let h=head;
+  if(!W.table) h+='<div class="wt-note"><b>Clip-by-clip watching is not switched on yet.</b> It needs the one-off database script <b>supabase/playlist_watch.sql</b> to be run. Until then this shows only who has opened the playlist.</div>';
+  h+='<div class="wt-sum"><div class="wt-tile"><b>'+opened+' of '+P.length+'</b><span>have opened it</span></div>'
+    +(W.table?'<div class="wt-tile"><b>'+all+' of '+P.length+'</b><span>have played every clip</span></div>':'')
+    +'<div class="wt-tile"><b>'+(P.length-opened)+'</b><span>not opened yet</span></div></div>';
+  const order=(a,b)=>(a.clips.length-b.clips.length)||((a.opened?1:0)-(b.opened?1:0))||a.name.localeCompare(b.name);   // least watched first: who to chase
+  const row=p=>{ const c=p.clips.length, open=WATCH_OPEN.has(p.id), pct=n?Math.round(100*c/n):0;
+    return '<button type="button" class="wt-row" data-wt="'+esc(p.id)+'" aria-expanded="'+(open?'true':'false')+'" onclick="watchToggle(this.dataset.wt)">'
+      +'<span class="wt-nm">'+esc(p.name)+'</span>'
+      +'<span class="wt-op'+(p.opened?'':' no')+'">'+(p.opened?'Opened '+esc(pubWhen(p.opened)):'Not opened yet')+'</span>'
+      +(W.table?'<span class="wt-cl"><span class="wt-bar'+(n&&c>=n?' all':'')+'" role="img" aria-label="'+c+' of '+n+' clips played"><i style="width:'+pct+'%"></i></span>'+c+' of '+n+' clip'+(n===1?'':'s')+'</span>':'<span class="wt-cl">—</span>')
+      +'</button>'
+      +(open&&W.table?'<div class="wt-det">'+(p.last?'Last played a clip '+esc(pubWhen(p.last))+'<br>':'')+W.clips.map((cl,i)=>{ const y=p.clips.includes(cl.cid); return '<span class="'+(y?'y':'n')+'">'+(y?'✓':'–')+' '+(i+1)+'. '+esc(cl.label)+'</span>'; }).join('')+'</div>':''); };
+  const pl=P.filter(p=>!p.staff).sort(order), st=P.filter(p=>p.staff).sort(order);
+  if(pl.length) h+=(st.length?'<div class="wt-hd">Players · '+pl.length+'</div>':'')+pl.map(row).join('');
+  if(st.length) h+='<div class="wt-hd">Staff · '+st.length+'</div>'+st.map(row).join('');
+  box.innerHTML=h+foot('Everyone this playlist is shared with. People who open it through a Send link are not named — the link keeps only a count.');
+}
+function watchToggle(id){ if(WATCH_OPEN.has(id)) WATCH_OPEN.delete(id); else WATCH_OPEN.add(id); const y=document.getElementById('watchBox').scrollTop; watchDraw(''); document.getElementById('watchBox').scrollTop=y; }
 async function pubOpen(){
   if(!CUR) return;
   if(dirty) await savePlaylist({quiet:true});

@@ -43,6 +43,11 @@
  *   Until supabase/telestration.sql is run: comments still post (colours by order), mentions still email, drawings on
  *   comments and stills answer quietly (list → me.tele:false and the page hides them).
  *
+ *   { action:'watched', id, clipId }                     -> the caller has PLAYED that clip (supabase/playlist_watch.sql;
+ *                                                           before that SQL: {stored:false})
+ *   { action:'watchers', id }                            -> maker / admin / analyst / coach: everyone it is shared with
+ *                                                           → {clips:[{cid,label}], people:[{id,name,staff,opened,clips:[cid],last}]}
+ *
  * Tables (supabase/playlists_share.sql): playlists (+ visibility, share_people, share_groups, owner_name, official,
  * updated_at), playlist_comments, playlist_seen, playlist_prefs, playlist_notify (email digest queue, sent by
  * playlistDigest.js), playlist_log. Before that SQL is run everything that worked before still works: comments fall
@@ -286,6 +291,8 @@ function authorColours(row, tbl) {
 }
 // A DRAWING (one Draw button for everyone, 24 Dec 2026 — every drawing belongs to the person who made it): its maker
 // changes or removes it, and so do admins and analysts on a playlist they can edit. Players and coaches: only their own.
+// 👁 who watched (Barry, 24 Dec 2026): the playlist's maker, admins, analysts and coaches — never a player who did not make it
+const canSeeWatch = (row, u) => R.canView(row, u) && !!(u.admin || u.analyst || R.isOwner(row, u) || (u.roles || []).includes('coaches'));
 const canDrawOn = (row, u, mine) => !!(mine || u.admin || (u.analyst && R.canEdit(row, u)));
 function commentsOfTarget(row, u, tbl, clip, urls) {
   const mod = R.canModerate(row, u), who = authorColours(row, tbl);
@@ -313,7 +320,7 @@ function decorate(row, u, tbl, unread, urls) {
     shareGroups: R.groupsOfRow(row).map(g => ({ id: g, name: groupLabel(g) })),
     sharedWithMe: !owner && R.sharedWith(row, u) && R.seesAsMember(row, u),
     adminView: u.admin && !R.seesAsMember(row, u),
-    canEdit: R.canEdit(row, u), canShare: R.canShare(row, u), canDelete: R.canDelete(row, u), canModerate: R.canModerate(row, u),
+    canEdit: R.canEdit(row, u), canShare: R.canShare(row, u), canDelete: R.canDelete(row, u), canModerate: R.canModerate(row, u), canWatch: canSeeWatch(row, u),
     unread: unread || 0, created_at: row.created_at, updated_at: row.updated_at || row.created_at,
     data: Object.assign({}, data, { items, comments: commentsOfTarget(row, u, tbl, null, urls) }) };
   if (u.admin) out.sharePeople = R.peopleOf(row).map(p => ({ id: p.id || '', name: p.name || 'Member', email: p.email || '' }));
@@ -716,6 +723,7 @@ exports.handler = async (event, context) => {
       const stills = stillPathsOf([existing], tbl.rows);
       if (stills.length && stillStore()) await safe(stillStore().remove(stills));
       await safe(supabase.from('playlist_seen').delete().eq('playlist_id', Number(existing.id)));
+      await safe(supabase.from('playlist_watch').delete().eq('playlist_id', Number(existing.id)));   // (no table yet → quietly nothing)
       { const lk = await linkOfPlaylist(existing.id); await removeJson([SL.playlistPath(existing.id)].concat(lk ? [SL.linkPath(lk.token)] : [])); }   // its share link dies with it
       return J(200, { ok: true });
     }
@@ -735,6 +743,52 @@ exports.handler = async (event, context) => {
         : await safe(supabase.from('playlist_seen').insert({ email: u.email, playlist_id: pid, seen_at: at }));
       if (w.error) throw new Error(w.error.message);
       return J(200, { ok: true, stored: true, seen_at: at });
+    }
+
+    // ── 👁 who watched (supabase/playlist_watch.sql) ──
+    // a clip PLAYED by the caller (the page sends it once the clip has really played a few seconds, once per visit)
+    if (action === 'watched') {
+      if (body.id == null || !body.clipId) return J(400, { error: 'id and clipId are required' });
+      const row = await loadRow(body.id);
+      if (!R.canView(row, u)) return forbid('no access to this playlist');
+      const cid = String(body.clipId);
+      if (!R.arr((metaObj(row.data) || {}).items).some(x => x && x.cid === cid)) return J(200, { ok: true, stored: false });   // not a clip of this playlist (removed since)
+      const pid = Number(row.id), at = nowISO();
+      const r = await safe(supabase.from('playlist_watch').select('*').eq('email', u.email).eq('playlist_id', pid).eq('clip_id', cid));
+      if (r.error) return missingTable(r.error) ? J(200, { ok: true, stored: false }) : J(500, { error: r.error.message });
+      const had = (r.data || [])[0];
+      const w = had
+        ? await safe(supabase.from('playlist_watch').update({ last_at: at, plays: (Number(had.plays) || 0) + 1 }).eq('email', u.email).eq('playlist_id', pid).eq('clip_id', cid))
+        : await safe(supabase.from('playlist_watch').insert({ email: u.email, playlist_id: pid, clip_id: cid, first_at: at, last_at: at, plays: 1 }));
+      if (w.error) throw new Error(w.error.message);
+      return J(200, { ok: true, stored: true });
+    }
+    // the list: EVERYONE the playlist is shared with (opened it or not), each with the clips they have played.
+    // Names only — never an email. An admin belongs to every section, so he is listed (as staff) on a whole-section
+    // playlist, but not on one shared with named people or groups he is not in.
+    if (action === 'watchers') {
+      if (body.id == null) return J(400, { error: 'id is required' });
+      const row = await loadRow(body.id);
+      if (!canSeeWatch(row, u)) return forbid('only the playlist\'s maker, admins, analysts and coaches see who has watched it');
+      const items = R.arr((metaObj(row.data) || {}).items).filter(x => x && x.cid);
+      const clips = items.map(it => ({ cid: it.cid, label: str(clipName(it), 120) }));
+      const users = await listUsers(context);
+      if (!users) return J(200, { ok: true, available: false, table: true, clips, people: [] });
+      const pid = Number(row.id);
+      const sn = await safe(supabase.from('playlist_seen').select('*').eq('playlist_id', pid));
+      const wt = await safe(supabase.from('playlist_watch').select('*').eq('playlist_id', pid));
+      if (wt.error && !missingTable(wt.error)) return J(500, { error: wt.error.message });
+      const seen = new Map(); (sn.data || []).forEach(x => seen.set(String(x.email).toLowerCase(), x.seen_at));
+      const by = new Map(); (wt.data || []).forEach(x => { const k = String(x.email).toLowerCase(); if (!by.has(k)) by.set(k, []); by.get(k).push(x); });
+      const live = new Set(clips.map(c => c.cid));
+      const people = users.filter(x => x && x.id && x.email).map(x => ({ x, uu: R.userOf({ sub: x.id, email: x.email, user_metadata: { full_name: x.name } }, () => x.roles || []) }))
+        .filter(o => R.seesAsMember(row, o.uu) && !R.isOwner(row, o.uu))
+        .map(o => { const rows = (by.get(o.x.email) || []).filter(r => live.has(r.clip_id));
+          return { id: o.x.id, name: o.x.name, staff: !!(o.uu.staff || (o.x.roles || []).includes('coaches')), opened: seen.get(o.x.email) || null,
+            clips: clips.filter(c => rows.some(r => r.clip_id === c.cid)).map(c => c.cid),
+            last: rows.reduce((m, r) => (!m || r.last_at > m ? r.last_at : m), null) }; })
+        .sort((a, b) => a.name.localeCompare(b.name));
+      return J(200, { ok: true, available: true, table: !wt.error, clips, people });
     }
 
     // ── telestration: the @ picker (people who can see this playlist — names only) ──
