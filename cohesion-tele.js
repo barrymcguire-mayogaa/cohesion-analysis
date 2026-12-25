@@ -128,6 +128,10 @@
   // a stroke with the dark outline under it and the colour glowing on top
   function stroke(d, col, sw, k, id, extra) {
     extra = extra || '';
+    // a perfectly level or upright straight line has a bounding box with no height / width, and a filter on such a
+    // box draws NOTHING (only the dark outline showed): tip its end by under half a pixel so the glow has a box
+    { const m = /^M(-?[\d.]+) (-?[\d.]+)L(-?[\d.]+) (-?[\d.]+)$/.exec(d);
+      if (m) { let x2 = +m[3], y2 = +m[4]; if (Math.abs(+m[2] - y2) < 0.3) y2 += 0.4; if (Math.abs(+m[1] - x2) < 0.3) x2 += 0.4; d = 'M' + m[1] + ' ' + m[2] + 'L' + f1(x2) + ' ' + f1(y2); } }
     return '<path d="' + d + '" fill="none" stroke="#000" stroke-opacity="0.5" stroke-width="' + f1(sw + 3 * k) + '" stroke-linecap="round" stroke-linejoin="round"' + extra + '/>'
       + '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + f1(sw) + '" stroke-linecap="round" stroke-linejoin="round" filter="url(#' + id + 'g)"' + extra + '/>';
   }
