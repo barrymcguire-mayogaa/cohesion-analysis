@@ -127,7 +127,7 @@
     {id:'820929', host:'vz-328a2303-060.b-cdn.net', name:'Games'},
     {id:'825115', host:'vz-91e05972-2fa.b-cdn.net', name:'Training'},
     {id:'851918', host:'vz-f466905d-a71.b-cdn.net', name:'Mayo GAA'},   // Barry, 23 Dec 2026
-    {id:'855996', host:'vz-ff183698-41f.b-cdn.net', name:'Library 855996'},   // Barry, 28 Dec 2026 (he gave no name; the name is not shown anywhere)
+    {id:'855996', host:'vz-ff183698-41f.b-cdn.net', name:'Mayo GAA Training 2026/27'},   // Barry, 28 Dec 2026
   ];
   const BUNNY=window.COHESION_BUNNY=Object.assign({host:BUNNY_LIBS[0].host, quality:'720p', libraries:BUNNY_LIBS}, window.COHESION_BUNNY||{});
   const BUNNY_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, BUNNY_Q=['1080p','720p','480p','360p','240p'];
