@@ -270,6 +270,49 @@ body.crfit .editcol{position:static;height:100%;max-height:none;min-height:0;ove
 .crtc #codeTeams .cbtn:not(.on){background:var(--card);color:var(--t2);}
 .crtc #codeEvents .cbtn.evt:not(.rec){background:var(--card);border-color:var(--border);color:var(--t1);box-shadow:inset 0 3px 0 var(--tc-edge),inset var(--tc-lw) 0 0 var(--tc-sec-edge);}
 .crtc #codeEvents .cbtn.evt:not(.rec):hover{background:var(--tc-wash);color:var(--t1);}
+/* TEAM CARDS layout (#codePanel.crc — Barry, 31 Dec 2026): a card of buttons per team, both always on screen, the team
+   with the ball lit and the other faded; team-less events in a strip over the cards; set-up tucked behind ⚙; the card
+   of the tag just made stays in view at the foot of the panel. Classic = the panel as it was (no .crc). */
+#crcGear{display:none;}
+#codePanel.crc .crc-hide{display:none!important;}
+#codePanel.crc:not(.crsopen) .crs{display:none!important;}
+#codePanel.crc #crcTop{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+#codePanel.crc #crcTop #codePeriods{flex:1;margin:0;}
+#codePanel.crc #crcGear{display:inline-block;white-space:nowrap;}
+#codePanel.crc #crcGear.on,#crcLayoutRow .cbtn.on{background:var(--accent);border-color:var(--accent);color:#06202c;}
+.crc-neu{width:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;border:1px dashed var(--border);border-radius:9px;padding:6px 8px;}
+.crc-neu .lbl{font:800 10.5px 'Barlow Condensed',sans-serif;letter-spacing:1.2px;color:var(--t3);margin-right:2px;}
+.crc-cols{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.crc-card{min-width:0;border:1px solid var(--c-edge);border-radius:10px;padding:7px;background:var(--c-wash);transition:opacity .15s;}
+.crc-card.dim{opacity:.45;}
+.crc-card.dim:hover,.crc-card.dim:focus-within{opacity:.9;}
+.crc-card.lit{box-shadow:0 0 0 2px var(--c-edge);}
+.crc-h{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;cursor:pointer;font:800 15px 'Barlow Condensed',sans-serif;letter-spacing:.8px;text-transform:uppercase;color:var(--c-edge);}
+.crc-h b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.crc-ball{flex:none;font:800 10px 'Barlow Condensed',sans-serif;letter-spacing:.8px;border-radius:5px;padding:2px 6px;background:var(--c-fill);color:var(--c-ink);white-space:nowrap;}
+.crc-kh{flex:none;font:600 10px 'Barlow',sans-serif;letter-spacing:0;text-transform:none;color:var(--t3);white-space:nowrap;}
+.crc-g{display:grid;grid-template-columns:1fr;gap:4px;}
+#codeEvents .cbtn.evt.crc-b:not(.rec){display:flex;align-items:center;gap:3px;min-width:0;padding:5px 7px;text-align:left;background:var(--card);border-color:var(--border);color:var(--t1);box-shadow:inset 3px 0 0 var(--c-edge,var(--t3));}
+#codeEvents .cbtn.evt.crc-b:not(.rec):hover{background:var(--c-wash,var(--hover));color:var(--t1);}
+#codeEvents .crc-b .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#codeEvents .crc-b .hk{margin-left:2px;flex:none;}
+#codePanel.crc:not(.crsopen) .crc-b .hk.ed{display:none;}
+#codePanel.crc #codeLink{position:sticky;bottom:0;z-index:3;padding:0;overflow:hidden;background:var(--card);border-color:var(--c-edge,var(--accent));box-shadow:0 -8px 14px -6px var(--shadow);}
+#codePanel.crc #codeLink .crc-tb{padding:9px 10px 10px;}
+.crc-th{display:flex;align-items:center;gap:8px;padding:7px 10px;background:var(--c-fill,var(--hover));color:var(--c-ink,var(--t1));font:800 15px 'Barlow Condensed',sans-serif;letter-spacing:.5px;}
+.crc-th .at{font-weight:600;font-size:12px;opacity:.85;}
+.crc-wt{margin-left:auto;border:0;border-radius:6px;padding:4px 8px;background:rgba(0,0,0,.28);color:inherit;font:700 11.5px 'Barlow Condensed',sans-serif;cursor:pointer;white-space:nowrap;}
+.crc-wt:hover{background:rgba(0,0,0,.45);}
+.crc-done{font-size:11.5px;color:var(--t2);margin-top:2px;}
+.crc-chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;}
+.crc-chip{font:700 11.5px 'Barlow Condensed',sans-serif;letter-spacing:.3px;border-radius:6px;padding:3px 7px;background:var(--hover);color:var(--t1);}
+.crc-chip small{font-weight:600;color:var(--t2);margin-right:4px;}
+.crc-chip.kb{cursor:pointer;}
+.crc-chip.todo{background:transparent;border:1px dashed var(--border);color:var(--t2);}
+.crc-chip.cur{box-shadow:0 0 0 1px var(--accent);}
+#codePanel.crc #codeLink .clblrow.kbrow{display:none;}
+#codePanel.crc #codeLink .clblrow.kbrow.kbsel,#codePanel.crc #codeLink .clblrow.kbrow.crc-open{display:flex;}
+#codePanel.crc #codeLink .clblrow.kbrow .clbl-g{min-width:100%;}
 .crtc-row{min-height:24px;margin:4px 0 2px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
 .crtc-chip{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 10px;border-radius:10px;font:800 11px/20px 'Barlow Condensed',sans-serif;letter-spacing:.6px;white-space:nowrap;background:var(--tc-fill);color:var(--tc-ink);box-shadow:inset var(--tc-lw) 0 0 var(--tc-sec);}
 .crtc-key{font-size:10.5px;color:var(--t3);}
@@ -822,31 +865,35 @@ body.crfit .crsv{flex:1;min-height:0;}
         <datalist id="playerList"></datalist>
         <div class="epanel empty" id="epanel">Select an event to edit its timing, code, player or labels — or use ＋ Add event here.</div>
         <div class="epanel" id="codePanel" style="display:none;">
-          <div class="ep-lbl" style="display:flex;align-items:center;gap:6px;">Template
+          <div class="ep-lbl crs" style="display:flex;align-items:center;gap:6px;">Template
             <select id="tplSelect" style="flex:1;margin:0;padding:6px 8px;font:600 12px 'Barlow',sans-serif;text-transform:none;letter-spacing:0;"><option value="">— template —</option></select>
             <button class="cbtn mini" onclick="applyTemplate()" title="Apply the selected template's codes, keys, rows, colours and clip window">Apply</button>
             <button class="cbtn mini" onclick="saveTemplate()" title="Save the current setup as a template">Save as…</button>
             <button class="cbtn mini" onclick="deleteTemplate()" title="Delete the selected template">✕</button>
           </div>
+          <div class="ep-lbl crs" id="crcLayoutRow" style="display:flex;align-items:center;gap:6px;">Layout
+            <button class="cbtn mini" id="crcLayCards" onclick="crcSetLayout('cards')" title="A card of buttons for each team, both always on screen; the team with the ball is lit up">Team cards</button>
+            <button class="cbtn mini" id="crcLayClassic" onclick="crcSetLayout('classic')" title="One set of buttons for the selected team, as before">Classic</button>
+          </div>
           <div id="crPABox"></div>
-          <div class="ep-lbl">Period</div>
-          <div id="codePeriods" class="codebtns"></div>
-          <div class="ep-lbl">Team</div>
-          <div id="codeTeams" class="codebtns"></div>
-          <div class="ep-lbl" style="display:flex;align-items:center;gap:8px;">Event <span style="color:var(--t3);font-weight:400;flex:1;">— click (or press 1–9) to tag at the current video moment</span><button class="cbtn mini" style="padding:4px 8px;" onclick="toggleCodeKeys()" title="Choose which code sits on each number key">⚙ Keys</button><button class="cbtn mini" style="padding:4px 8px;" onclick="toggleCodeLinks()" title="Linked tags: rows added automatically with a tag — see them and add your own rules">🔗 Links</button></div>
-          <div id="codeKeysEditor" style="display:none;"></div>
-          <div id="codeLinksEditor" class="crlk-ed" style="display:none;"></div>
+          <div class="ep-lbl crc-hide">Period</div>
+          <div id="crcTop"><div id="codePeriods" class="codebtns"></div><button class="cbtn mini" id="crcGear" onclick="crcSetupToggle()" title="Template, layout, keys, linked tags, detail labels, after-each-tag switches and the clip window">⚙ Set-up</button></div>
+          <div class="ep-lbl crc-hide">Team</div>
+          <div id="codeTeams" class="codebtns crc-hide"></div>
+          <div class="ep-lbl crs" style="display:flex;align-items:center;gap:8px;">Event <span style="color:var(--t3);font-weight:400;flex:1;">— click (or press 1–9) to tag at the current video moment</span><button class="cbtn mini" style="padding:4px 8px;" onclick="toggleCodeKeys()" title="Choose which code sits on each number key">⚙ Keys</button><button class="cbtn mini" style="padding:4px 8px;" onclick="toggleCodeLinks()" title="Linked tags: rows added automatically with a tag — see them and add your own rules">🔗 Links</button></div>
+          <div class="crs"><div id="codeKeysEditor" style="display:none;"></div>
+          <div id="codeLinksEditor" class="crlk-ed" style="display:none;"></div></div>
           <div id="codeEvents" class="codebtns"></div>
-          <div id="codeTeamChip" class="crtc-row" aria-live="polite"></div>
+          <div id="codeTeamChip" class="crtc-row crc-hide" aria-live="polite"></div>
           <div class="ep-lbl">Player <span style="color:var(--t3);font-weight:400;">— optional, stays selected</span></div>
           <div id="codePlayers" class="codebtns"></div>
-          <div id="codeLabelsSection" style="display:none;">
+          <div class="crs"><div id="codeLabelsSection" style="display:none;">
             <div class="ep-lbl">Detail labels <span style="color:var(--t3);font-weight:400;">— stay selected; applied only to matching events</span></div>
             <div id="codeLabels"></div>
-          </div>
-          <div class="ep-lbl" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">After each tag <span id="codeSteps" style="display:inline-flex;gap:6px;"></span><span style="color:var(--t3);font-weight:400;">— pop-up over the video · Esc skips</span></div>
-          <div class="ep-lbl">Clip window <span style="color:var(--t3);font-weight:400;">— seconds captured before/after each tag</span></div>
-          <div class="codebtns" style="align-items:center;gap:14px;">
+          </div></div>
+          <div class="ep-lbl crs" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">After each tag <span id="codeSteps" style="display:inline-flex;gap:6px;"></span><span style="color:var(--t3);font-weight:400;">— pop-up over the video · Esc skips</span></div>
+          <div class="ep-lbl crs">Clip window <span style="color:var(--t3);font-weight:400;">— seconds captured before/after each tag</span></div>
+          <div class="codebtns crs" style="align-items:center;gap:14px;">
             <label class="clipwin">Lead <input id="codeLead" type="number" min="0" max="60" step="1" value="5" oninput="codeSetWindow()"> s</label>
             <label class="clipwin">Lag <input id="codeLag" type="number" min="0" max="60" step="1" value="3" oninput="codeSetWindow()"> s</label>
             <span id="codeWinReadout" style="font-size:11px;color:var(--t3);"></span>
@@ -857,7 +904,7 @@ body.crfit .crsv{flex:1;min-height:0;}
           <div id="codeRecs" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
           <div id="codeLink" class="codelink" style="display:none;"></div>
           <div id="codePitch" class="codelink" style="display:none;"></div>
-          <div style="margin-top:6px;font-size:11px;color:var(--t3);">Space = play/pause · R = replay the last tag (Shift+R at half speed) · tagging pauses the video so you can adjust · refine labels/timing anytime in ✎ Edit.</div>
+          <div class="crs" style="margin-top:6px;font-size:11px;color:var(--t3);">Space = play/pause · R = replay the last tag (Shift+R at half speed) · tagging pauses the video so you can adjust · refine labels/timing anytime in ✎ Edit.</div>
         </div>
       </div>
     </div>
@@ -1105,7 +1152,8 @@ function crBtnCounts(){
   const ink=c=>window.cohTeamInk?cohTeamInk(c):c, hC=ink(crSideColour('home')), aC=ink(crSideColour('away'));
   btns.forEach(btn=>{ const b=btn.dataset.base, c=C[b]||{home:0,away:0,all:0}; let el=btn.querySelector('.bc');
     if(!el){ el=document.createElement('span'); el.className='bc'; btn.appendChild(el); }
-    const html=isNeutralCode(b)?`<i>${c.all}</i>`:`<i style="color:${hC}">${c.home}</i><i style="color:${aC}">${c.away}</i>`;
+    const sd=btn.dataset.side;   // Team cards: a button on a team's card counts that team only
+    const html=isNeutralCode(b)?`<i>${c.all}</i>`:sd==='home'?`<i>${c.home}</i>`:sd==='away'?`<i>${c.away}</i>`:`<i style="color:${hC}">${c.home}</i><i style="color:${aC}">${c.away}</i>`;
     if(el.innerHTML!==html){ el.innerHTML=html; el.title=isNeutralCode(b)?c.all+' tagged':codeTeamName('home')+' '+c.home+' · '+codeTeamName('away')+' '+c.away; } });
 }
 function crVidMaxH(){
@@ -4855,7 +4903,89 @@ function crPeriodBtns(){
   const el=document.getElementById('codePeriods'); if(!el) return;
   el.innerHTML=CR_PERIODS.map(p=>`<button class="cbtn ${codeMode.period===p?'on':''}" onclick="codeSetPeriod('${_cq(p)}')">${esc(p)}</button>`).join('');
 }
+// ── TEAM CARDS layout (the default) / Classic ─────────────────
+let crLayout='cards'; try{ if(localStorage.getItem('cr_codeLayout')==='classic') crLayout='classic'; }catch(_){}
+let crcSetupOpen=false, crcLast=null;   // crcLast: the tag just made {rowId, base, now, side, undoLen} — for "Wrong team?"
+function crcOn(){ return crLayout==='cards'; }
+function crcOther(side){ return side==='home'?'away':'home'; }
+function crcApply(){
+  const p=document.getElementById('codePanel'); if(!p) return;
+  p.classList.toggle('crc', crcOn()); p.classList.toggle('crsopen', crcOn()&&crcSetupOpen);
+  const g=document.getElementById('crcGear'); if(g) g.classList.toggle('on', crcSetupOpen);
+  const a=document.getElementById('crcLayCards'), b=document.getElementById('crcLayClassic');
+  if(a) a.classList.toggle('on', crcOn()); if(b) b.classList.toggle('on', !crcOn());
+}
+function crcSetLayout(v){ crLayout=v==='classic'?'classic':'cards'; try{ localStorage.setItem('cr_codeLayout', crLayout); }catch(_){}
+  if(typeof codeMode!=='undefined'&&codeMode.on){ buildCodePanel(); renderCodeLink(); } else crcApply(); }
+function crcSetupToggle(){ crcSetupOpen=!crcSetupOpen; crcApply(); }
+// one team's colours as CSS variables (the game's own colours, the same clash rule as the Classic panel)
+function crcVars(side){
+  const TC=crTeamColours(), me=TC[side], edge=c=>window.cohTeamInk?cohTeamInk(c):c, fi=crFillInk(me.pri);
+  return '--c-fill:'+fi.fill+';--c-ink:'+fi.ink+';--c-edge:'+edge(me.pri)+';--c-wash:'+(window.cohTeamTint?(cohTeamTint(me.pri,.14)||'var(--hover)'):'var(--hover)')+';';
+}
+// the key shown on a button: its own shortcut, else its number
+function crcKeyOf(b, i){ const k=Object.keys(codeHotkeys).find(k2=>codeHotkeys[k2]===b); return k?(k===' '?'Space':k.length===1?k.toUpperCase():k):(i<9?String(i+1):''); }
+function crcEventsHtml(){
+  const btn=(b, side)=>{ const i=codeEvtList.indexOf(b), k=crcKeyOf(b, i), neu=!side;
+    return `<button class="cbtn evt crc-b${crRec[b]?' rec':''}${neu||crLaneOk(b, side)?'':' offlane'}" data-base="${esc(b)}" data-side="${side}" onclick="codeTagSide('${_cq(b)}','${side}')" title="${esc(neu?b+' — saved with no team':codeTeamName(side)+' '+b)}"><span class="nm">${crRec[b]?'⏺ ':''}${esc(b)}</span>${isDurCode(b)&&!crRec[b]?'<span class="hk">⏱</span>':''}${k?`<span class="hk" title="Keyboard shortcut">${side==='away'?'⇧':''}${esc(k)}</span>`:''}<span class="hk ed" style="cursor:pointer;" title="Edit this event — rename, lead/lag, shortcut" onclick="event.stopPropagation();codeBtnEdit('${_cq(b)}')">✏</span></button>`; };
+  const neu=codeEvtList.filter(b=>isNeutralCode(b)), tm=codeEvtList.filter(b=>!isNeutralCode(b));
+  const card=side=>{ const lit=codeMode.team===side;
+    return `<div class="crc-card ${lit?'lit':'dim'}" data-side="${side}" style="${crcVars(side)}"><div class="crc-h" onclick="crcLight('${side}')" title="${lit?'This team has the ball':'Click when this team has the ball'} — ] switches"><b>${esc(codeTeamName(side)||(side==='home'?'HOME':'AWAY'))}</b>${lit?'<span class="crc-ball">● HAS THE BALL</span>':`<span class="crc-kh">${side==='home'?'plain key':'Shift + key'}</span>`}</div><div class="crc-g">${tm.map(b=>btn(b, side)).join('')}</div></div>`; };
+  return (neu.length?`<div class="crc-neu"><span class="lbl" title="These events are saved with no team">NO TEAM</span>${neu.map(b=>btn(b,'')).join('')}</div>`:'')
+    +`<div class="crc-cols">${card('home')}${card('away')}</div>`
+    +`<button class="cbtn crs" onclick="codeAddCode()" title="Add a new event code to the grid — kept for this game and saved with templates">＋ Event…</button>`
+    +`<button class="cbtn crs" onclick="codeTrackerPicker()" title="Add events from the tracker app's standard set — their outcome prompts and labels come built in">＋ Tracker events…</button>`;
+}
+// a button on a team's card (or a key): tag for THAT team, whichever card is lit
+function codeTagSide(base, side){ codeTag(base, side?{side}:{}); }
+// the team with the ball = the lit card (codeMode.team). A click on a team's name sets it by hand…
+function crcLight(side){ if(side&&side!==codeMode.team) codeSetTeam(side); }
+// …and the tags move it: a guide only — every button already names its own team. Left alone while a player is chosen
+// to stay selected (he belongs to the lit team).
+function crcPoss(side){ if(!crcOn()||!side||side===codeMode.team||codeMode.player) return; codeMode.team=side; buildCodePanel(); }
+function crcPossTag(row, side){
+  if(!crcOn()||!row||!row.team||!side) return;
+  const c=String(row.code||'');
+  if(typeof cohIsToRow==='function'&&cohIsToRow(row)){ const w=cohToTeams(row, GAME).winner; return crcPoss(w?crSideOf(w):crcOther(side)); }   // a turnover: the team that won it
+  if(/\bTACKLES?\b/i.test(c)||(typeof cohIsFoulRow==='function'&&cohIsFoulRow(row))) return crcPoss(crcOther(side));                      // a tackle / a foul: the other team has it
+  crcPoss(side);
+}
+function crcPossOutcome(row, value){
+  if(!crcOn()||!row) return;
+  const v=String(value||'').toUpperCase();
+  if(!row.team){ if(/THROW.?IN/i.test(row.code||'')){ if(v===crTeamOf('home')) crcPoss('home'); else if(v===crTeamOf('away')) crcPoss('away'); } return; }
+  const side=crSideOf(row.team);
+  if(codePitchKind(row.code)==='ko'){ const T=crKoWinnerTeam(row); if(T) crcPoss(crSideOf(T)); return; }
+  if(/\bSHOT\b/i.test(row.code||'')&&!/SOURCE|ASSIST/i.test(row.code||'')&&/^(GOAL|POINT|1 POINT|2 POINT|2 POINTER|WIDE)$/.test(v)) crcPoss(crcOther(side));   // a score or a wide: their kickout
+}
+// "Wrong team?" on the tag card (key \): the tag just made goes to the other team. It is taken out (with everything it
+// brought with it) and tagged again at the same moment for the other team, and the answers already given are given
+// again — except where it happened and who, which read differently for the other team.
+function crcWrongTeam(){
+  const L=crcLast, row=L&&EVENTS.find(e=>String(e._rowId)===String(L.rowId)), f=document.getElementById('codeFlash');
+  if(!crcOn()||!L||!row||!row._new||!row.team||undoStack.length<=L.undoLen){ if(f) f.textContent='“Wrong team?” works on the tag just made — change an older one in ✎ Edit.'; return; }
+  const old=crClone(row), to=crcOther(L.side);
+  crStepClose(); codeMode.pendingLink=null; codeMode.shotQual=null;
+  let guard=60; while(undoStack.length>L.undoLen&&guard-->0) undo();
+  crRedo=[]; if(typeof crUndoUI==='function') crUndoUI();
+  codeTag(L.base, {side:to, at:L.now});
+  const nid=crcLast&&crcLast.rowId, nrow=()=>EVENTS.find(e=>String(e._rowId)===String(nid));
+  let n=0;
+  while(codeMode.pendingLink&&String(codeMode.pendingLink.rowId)===String(nid)&&n++<6){
+    const pl=codeMode.pendingLink, vals=cohLabelValues(old, pl.link.group).filter(v=>pl.link.options.includes(v));
+    if(!vals.length) break;
+    if(pl.link.multi){ vals.forEach(v=>codeApplyOutcome(v)); break; }
+    codeApplyOutcome(vals[0]);
+  }
+  const r=nrow();
+  if(r) crQualKbGroups(r).forEach(g=>{ if(/location|area|third|zone/i.test(g.name)) return; const v=(old.labels||{})[g.name], now=nrow();
+    if(v&&now&&g.options.includes(v)&&!(now.labels||{})[g.name]&&codeMode.shotQual&&String(codeMode.shotQual.rowId)===String(nid)) codeShotQual(g.name, v); });
+  if(codeMode.shotQual) codeMode.shotQual.kb=0;
+  renderCodeLink();
+  if(f) f.textContent='⇄ moved to '+codeTeamName(to)+' — '+((nrow()||{}).code||'')+' @ '+fmt(L.now)+' · where it happened and the players are for you to give again';
+}
 function buildCodePanel(){
+  crcApply();
   crStepPrefSync(); crPARender();
   const home=GAME.homeTeam||'Home', away=GAME.awayTeam||'Away';
   crPeriodBtns();
@@ -4872,7 +5002,7 @@ function buildCodePanel(){
   codeEvtList=orderBases(bases);   // honour the coder's saved key assignments
   fillTplSelect();
   const hkOf=b=>{ const k=Object.keys(codeHotkeys).find(k2=>codeHotkeys[k2]===b); return k||null; };
-  document.getElementById('codeEvents').innerHTML=codeEvtList.map((b,i)=>{
+  document.getElementById('codeEvents').innerHTML=crcOn()?crcEventsHtml():codeEvtList.map((b,i)=>{
     const hk=hkOf(b);
     const chip=hk?`<span class="hk" title="Keyboard shortcut">${esc(hk===' '?'Space':hk)}</span>`:(i<9?`<span class="hk">${i+1}</span>`:'');
     return `<button class="cbtn evt${crRec[b]?' rec':''}${crLaneOk(b, codeMode.team)?'':' offlane'}" data-base="${esc(b)}" onclick="codeTag('${_cq(b)}',{otherTeam:event.shiftKey||event.altKey})">${crRec[b]?'⏺ ':''}${esc(b)}${isNeutralCode(b)?' <span class="hk" title="Team-neutral — saved with no team">Ⓝ</span>':''}${isDurCode(b)&&!crRec[b]?' <span class="hk">⏱</span>':''}${chip}<span class="hk" style="cursor:pointer;" title="Edit this event — rename, lead/lag, shortcut" onclick="event.stopPropagation();codeBtnEdit('${_cq(b)}')">✏</span></button>`;
@@ -4957,6 +5087,7 @@ function crFillInk(hex){
 }
 function crTeamColApply(){
   const panel=document.getElementById('codePanel'), chip=document.getElementById('codeTeamChip'); if(!panel) return;
+  if(crcOn()){ panel.classList.remove('crtc'); if(chip) chip.innerHTML=''; return; }   // Team cards: each card wears its own team's colours
   const TC=crTeamColours(), side=codeMode.team==='away'?'away':'home', me=TC[side];
   const edge=c=>window.cohTeamInk?cohTeamInk(c):c;   // an edge on the panel: the same hue, readable on this theme
   const {fill,ink}=crFillInk(me.pri), sec=me.sec||me.pri, heavy=TC.mode==='secondary';
@@ -6477,7 +6608,7 @@ function crReplaySync(){
   b.title=row?'Play the last tag again, then come back here (R) — Shift+click or Shift+R plays it at half speed':'Nothing tagged yet';
 }
 function codeTag(baseCode, opts){
-  if(crCollab.on){ const side=(opts&&opts.otherTeam)?(codeMode.team==='home'?'away':'home'):codeMode.team;
+  if(crCollab.on){ const side=(opts&&opts.side)||((opts&&opts.otherTeam)?(codeMode.team==='home'?'away':'home'):codeMode.team);
     if(!crLaneOk(baseCode, side)){ const k=baseCode+'|'+side, t=crCollab.warned[k];
       if(!t||Date.now()-t>4000){ crCollab.warned[k]=Date.now(); const f=document.getElementById('codeFlash'); if(f) f.textContent='👥 '+baseCode+' for '+codeTeamName(side)+' is outside your lane ('+crLaneText(crCollab.lane)+') — press again to tag it anyway.'; return; }
       delete crCollab.warned[k]; } }
@@ -6487,9 +6618,9 @@ function codeTag(baseCode, opts){
   if(codeMode.pendingLink) codeSkipLink(true);
   // Shift+click a button (or Alt+hotkey) = tag this ONE event for the other
   // team without switching the team selection.
-  const _tagSide=(opts&&opts.otherTeam)?(codeMode.team==='home'?'away':'home'):codeMode.team;
+  const _tagSide=(opts&&opts.side)||((opts&&opts.otherTeam)?(codeMode.team==='home'?'away':'home'):codeMode.team);   // side: a team's own card / key (Team cards)
   // Duration codes: first press starts recording, next press stops it.
-  if(isDurCode(baseCode)){ crDurToggle(baseCode); return; }
+  if(isDurCode(baseCode)){ crDurToggle(baseCode, (opts&&opts.side)||''); return; }   // Classic: the selected team, as before
   // A turnover ends the possession: any running TEAM POSSESSION / 65M ENTRY /
   // ATTACK recording stops at this moment (attributed to the selected team).
   if(/\bTOS?\b|TURNOVER/i.test(baseCode)){
@@ -6497,7 +6628,7 @@ function codeTag(baseCode, opts){
   }
   const teamName=isNeutralCode(baseCode)?'':codeTeamName(_tagSide);   // neutral: no team, either side
   const code=(teamName?teamName+' ':'')+crCodeAlias(baseCode);
-  const now=Math.max(0,Math.round(vNow()));
+  const now=(opts&&opts.at!=null)?opts.at:Math.max(0,Math.round(vNow()));   // at: "Wrong team?" tags again at the same moment
   if(YTP&&YTP.pauseVideo) YTP.pauseVideo();
   // Clip window: start lead-seconds before the tag (reaction pre-roll), end
   // lag-seconds after (follow-through). driveT anchors to the clip start so
@@ -6515,10 +6646,13 @@ function codeTag(baseCode, opts){
   // The chosen player is one of the TAGGING team's. A turnover tagged for the OTHER team (Option + key) is that team
   // losing the ball, so he is the player who WON it: saved under his own team's group ("Won by"), not as theirs.
   const _pWon=!!(codeMode.player&&teamName&&_tagSide!==codeMode.team&&typeof cohIsToRow==='function'&&cohIsToRow({code}));
-  if(codeMode.player) labels[crPG(_pWon?codeTeamName(codeMode.team):teamName)]=codeMode.player;
-  const tmpId='tmp-'+(++crTmpCounter);
+  // Team cards: the player who stays chosen is one of the LIT team's — a tag on the other team's card does not take him
+  // (except their turnover, which he won)
+  const _ply=(crcOn()&&teamName&&_tagSide!==codeMode.team&&!_pWon)?'':(codeMode.player||'');
+  if(_ply) labels[crPG(_pWon?codeTeamName(codeMode.team):teamName)]=_ply;
+  const tmpId='tmp-'+(++crTmpCounter), _u0=undoStack.length;
   const row={ id:'manual-'+Date.now(), start:clipStart, end:clipEnd, half:codeMode.period, code, team:teamName,
-              player:codeMode.player||'', outcome:'', subtype:'', category:catOf(code)||'Other',
+              player:_ply, outcome:'', subtype:'', category:catOf(code)||'Other',
               driveT:clipStart, labels, _manual:true, _rowId:tmpId, _new:true };
   if(_pWon) row.playerTeam=codeTeamName(codeMode.team);
   crKprAutoFill(row);                                              // a kickout: Kickout Taken By = the keeper in goal now
@@ -6535,7 +6669,7 @@ function codeTag(baseCode, opts){
   if(f){
     const det=Object.entries(labels).filter(([k])=>!/player labels$/i.test(k)).map(([,v])=>v);
     const win=(lead+lag>0)?'  ·  clip '+fmt(clipStart)+'–'+fmt(clipEnd):'';
-    f.textContent='✓ '+code+(codeMode.player?' · '+codeMode.player:'')+(det.length?' · '+det.join(', '):'')+' @ '+fmt(now)+win+(_tiNext?'  · Period → '+_tiNext+' (wrong? click the right period)':'')+'  — paused; press Space to resume';
+    f.textContent='✓ '+code+(_ply?' · '+_ply:'')+(det.length?' · '+det.join(', '):'')+' @ '+fmt(now)+win+(_tiNext?'  · Period → '+_tiNext+' (wrong? click the right period)':'')+'  — paused; press Space to resume';
   }
   // Event link: if this code has a follow-up outcome, prompt for it now.
   let link=crAutoLinkFor(code);
@@ -6548,14 +6682,16 @@ function codeTag(baseCode, opts){
   codeMode.shotQual=((window.cohesionGroupsFor&&cohesionGroupsFor(code).length)||crRoleBoxes(row).length)?{rowId:tmpId}:null;
   link=crToStepLink(code, link);                                   // a turnover: forced / unforced first, then the reason
   codeMode.pendingLink=link?{rowId:tmpId, link}:null;
+  crcLast={rowId:tmpId, base:baseCode, now, side:_tagSide, undoLen:_u0};
+  crcPossTag(row, _tagSide);                                       // Team cards: who has the ball now
   renderCodeLink();
   crStepArm(row);                                                  // the tag pop-up (📍 / 👕), after the outcome
 }
 
 // ── Duration recording (press to start, press again to stop) ──
-function crDurToggle(baseCode){
+function crDurToggle(baseCode, side){
   if(!crRec[baseCode]){
-    crRec[baseCode]={start:Math.max(0,Math.round(vNow())), team:codeMode.team};
+    crRec[baseCode]={start:Math.max(0,Math.round(vNow())), team:side||codeMode.team};
     const f=document.getElementById('codeFlash');
     if(f) f.textContent='⏺ '+baseCode+' recording — press again (or click the chip) to stop; ✕ cancels.';
   } else {
@@ -7316,8 +7452,22 @@ function renderCodeLink(){
   if(!box) return;
   const pl=codeMode.pendingLink;
   const sq=codeMode.shotQual&&EVENTS.find(e=>String(e._rowId)===String(codeMode.shotQual.rowId));
-  if(!pl&&!sq){ box.style.display='none'; box.innerHTML=''; return; }
+  // Team cards: the card of the tag just made stays up, with its answers, until the next tag replaces it
+  const C=crcOn(), lrow=C&&crcLast?EVENTS.find(e=>e._new&&String(e._rowId)===String(crcLast.rowId)):null;
+  if(!pl&&!sq&&!lrow){ box.removeAttribute('style'); box.style.display='none'; box.innerHTML=''; return; }
   let html='';
+  const hrow=C?(sq||(pl&&EVENTS.find(e=>String(e._rowId)===String(pl.rowId)))||lrow):null;
+  if(hrow){   // Team cards: a band in the tag's team colour, "Wrong team?", and what has been answered so far
+    const sd=hrow.team?crSideOf(hrow.team):'', mine=crcLast&&String(crcLast.rowId)===String(hrow._rowId), kbG0=sq?crQualKbGroups(sq):[], q=codeMode.shotQual||{};
+    box.setAttribute('style', sd?crcVars(sd):'');
+    html+=`<div class="crc-th"><b>${esc(hrow.code||'')}</b><span class="at">@ ${fmt(mine?crcLast.now:Math.round(hrow.driveT||0))}${hrow.team?'':' · no team'}</span>`
+      +(mine&&hrow.team&&hrow._new?`<button class="crc-wt" onclick="crcWrongTeam()" title="Move this tag to the other team (key \\)">Wrong team? → ${esc(codeTeamName(crcOther(sd)))} <span class="hk">\\</span></button>`:'')+`</div><div class="crc-tb">`;
+    const L=hrow.labels||{}, chips=[];
+    Object.keys(L).forEach(g=>{ if(cohIsPlayerGroup(g)||kbG0.some(k=>k.name===g)||!/outcome|type|reason|won by|source/i.test(g)) return;
+      const v=cohLabelValues(hrow, g).join(' + '); if(v) chips.push(`<span class="crc-chip"><small>${esc(g)}</small>${esc(v)}</span>`); });
+    kbG0.forEach((g,i)=>{ const v=L[g.name]||''; chips.push(`<span class="crc-chip kb${v?'':' todo'}${!pl&&(q.kb||0)===i&&!q.kbDone?' cur':''}" onclick="crcOpenRow(${i})" title="${v?'Click to change':'Click to answer'}">${v?`<small>${esc(g.name)}</small>${esc(v)}`:'＋ '+esc(g.name)}</span>`); });
+    if(chips.length) html+=`<div class="crc-chips">${chips.join('')}</div>`;
+  }
   if(pl){
     const mrow=pl.link.multi?EVENTS.find(e=>String(e._rowId)===String(pl.rowId)):null, mset=mrow?cohLabelValues(mrow, pl.link.group):[];
     const opts=pl.link.options.map((o,i)=>`<button class="cbtn mini${mset.includes(o)?' on':''}"${pl.link.multi?` data-opt="${esc(o)}"`:''} onclick="codeApplyOutcome('${_cq(o)}')">${esc(o)}${i<9?`<span class="hk">${i+1}</span>`:''}</button>`).join('');
@@ -7364,6 +7514,8 @@ function renderCodeLink(){
     });
     if(crIsSubCode(sq.code)) html+=`<div class="clblrow"><span class="clbl-g">Type</span>${crBloodHtml(cohIsBloodSubRow(sq), crReturnedOf(sq), 'code')}</div>`;
   }
+  if(hrow&&!pl&&(!sq||!crQualKbOn())) html+=`<div class="crc-done">✓ Saved${sq&&crQualKbGroups(sq).length?' — click an answer above to change it':''}. The next tag replaces this card.</div>`;
+  if(hrow) html+='</div>'; else box.removeAttribute('style');
   box.style.display='';
   box.innerHTML=html;
   crAssistWire(box);
@@ -7394,9 +7546,12 @@ function crQualKbPaint(){
   const on=crQualKbOn(), rows=[...box.querySelectorAll('.clblrow.kbrow')];
   const i=Math.max(0,Math.min(rows.length-1,(codeMode.shotQual&&codeMode.shotQual.kb)||0));
   box.classList.toggle('kbon', on);
-  rows.forEach((r,j)=>r.classList.toggle('kbsel', on&&j===i));
+  rows.forEach((r,j)=>{ r.classList.toggle('kbsel', on&&j===i); r.classList.toggle('crc-open', !on&&!!codeMode.shotQual&&codeMode.shotQual.open===j); });
+  box.querySelectorAll('.crc-chip.kb').forEach((c,j)=>c.classList.toggle('cur', on?j===i:(!!codeMode.shotQual&&codeMode.shotQual.open===j)));
   if(on&&rows[i]&&rows[i].scrollIntoView&&document.body.classList.contains('crfit')) rows[i].scrollIntoView({block:'nearest'});
 }
+// Team cards: a click on a chip of the tag card opens that question (again)
+function crcOpenRow(i){ const q=codeMode.shotQual; if(!q) return; q.kb=i; q.kbDone=false; q.open=i; crQualKbPaint(); }
 function crQualKbDone(){
   const q=codeMode.shotQual; if(!q||q.kbDone) return;
   q.kbDone=true; crQualKbPaint(); crPanelShowEvents();
@@ -7457,6 +7612,7 @@ function codeShotQual(group,value){
     if(codePitch&&codePitch.rowId===sq._rowId){ const dot=document.getElementById('cpDot'); if(dot&&sq.y!=null) dot.setAttribute('cy',sq.y*0.75); }
     renderList();
   }
+  if(codePitchKind(sq.code)==='ko') crcPossOutcome(sq, value);   // Team cards: a kickout's winner, when a label of its card says it
   crBackup(); crUpdatePending(); renderCodeLink();
 }
 // The shooter of the shot just tagged (Code mode's "Shooter" box): the row's player and his "<TEAM> Player Labels"
@@ -7675,6 +7831,7 @@ function codeApplyOutcome(value){
     crScoreSourceSweep(row);                    // scoring shot fills covering SCORE SOURCEs
     crScoreSourceAutoScore(row);                // SCORE SOURCE answered after its shot
     crSrcStepCode(row, prev);                   // the shot's source label ↔ its source row
+    crcPossOutcome(row, value);                 // Team cards: a score, a wide, a kickout won, a throw-in won move the ball
     crBackup(); crUpdatePending(); renderList();
     const f=document.getElementById('codeFlash');
     if(f) f.textContent='✓ '+(row.code||'')+' → '+value+crAutoSrcNote+'  — paused; press Space to resume';
@@ -7760,10 +7917,18 @@ document.addEventListener('keydown', e=>{
 // The key a hotkey press means. With Option/Alt held a Mac sends a different character (Option+T is "†", Option+1 is "¡"),
 // so the letter / digit is read from the physical key instead — otherwise Option + a hotkey never matched anything.
 function codeKeyOf(e){
-  if(e.altKey){ const c=String(e.code||''); if(/^Key[A-Z]$/.test(c)) return c.slice(3).toLowerCase(); if(/^Digit\d$/.test(c)) return c.slice(5); }
+  // Team cards: Shift + a key is that key for the right-hand team (unless the Shift-ed key is a shortcut of its own)
+  if(e.altKey||(crcOn()&&e.shiftKey&&codeHotkeys[e.key]===undefined)){ const c=String(e.code||''); if(/^Key[A-Z]$/.test(c)) return c.slice(3).toLowerCase(); if(/^Digit\d$/.test(c)) return c.slice(5); }
   return e.key;
 }
 function codeHotkeyBase(e){ const k=codeKeyOf(e); return codeHotkeys[k]||(e.altKey&&k.length===1?codeHotkeys[k.toUpperCase()]:undefined); }
+// a key that tags: Team cards — plain = the left-hand (home) team, Shift = the right-hand team, Option swaps;
+// Classic — the selected team, Option = the other one
+function codeKeyTag(base, e){
+  if(!crcOn()) return codeTag(base,{otherTeam:e.altKey});
+  let side=e.shiftKey?'away':'home'; if(e.altKey) side=crcOther(side);
+  codeTagSide(base, side);
+}
 // Hotkeys (Code mode only): Space = play/pause, 1–9 = tag that event button.
 document.addEventListener('keydown', e=>{
   if(!codeMode.on) return;
@@ -7771,6 +7936,7 @@ document.addEventListener('keydown', e=>{
   if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA') return;
   // ] or Cmd/Ctrl+] = switch tagging team (works mid-prompt too)
   if(e.key===']'){ e.preventDefault(); e.stopPropagation(); codeSwitchTeam(); return; }
+  if(crcOn()&&e.key==='\\'&&codeHotkeys['\\']===undefined&&!e.ctrlKey&&!e.metaKey){ e.preventDefault(); if(!e.repeat) crcWrongTeam(); return; }   // Wrong team?
   if(crQualKbKey(e)) return;                       // the card after a tag: 1–9 / ↑ ↓ / Tab / Enter (crQualKbKey)
   if(e.code==='Space'){ e.preventDefault(); vtoggle(); return; }
   if(e.key==='r'||e.key==='R'){ e.preventDefault(); if(!e.repeat) crReplayLast(e.shiftKey); return; }   // works mid-prompt: watch it again before answering
@@ -7782,13 +7948,13 @@ document.addEventListener('keydown', e=>{
     // a LETTER hotkey mid-prompt behaves like tapping its button: skip the
     // prompt and tag the next event (digits stay reserved for the options)
     const hb2=codeHotkeyBase(e);
-    if(hb2&&codeEvtList.includes(hb2)&&!e.ctrlKey&&!e.metaKey){ e.preventDefault(); codeTag(hb2,{otherTeam:e.altKey}); return; }
+    if(hb2&&codeEvtList.includes(hb2)&&!e.ctrlKey&&!e.metaKey){ e.preventDefault(); codeKeyTag(hb2, e); return; }
     return;
   }
   const hkBase=codeHotkeyBase(e);
-  if(hkBase&&codeEvtList.includes(hkBase)&&!e.ctrlKey&&!e.metaKey){ e.preventDefault(); codeTag(hkBase,{otherTeam:e.altKey}); return; }
+  if(hkBase&&codeEvtList.includes(hkBase)&&!e.ctrlKey&&!e.metaKey){ e.preventDefault(); codeKeyTag(hkBase, e); return; }
   const dk=codeKeyOf(e);
-  if(dk>='1'&&dk<='9'&&!e.ctrlKey&&!e.metaKey){ const i=+dk-1; if(codeEvtList[i]){ e.preventDefault(); codeTag(codeEvtList[i],{otherTeam:e.altKey}); } }
+  if(dk>='1'&&dk<='9'&&!e.ctrlKey&&!e.metaKey){ const i=+dk-1; if(codeEvtList[i]){ e.preventDefault(); codeKeyTag(codeEvtList[i], e); } }
 });
 
 // ── Find & Replace (Cmd/Ctrl+F — Sportscode-style) ────────────
