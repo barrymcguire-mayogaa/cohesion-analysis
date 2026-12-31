@@ -119,6 +119,7 @@ body.crfit .list,body.crfit .list.tlon{flex:1;min-height:0;max-height:none;}
 body.crfit .crmx{flex:1;min-height:0;}
 body.crfit .editcol{position:static;height:100%;max-height:none;min-height:0;overflow-y:auto;}
 /* label rows on the card after a tag: one row highlighted, number keys pick in it (crQualKbKey) */
+.crang-k{margin-left:5px;font:700 9px 'Barlow Condensed',sans-serif;letter-spacing:.3px;opacity:.6;}
 .clblrow.kbrow{padding:3px 6px;margin-left:-6px;margin-right:-6px;border-radius:8px;}
 .clblrow .kbn{display:none;}
 .codelink .kbhint{display:none;font:600 10.5px 'Barlow',sans-serif;color:var(--t3);margin:0 0 6px;}
@@ -1337,10 +1338,18 @@ function buildAngleBtns(){
   const A=crAngles().filter(a=>a&&a.youtubeId);
   if(GAME._local||A.length<2){ grp.innerHTML=''; grp.style.display='none'; return; }
   grp.style.display='flex';
-  grp.innerHTML=A.map((a,i)=>`<div class="crsz${i===crAngleIdx?' on':''}" onclick="crSwitchAngle(${i})" title="Switch camera — your position is kept">${esc(a.label||('Cam '+(i+1)))}</div>`).join('')+crAABtnHtml();
+  grp.innerHTML=A.map((a,i)=>`<div class="crsz${i===crAngleIdx?' on':''}" onclick="crSwitchAngle(${i})" title="Switch camera — your position is kept${i<9?' (key F'+(i+1)+')':''}">${esc(a.label||('Cam '+(i+1)))}${i<9?`<span class="crang-k">F${i+1}</span>`:''}</div>`).join('')+crAABtnHtml();
   if(!grp._aa){ grp._aa=true; grp.addEventListener('click', crAAGrpClick); }   // "Align this angle" (admins, 2+ angles)
   if(crAA.open){ crAA.prop=null; crAARender(); }                               // the panel follows the camera being watched
 }
+// F1–F9 switch camera angle (Barry, 31 Dec 2026: no mouse back and forth). Works in both modes and while a box has
+// the cursor (an F-key types nothing); only when the game has that angle — otherwise the key is left alone.
+window.addEventListener('keydown', e=>{
+  const m=/^F([1-9])$/.exec(String(e.key||'')); if(!m||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey) return;
+  if(typeof GAME==='undefined'||!GAME||GAME._local) return;
+  const A=crAngles().filter(a=>a&&a.youtubeId), i=+m[1]-1; if(A.length<2||!A[i]) return;
+  e.preventDefault(); e.stopPropagation(); if(!e.repeat) crSwitchAngle(i);
+}, true);
 function crSwitchAngle(i){
   const A=crAngles();
   if(i===crAngleIdx||!A[i]||!A[i].youtubeId) return;
