@@ -3872,6 +3872,9 @@ function crPanelRole(e){
 function crDraftRoleAdd(role, v){
   const e=EVENTS.find(x=>x._rowId===activeId); if(!e||!draft||!v) return;
   const T=crRoleTeam(crDraftRoleEv(e), role); if(!T) return;
+  // never the same name twice in one role: a pick from the list commits, and so does the box losing the cursor
+  // straight after (Barry's recording, 31 Dec 2026: two "Won by" rows with one name)
+  if(draft.players.some(r=>String(cohPlayerGroupTeam(r.g, GAME)||e.team||'').toUpperCase()===T&&crNameKey(r.v)===crNameKey(v))) return;
   if(T===String(e.team||'').toUpperCase()){
     if(draft.pIdx>=0){ if(draft.player) draft.players[draft.pIdx].v=draft.player; else draft.players.splice(draft.pIdx,1); }
     else if(draft.player) draft.players.push({g:crPG(String(e.playerTeam||e.team||'')), v:draft.player});
