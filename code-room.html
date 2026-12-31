@@ -4441,6 +4441,10 @@ function setCodeDur(code,on){ on=!!on; if(on===CR_DUR_BASES.has(code)) delete co
 // and a deadball can carry different lead/lag times. Blank = the global window.
 let codeClipPref={};
 try{ const s=JSON.parse(localStorage.getItem('cr_codeClip')||'null'); if(s&&typeof s==='object') codeClipPref=s; }catch(_){}
+// A code's own clip window. TOs start at 3 s lead / 3 s lag (Barry, 31 Dec 2026) until its button is given its own
+// times; blanking both in the button editor stores {} = "use the global Lead / Lag".
+const CR_CLIP_DEF={TOS:{lead:3, lag:3}};
+function crClipFor(base){ return codeClipPref[base]||CR_CLIP_DEF[String(base||'').toUpperCase()]||{}; }
 function saveCodeClip(){ try{ localStorage.setItem('cr_codeClip', JSON.stringify(codeClipPref)); }catch(_){} }
 // Custom keyboard shortcuts: {key:base} — numbers, letters, and Shift+letter
 // ('k' vs 'K') are distinct keys. Saved across games; stored in templates.
@@ -4687,7 +4691,7 @@ async function crRenameFullCode(oldFull){
 let _cbeCapture=null;
 function codeBtnEdit(base){
   document.querySelectorAll('#cbeOv').forEach(x=>x.remove());
-  const clip=codeClipPref[base]||{};
+  const clip=crClipFor(base);
   const hk=Object.keys(codeHotkeys).find(k=>codeHotkeys[k]===base)||'';
   const ov=document.createElement('div');
   ov.id='cbeOv';
@@ -4736,7 +4740,7 @@ function cbeSave(base){
   const leadV=document.getElementById('cbeLead').value, lagV=document.getElementById('cbeLag').value;
   let target=base;
   if(nm&&nm!==base){ if(codeRenameBase(base,nm)) target=nm; }
-  if(leadV===''&&lagV===''){ delete codeClipPref[target]; }
+  if(leadV===''&&lagV===''){ if(CR_CLIP_DEF[String(target||'').toUpperCase()]) codeClipPref[target]={}; else delete codeClipPref[target]; }
   else codeClipPref[target]={ ...(leadV!==''?{lead:Math.max(0,+leadV||0)}:{}), ...(lagV!==''?{lag:Math.max(0,+lagV||0)}:{}) };
   saveCodeClip();
   Object.keys(codeHotkeys).forEach(k=>{ if(codeHotkeys[k]===target) delete codeHotkeys[k]; });
@@ -6498,7 +6502,7 @@ function codeTag(baseCode, opts){
   // Clip window: start lead-seconds before the tag (reaction pre-roll), end
   // lag-seconds after (follow-through). driveT anchors to the clip start so
   // review/seek and XML export both begin at the pre-roll point.
-  const _ov=codeClipPref[baseCode]||{};
+  const _ov=crClipFor(baseCode);
   const lead=(_ov.lead!=null?_ov.lead:codeMode.lead)||0, lag=(_ov.lag!=null?_ov.lag:codeMode.lag)||0;
   const clipStart=Math.max(0, now-lead), clipEnd=now+lag;
   const _tiNext=crTiNextPeriod(code, clipStart);   // a throw-in a full period on starts the next period (2nd half, ET1, ET2)
