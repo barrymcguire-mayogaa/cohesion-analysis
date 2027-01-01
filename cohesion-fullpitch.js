@@ -56,6 +56,17 @@
   function read(e){ var k=kindOf(e), L=(e&&e.labels)||{}, K=k?keys(L, k):null; if(!K) return null; var x=parseFloat(L[K[0]]), y=parseFloat(L[K[1]]); return isFinite(x)&&isFinite(y)?{x:cl(x), y:cl(y)}:null; }
   function write(labels, kind, x, y, away, resolve){ var K=keys(labels, kind), b=kind==='to'?'TOs':'Source', s=away?'_away':'', g=resolve||function(n){ return n; };
     if(!K) K=[g('X-'+b+s), g('Y-'+b+s)]; labels[K[0]]=String(r1(cl(x))); labels[K[1]]=String(r1(cl(y))); return K; }
+  // ── THE 40 m ARC TO THE END LINE (2027 trial, Barry 1 Jan 2027) ──
+  // For the 2027 pre-season competitions and the start of the League the two-point arc runs on to the END LINE instead of
+  // stopping at the 20 m line. It is a TRIAL: it may be dropped. So it is ONE rule, by the game's date, that every pitch
+  // drawing asks: a game dated ARC_EXT.from or later (and, once the trial ends, no later than ARC_EXT.to) is drawn with
+  // the longer arc; every other game keeps the arc it was played with. To END the trial: set `to` to its last day.
+  // A game with no date is read as played today. ONLY THE LINES CHANGE: a stored spot is not moved, the two-point test
+  // was already "more than 40 m from the middle of the goal line", and the kickout rule (and its chart's zones) is as it was.
+  var ARC_EXT={from:'2027-01-01', to:''};
+  function arcExt(date){ var d=String(date==null?'':date).slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){ var n=new Date(), z=function(v){ return (v<10?'0':'')+v; }; d=n.getFullYear()+'-'+z(n.getMonth()+1)+'-'+z(n.getDate()); }
+    return d>=ARC_EXT.from&&(!ARC_EXT.to||d<=ARC_EXT.to); }
   function art(o){ o=o||{}; var W='rgba(255,255,255,.92)', f=function(n){ return (+n).toFixed(2); }, c=WID/2, s='';
     for(var i=0;i<10;i++) s+='<rect x="'+f(i*LEN/10)+'" y="0" width="'+f(LEN/10)+'" height="'+WID+'" fill="'+(i%2?'#2e7a24':'#35862a')+'"/>';
     if(o.thirds) s+='<rect x="0" y="0" width="45" height="'+WID+'" fill="#000" fill-opacity=".10"/><rect x="'+(LEN-45)+'" y="0" width="45" height="'+WID+'" fill="#fff" fill-opacity=".07"/>';
@@ -67,7 +78,7 @@
         +'<rect x="'+bx(13)+'" y="'+f(c-9.5)+'" width="13" height="19" fill="none" stroke="'+W+'" stroke-width=".5"/>'
         +'<circle cx="'+x(11)+'" cy="'+c+'" r=".5" fill="'+W+'"/>'
         +'<path d="M '+x(20)+' '+f(c-13)+' A 13 13 0 0 '+(e?0:1)+' '+x(20)+' '+f(c+13)+'" fill="none" stroke="'+W+'" stroke-width=".5"/>';
-      var h=Math.sqrt(40*40-20*20); if(h<=c) s+='<path d="M '+x(20)+' '+f(c-h)+' A 40 40 0 0 '+(e?0:1)+' '+x(20)+' '+f(c+h)+'" fill="none" stroke="'+W+'" stroke-width=".6"/>';
+      var a0=o.ext?0:20, h=Math.sqrt(40*40-a0*a0); if(h<=c) s+='<path d="M '+x(a0)+' '+f(c-h)+' A 40 40 0 0 '+(e?0:1)+' '+x(a0)+' '+f(c+h)+'" fill="none" stroke="'+W+'" stroke-width=".6"/>';   // 40 m arc: from the 20 m line, or (o.ext, the 2027 trial) from the end line
       s+='<line x1="'+gx+'" y1="'+f(c-3.25)+'" x2="'+gx+'" y2="'+f(c+3.25)+'" stroke="#fff" stroke-width="1.6"/>'; });
     return s; }
   // ── a kickout source: the kickout's landing ──
@@ -129,7 +140,7 @@
   // the kickout chart's stored pair (canonical: X as the chart is seen, Y = % of 137 m from the kicking goal) ⇄ the kicker's full-pitch frame
   function koFull(px, py){ return {x:r1(cl(100-px)), y:r1(cl(py*1.37/LEN*100))}; }
   function koChart(p){ return {x:r1(cl(100-p.x)), y:r1(cl(p.y*LEN/137))}; }
-  var api={koLanding:landing, koFull:koFull, koChart:koChart, koSrc:koSrc, toSrc:toSrc, srcSpot:srcSpot, LEN:LEN, WID:WID, L45:L45, F45:F45, art:art, thirdOf:thirdOf, fromScreen:fromScreen, toScreen:toScreen, kindOf:kindOf, read:read, write:write, metres:function(y){ return Math.round(cl(y)*LEN/100); }};
+  var api={arcExt:arcExt, ARC_EXT:ARC_EXT, koLanding:landing, koFull:koFull, koChart:koChart, koSrc:koSrc, toSrc:toSrc, srcSpot:srcSpot, LEN:LEN, WID:WID, L45:L45, F45:F45, art:art, thirdOf:thirdOf, fromScreen:fromScreen, toScreen:toScreen, kindOf:kindOf, read:read, write:write, metres:function(y){ return Math.round(cl(y)*LEN/100); }};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   root.cohFullPitch=api;
 })(typeof window!=='undefined'?window:globalThis);
