@@ -47,7 +47,13 @@ header{height:54px;background:var(--panel);border-bottom:1px solid var(--border)
 .drop .row:hover{background:var(--hover);}
 
 /* editor */
-.grid{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:14px;align-items:start;}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 10px var(--crw,400px);gap:14px 2px;align-items:start;}
+/* the bar between the video column and the side panel: drag left / right to give the panel more or less room (kept on
+   this device); double-click = back to 400 px */
+.crcolh{align-self:stretch;min-height:120px;border-radius:6px;cursor:ew-resize;display:flex;align-items:center;justify-content:center;touch-action:none;}
+.crcolh::before{content:'';width:3px;height:34px;border-radius:2px;background:var(--t3);}
+.crcolh:hover,.crcolh.act{background:var(--card);}
+.crcolh:hover::before,.crcolh.act::before{background:var(--accent);}
 .vwrap{background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden;position:relative;}
 .editcol{position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow-y:auto;overscroll-behavior:contain;}
 @media(max-width:900px){.editcol{max-height:none;overflow-y:visible;}}
@@ -357,7 +363,7 @@ iframe#netlify-identity-widget{display:none !important;pointer-events:none !impo
 .load-st{text-align:center;padding:60px;color:var(--t3);}
 .spin{width:30px;height:30px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;margin:0 auto 12px;}
 @keyframes spin{to{transform:rotate(360deg);}}
-@media(max-width:900px){.grid{grid-template-columns:1fr;}.editcol{position:static;}.list{max-height:60vh;}}
+@media(max-width:900px){.grid{grid-template-columns:1fr;}.crcolh{display:none;}.editcol{position:static;}.list{max-height:60vh;}}
 /* Find & Replace (Cmd/Ctrl+F) */
 .crfr{position:fixed;top:64px;right:16px;z-index:10004;width:360px;max-width:calc(100vw - 32px);background:var(--panel);color:var(--t1);border:1px solid var(--border);border-radius:12px;box-shadow:0 10px 30px var(--shadow);padding:10px 12px 8px;font-family:'Barlow',sans-serif;}
 .crfr-h{display:flex;align-items:center;gap:8px;font:800 13px 'Barlow Condensed',sans-serif;letter-spacing:1px;margin-bottom:8px;}
@@ -847,6 +853,7 @@ body.crfit .crsv{flex:1;min-height:0;}
         </div>
       </div>
 
+      <div class="crcolh" id="crcolh" title="Drag left or right to resize the side panel — double-click for its usual width"></div>
       <div class="editcol">
         <div class="epanel" id="addPanel" style="display:none;">
           <div class="ep-code">Add event</div>
@@ -1132,7 +1139,7 @@ async function lvOpenSession(){
 const CR_HS=[340,480,620,760];
 // Fit to screen: the page is the window's height and never scrolls (CSS body.crfit) while a game is open on a window
 // at least 901 wide and 700 tall; below that the page scrolls as before.
-const CR_LIST_MIN=190;   // fit mode: the least height the List / Timeline box keeps under the video
+const CR_LIST_MIN=120;   // fit mode: the least height the List / Timeline box keeps under the video
 function crFitUpdate(){
   const ed=document.getElementById('editor');
   const on=!!(ed&&ed.style.display!=='none'&&window.innerWidth>900&&window.innerHeight>=700);
@@ -1176,6 +1183,30 @@ function crSetH(px, skipSave){
   // only the SIZE buttons (data-crh = their height): the camera-angle buttons share the .crsz look and keep their own highlight
   document.querySelectorAll('.crsz[data-crh]').forEach(b=>b.classList.toggle('on', +b.dataset.crh===want));
 }
+// the side panel's width: 400 px unless dragged (the bar between the columns); kept on this device. Never so wide that
+// the video column is left with under 420 px, never under 320 px.
+function crSideW(px, save){
+  const g=document.querySelector('#editor .grid'); if(!g) return;
+  if(!px){ g.style.removeProperty('--crw'); if(save){ try{ localStorage.removeItem('cr_sideW'); }catch(_){} } return; }
+  const max=Math.max(320, g.clientWidth-420-14);
+  px=Math.round(Math.max(320, Math.min(max, px)));
+  g.style.setProperty('--crw', px+'px');
+  if(save){ try{ localStorage.setItem('cr_sideW', px); }catch(_){} }
+}
+function crSideInit(){
+  const h=document.getElementById('crcolh'), col=document.querySelector('.editcol'); if(!h||!col) return;
+  let s=0; try{ s=+localStorage.getItem('cr_sideW')||0; }catch(_){}
+  if(s) crSideW(s, false);
+  if(h._init) return; h._init=true;
+  let drag=false, sx=0, sw=0;
+  const refit=()=>{ try{ window.dispatchEvent(new Event('resize')); }catch(_){} };
+  h.addEventListener('pointerdown',e=>{ drag=true; sx=e.clientX; sw=col.offsetWidth; h.classList.add('act'); const v=document.getElementById('vid'); if(v) v.style.pointerEvents='none'; document.body.style.userSelect='none'; document.body.style.webkitUserSelect='none'; e.preventDefault(); });
+  window.addEventListener('pointermove',e=>{ if(!drag) return; crSideW(sw-(e.clientX-sx), false); });
+  const up=()=>{ if(!drag) return; drag=false; h.classList.remove('act'); const v=document.getElementById('vid'); if(v) v.style.pointerEvents=''; document.body.style.userSelect=''; document.body.style.webkitUserSelect=''; crSideW(col.offsetWidth, true); refit(); };
+  window.addEventListener('pointerup',up); window.addEventListener('pointercancel',up);
+  h.addEventListener('dblclick',()=>{ crSideW(0, true); refit(); });
+  window.addEventListener('resize',()=>{ let w=0; try{ w=+localStorage.getItem('cr_sideW')||0; }catch(_){} if(w&&!drag) crSideW(w, false); });
+}
 function initVH(){
   const vid=document.getElementById('vid'), h=document.getElementById('crdh');
   if(!vid) return;
@@ -1193,6 +1224,7 @@ function initVH(){
     const col=document.getElementById('vwrap').parentElement;   // fixed by the window in fit mode, so this never loops
     if(window.ResizeObserver&&col) new ResizeObserver(()=>{ if(document.body.classList.contains('crfit')) soon(); }).observe(col);
   }
+  crSideInit();
   if(h && !h._init){ h._init=true;
     let drag=false, sy=0, sh=0;
     h.addEventListener('pointerdown',e=>{ drag=true; sy=e.clientY; sh=vid.offsetHeight; h.classList.add('act'); vid.style.pointerEvents='none'; document.body.style.userSelect='none'; e.preventDefault(); });
