@@ -240,8 +240,12 @@
       else { const L=e.labels||{}, ks=Object.keys(L); for(const k of ks){ const mk=/^x([-_ ].*)$/i.exec(k); if(!mk) continue; const yk=ks.find(k2=>/^y/i.test(k2)&&k2.slice(1).toLowerCase()===mk[1].toLowerCase()); if(!yk) continue;
           const a=parseFloat(L[k]), b=parseFloat(L[yk]); if(isFinite(a)&&isFinite(b)){ x=a; y=b; if(opts.conv==='sportscode_rot'){ x=100-b; y=100-a; } break; } } }
       if(x==null||!isFinite(x)||!isFinite(y)) return null; return {x:Math.max(0,Math.min(100,x)), y:Math.max(0,Math.min(100,y))}; };
+    // THE 40 m ARC TO THE END LINE (2027 trial — cohesion-fullpitch.js cohFullPitch.arcExt, by the game's date; no date = today):
+    // a shot 40 m or more from the goal is in the two-point area even inside the 20 m line (the strips by each touchline).
+    const FPx=(typeof window!=='undefined'&&window.cohFullPitch)||(typeof cohFullPitch!=='undefined'?cohFullPitch:null);
+    const ARC_EXT=opts.arcExt!=null?!!opts.arcExt:!!(FPx&&FPx.arcExt&&FPx.arcExt(meta&&meta.date));
     const shotList=S.filter(isShot).map(e=>{ const o=outc(e)||'NOT GIVEN', p=pts(e), xy=xyOf(e), db=/DEADBALL/.test(base(e)); let depth=null, dist=null, area=null;
-      if(xy){ depth=Math.max(0,depthOf(xy.y)); const lat=(xy.x-50)*0.878; dist=Math.sqrt(lat*lat+depth*depth); area=depth<20?'in20':dist<40?'mid':'arc'; }
+      if(xy){ depth=Math.max(0,depthOf(xy.y)); const lat=(xy.x-50)*0.878; dist=Math.sqrt(lat*lat+depth*depth); area=(ARC_EXT&&dist>=40)?'arc':depth<20?'in20':dist<40?'mid':'arc'; }
       return {id:e.id, team:tm(e), ours:tm(e)===OUR, half:e.half, clock:clock(e), at:(HT[e.half]||'')+' '+mm(clock(e)), outcome:o, pts:p, scored:p>0, deadball:db, dbType:lab(e,'Deadball Shot Type'),
         attempt:lab(e,'Shot Attempts'), player:e.player||'', x:xy?xy.x:null, y:xy?xy.y:null, dist:dist==null?null:Math.round(dist), area:area}; });
     // ── 🥅 THE KICKOUTS MAP: every kickout once — who took it, kept or lost, how (clean / break / free / sideline), its

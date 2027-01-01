@@ -175,6 +175,8 @@ html[data-skin="bright"] .foot{color:#aaa}html[data-skin="bright"] .foot b{color
 <script src="cohesion-coachsheets.js"></script>
 <script src="cohesion-usage.js"></script>
 <script>
+// THE 40 m ARC TO THE END LINE (2027 trial): the game's date decides (cohesion-fullpitch.js cohFullPitch.arcExt) — the maps' arc and the shot areas.
+function arcExtNow(){ return !!(window.cohFullPitch&&cohFullPitch.arcExt&&cohFullPitch.arcExt(typeof GAME!=='undefined'&&GAME?GAME.date:'')); }
 // COHESION — the coaches' dashboard for a STORED game (stage 1: the splits page). The numbers come from cohesion-coach.js —
 // the same engine the live session will use — so this page is also how the engine is checked against a known game.
 // LIVE: during a 📡 Live session the lead analyst's Mac serves this same page to a device on its network (its own script,
@@ -228,7 +230,7 @@ function renderShoot(m, usName, themName){
   const outT='<table class="st" data-t="outcomes">'+head+'<tr><td class="l">SHOTS</td>'+td(us.length)+td(them.length)+'</tr><tr><td class="l">SCORES</td>'+td(sc(us))+td(sc(them))+'</tr><tr><td class="l">EFFICIENCY</td>'+td(eff(us))+td(eff(them))+'</tr><tr><td class="l">POINTS</td>'+td(ptsOf(us))+td(ptsOf(them))+'</tr>'
     +keys.map(k=>'<tr data-o="'+esc(k)+'"><td class="l">'+sw(k,false)+esc(M.nameOf(k).toUpperCase())+'</td>'+td(cnt(us,s=>M.keyOf(s.outcome)===k))+td(cnt(them,s=>M.keyOf(s.outcome)===k))+'</tr>').join('')+'</table>';
   const cell=L=>L.length?sc(L)+'/'+L.length+' · '+eff(L):'–';
-  const AREAS=[['in20','INSIDE THE 20 M LINE'],['mid','20 M LINE TO THE ARC'],['arc','BEYOND THE ARC (2-PT AREA)']];
+  const AREAS=[['in20',arcExtNow()?'INSIDE THE 20 M LINE AND THE ARC':'INSIDE THE 20 M LINE'],['mid','20 M LINE TO THE ARC'],['arc','BEYOND THE ARC (2-PT AREA)']];
   const areaT='<table class="st" data-t="areas">'+head+AREAS.map(a=>'<tr data-a="'+a[0]+'"><td class="l">'+a[1]+'</td>'+td(cell(us.filter(s=>s.area===a[0])))+td(cell(them.filter(s=>s.area===a[0])))+'</tr>').join('')
     +((cnt(us,s=>!s.area)+cnt(them,s=>!s.area))?'<tr data-a="none"><td class="l">NO LOCATION TAGGED</td>'+td(cell(us.filter(s=>!s.area)))+td(cell(them.filter(s=>!s.area)))+'</tr>':'')+'</table>';
   const typeT='<table class="st" data-t="types">'+head+'<tr data-y="open"><td class="l">'+sw('1 POINT',false)+'OPEN PLAY</td>'+td(cell(us.filter(s=>!s.deadball)))+td(cell(them.filter(s=>!s.deadball)))+'</tr><tr data-y="dead"><td class="l">'+sw('1 POINT',true)+'DEAD BALL</td>'+td(cell(us.filter(s=>s.deadball)))+td(cell(them.filter(s=>s.deadball)))+'</tr></table>';
@@ -241,7 +243,7 @@ function renderShoot(m, usName, themName){
   const ring=SH.team==='both'?(s=>s.ours?'#0b3d91':'#111'):null;
   document.getElementById('pShoot').innerHTML='<div class="sbar"><span class="lbl">TEAM</span><div class="seg" id="shTeam">'+tb('us',U)+tb('them',T)+tb('both','BOTH')+'</div><span class="lbl" style="margin-left:14px">PERIOD</span><div class="seg" id="shSplit">'+chips+'</div>'
       +'<span class="lbl" style="margin-left:auto;color:var(--t3);letter-spacing:.5px;text-transform:none;font:600 11.5px Barlow">'+located.length+' shot'+(located.length===1?'':'s')+' on the pitch · goal at the top · ● open play ■ dead ball'+(SH.team==='both'?' · blue outline = '+esc(usName)+', black = '+esc(themName):'')+'</span></div>'
-    +'<div class="sgrid"><div class="spitch">'+M.shotSvg(located, {ring:ring})+(noLoc?'<div class="none" id="shNoLoc">'+noLoc+' shot'+(noLoc===1?'':'s')+' with no location tagged (counted on the right, not drawn)</div>':'')+'</div>'
+    +'<div class="sgrid"><div class="spitch">'+M.shotSvg(located, {ring:ring, ext:arcExtNow()})+(noLoc?'<div class="none" id="shNoLoc">'+noLoc+' shot'+(noLoc===1?'':'s')+' with no location tagged (counted on the right, not drawn)</div>':'')+'</div>'
     +'<div class="sside"><div class="box" data-box="sh-outcomes"><div class="bt">Outcomes · '+esc(R?R.label+(R.range?' ('+R.range+' min)':''):'whole game')+'</div>'+outT+'</div>'
     +'<div class="box" data-box="sh-areas"><div class="bt">By area of the pitch · scores / shots · efficiency</div>'+areaT+'</div>'
     +'<div class="box" data-box="sh-types"><div class="bt">Open play v dead ball · scores / shots · efficiency</div>'+typeT+'</div>'
@@ -297,7 +299,7 @@ function renderKo(m, usName, themName){
   const ring=KO.team==='both'?(k=>k.ours?'#0b3d91':'#111'):null;
   document.getElementById('pKo').innerHTML='<div class="sbar"><span class="lbl">KICKOUTS</span><div class="seg" id="koTeam">'+tb('us',U)+tb('them',T)+tb('both','BOTH')+'</div><span class="lbl" style="margin-left:14px">PERIOD</span><div class="seg" id="koSplit">'+chips+'</div>'
       +'<span class="lbl" style="margin-left:auto;color:var(--t3);letter-spacing:.5px;text-transform:none;font:600 11.5px Barlow">'+located.length+' kickout'+(located.length===1?'':'s')+' on the pitch · kicking goal at the top<span class="kdot" style="background:'+M.KO_WON+'"></span>kept<span class="kdot" style="background:'+M.KO_LOST+'"></span>lost'+(KO.team==='both'?' · blue outline = '+esc(usName)+', black = '+esc(themName):'')+'</span></div>'
-    +'<div class="sgrid kgrid"><div class="spitch">'+M.koSvg(located, {ring:ring})+(noLoc?'<div class="none" id="koNoLoc">'+noLoc+' kickout'+(noLoc===1?'':'s')+' with no location tagged (counted on the right, not drawn)</div>':'')+'</div>'
+    +'<div class="sgrid kgrid"><div class="spitch">'+M.koSvg(located, {ring:ring, ext:arcExtNow()})+(noLoc?'<div class="none" id="koNoLoc">'+noLoc+' kickout'+(noLoc===1?'':'s')+' with no location tagged (counted on the right, not drawn)</div>':'')+'</div>'
     +'<div class="sside"><div class="box" data-box="ko-len"><div class="bt">By length · kept / taken · '+esc(R?R.label+(R.range?' ('+R.range+' min)':''):'whole game')+' · colour = against our targets</div>'+lenT+'</div>'
     +'<div class="box" data-box="ko-side"><div class="bt">By side of the pitch, as drawn · kept / taken</div>'+sideT+'</div>'
     +'<div class="box" data-box="ko-type"><div class="bt">By outcome</div>'+typeT+'</div>'
@@ -380,7 +382,7 @@ function renderTo(m, usName, themName){
   const ring=TO.team==='both'?(k=>k.ours?'#0b3d91':'#111'):null;
   const tail=located.length+' turnover'+(located.length===1?'':'s')+' on the pitch · '+esc(usName)+' attack ▶'+TO_COST.map(c=>'<span class="kdot" style="background:'+c[1]+'"></span>'+c[2]).join('')+(TO.team==='both'?' · blue outline = '+esc(usName):'');
   el.innerHTML=fpBar(m, TO, U, T, 'to', 'LOST BY', tail).html
-    +'<div class="sgrid fgrid"><div class="fleft"><div class="spitch">'+M.fullSvg(located, {id:'toSvg', marks:'toMarks', thirds:true, fill:colOf, ring:ring||(()=>'#111'), label:esc(U)+' ATTACK ▶'})
+    +'<div class="sgrid fgrid"><div class="fleft"><div class="spitch">'+M.fullSvg(located, {ext:arcExtNow(), id:'toSvg', marks:'toMarks', thirds:true, fill:colOf, ring:ring||(()=>'#111'), label:esc(U)+' ATTACK ▶'})
       +(noLoc?'<div class="none" id="toNoLoc">'+noLoc+' turnover'+(noLoc===1?'':'s')+' with no spot on the pitch yet (counted on the right) — 📍 Locate them in Code Room</div>':'')+'</div>'
       +'<div class="box scard" data-box="to-card" id="toCard">'+card+'</div></div>'
     +'<div class="sside"><div class="box" data-box="to-cost"><div class="bt">What it cost · '+esc(B.period)+'</div>'+(m.toSrc.tagged?costT:'<div class="knote" id="toNoSrc">Not available: this game has no shot / score source tags</div>')+'</div>'
@@ -419,7 +421,7 @@ function renderSrc(m, usName, themName){
   const ring=SR.team==='both'?(k=>k.ours?'#0b3d91':'#111'):null;
   const tail=located.length+' source'+(located.length===1?'':'s')+' on the pitch · where possession was won · '+esc(usName)+' attack ▶ · ● ended in a score ○ a shot, no score'+(SR.team==='both'?' · blue outline = '+esc(usName):'');
   el.innerHTML=fpBar(m, SR, U, T, 'src', 'SHOTS BY', tail).html
-    +'<div class="sgrid fgrid"><div class="fleft"><div class="spitch">'+M.fullSvg(located, {id:'srcSvg', marks:'srcMarks', fill:k=>srcCol(k.source), ring:ring||(()=>'#111'), hollow:k=>!k.scored, label:esc(U)+' ATTACK ▶'})
+    +'<div class="sgrid fgrid"><div class="fleft"><div class="spitch">'+M.fullSvg(located, {ext:arcExtNow(), id:'srcSvg', marks:'srcMarks', fill:k=>srcCol(k.source), ring:ring||(()=>'#111'), hollow:k=>!k.scored, label:esc(U)+' ATTACK ▶'})
       +(noLoc?'<div class="none" id="srcNoLoc">'+noLoc+' source'+(noLoc===1?'':'s')+' with no spot on the pitch yet (counted on the right) — 📍 Locate them in Code Room</div>':'')+'</div>'
       +'<div class="box scard" data-box="src-card" id="srcCard">'+card+'</div></div>'
     +'<div class="sside"><div class="box" data-box="src-pts"><div class="bt">Points per source · scores / shots · score · points · '+esc(B.period)+'</div>'+(all.length?srcT:'<div class="knote" id="srcNone">This game has no shot / score source tags</div>')
