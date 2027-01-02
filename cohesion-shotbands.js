@@ -3,6 +3,11 @@
  * BANDS are set by the pitch LINES, straight across the pitch — the shot's DEPTH from the goal line, not its radial
  * distance to goal:
  *     A   inside the 20 m line (a shot ON the 20 m line included)
+ *         2027 TRIAL (the 40 m arc runs on to the end line; Barry, 2 Jan 2027): a shot of a game played under the trial
+ *         carries s.ext = true (Analysis sets it from the game's date, cohFullPitch.arcExt) and A is then split as B is:
+ *         A1 = 1-point attempts, A2 = 2-point attempts (the strips by each touchline in zones 1 and 3, 40 m or more from
+ *         the goal), A3 = goal attempts (Goal Attempt, plus penalties), "A other" = attempt not tagged. A shot of an
+ *         older game is in A only, so over mixed seasons A1 + A2 + A3 + other = the 2027 games' share of A.
  *     B   beyond the 20 m line up to the 45 m line (a shot ON the 45 m line included) — split by the shot's tagged
  *         'Shot Attempts' (as the Players tab reads it: ssAttType): B1 = 1-point attempts, B2 = 2-point attempts,
  *         B3 = goal attempts (Goal Attempt, plus penalties — the Players tab's and xP's goal-attempt rule), and
@@ -38,7 +43,7 @@
  * to) of a line is ON it. ON the 20 m line → A (inside the 20 m line). ON the 45 m line → B.
  *
  *   cohShotBand(s)          → 'A' | 'B' | 'C' | null      s = {y, is45?, deadType?, e?}
- *   cohShotBandOf(s)        → 'A' | 'B1' | 'B2' | 'B3' | 'Bx' | 'C1' | 'C2' | 'Cx' | null
+ *   cohShotBandOf(s)        → 'A' | 'A1' | 'A2' | 'A3' | 'Ax' (a 2027 game's shot) | 'B1' | 'B2' | 'B3' | 'Bx' | 'C1' | 'C2' | 'Cx' | null
  *   cohShotBands(shots)     → {rows:{A,B,B1,B2,B3,Bx,C,C1,C2,Cx}, unlocated, total, located, misC:[shot…]}; each row {shots, scores, pts, pct, xp,
  *                              xpShots, xpPts, op:{shots,scores,pct}, db:{shots,scores,pct}}  (xp null when no shot of the
  *                              row has an xP rating)
@@ -95,13 +100,14 @@
     return 'B';
   }
   function cohShotBandOf(s){ const b=cohShotBand(s);
+    if(b==='A'&&s&&s.ext) return s.att==='1'?'A1':s.att==='2'?'A2':(s.att==='G'||isPen(s))?'A3':'Ax';
     if(b==='B') return s.att==='1'?'B1':s.att==='2'?'B2':(s.att==='G'||isPen(s))?'B3':'Bx';
     if(b==='C') return s.att==='2'?'C1':s.att==='G'?'C2':'Cx';
     return b; }
   function pct(n, d){ return d>0?n/d*100:null; }
   function cohShotBands(shots){
     const mk=()=>({shots:0, scores:0, pts:0, xp:0, xpShots:0, xpPts:0, op:{shots:0, scores:0}, db:{shots:0, scores:0}});
-    const rows={A:mk(), B:mk(), B1:mk(), B2:mk(), B3:mk(), Bx:mk(), C:mk(), C1:mk(), C2:mk(), Cx:mk()}, total=mk(), misC=[], misTag=[]; let unlocated=0, unlocated45=0;
+    const rows={A:mk(), A1:mk(), A2:mk(), A3:mk(), Ax:mk(), B:mk(), B1:mk(), B2:mk(), B3:mk(), Bx:mk(), C:mk(), C1:mk(), C2:mk(), Cx:mk()}, total=mk(), misC=[], misTag=[]; let unlocated=0, unlocated45=0;
     const add=(o,s)=>{ o.shots++; if(s.v>0){ o.scores++; o.pts+=s.v; } if(s.xp!=null){ o.xp+=s.xp; o.xpShots++; o.xpPts+=(s.v>0?s.v:0); }
       const p=s.dead?o.db:o.op; p.shots++; if(s.v>0) p.scores++; };
     (shots||[]).forEach(s=>{ add(total, s); const b=cohShotBandOf(s); if(!b){ unlocated++; return; }
