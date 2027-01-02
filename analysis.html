@@ -3059,7 +3059,7 @@ function ovDonutCard(title, set, unit, note){
 function ovPitchSVG(){
   const W=1450, H=880, cy=H/2;
   const L='stroke="#fff" stroke-opacity=".42" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"';
-  const arcY=Math.sqrt(400*400-200*200);              // where the 40 m arc meets the 20 m line
+  const a0=AN_ARC?0:200, arcY=Math.sqrt(400*400-a0*a0);   // where the 40 m arc ends: on the 20 m line, or (2027 trial) on the end line
   const end=flip=>{ const x=v=>flip?W-v:v, sw=flip?0:1, rx=(a,b)=>Math.min(x(a),x(b));
     return `<rect x="${rx(0,45)}" y="${cy-70}" width="45" height="140" ${L}/>`
       +`<rect x="${rx(0,130)}" y="${cy-95}" width="130" height="190" ${L}/>`
@@ -3067,7 +3067,7 @@ function ovPitchSVG(){
       +`<line x1="${x(130)}" y1="0" x2="${x(130)}" y2="${H}" ${L}/>`
       +`<line x1="${x(200)}" y1="0" x2="${x(200)}" y2="${H}" ${L}/>`
       +`<path d="M${x(200)},${cy-130} A130,130 0 0 ${sw} ${x(200)},${cy+130}" ${L}/>`
-      +`<path d="M${x(200)},${(cy-arcY).toFixed(1)} A400,400 0 0 ${sw} ${x(200)},${(cy+arcY).toFixed(1)}" ${L}/>`
+      +`<path d="M${x(a0)},${(cy-arcY).toFixed(1)} A400,400 0 0 ${sw} ${x(a0)},${(cy+arcY).toFixed(1)}" ${L}/>`
       +`<line x1="${x(650)}" y1="0" x2="${x(650)}" y2="${H}" ${L}/>`; };
   const B='stroke="#d9d9d9" stroke-opacity=".8" stroke-width="2.5" vector-effect="non-scaling-stroke"';
   return `<svg class="pitch-bg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">`
@@ -3449,7 +3449,7 @@ async function ovRun(){
   if(my!==OV_TOKEN) return;   // a newer team / basis / filter superseded this run
   st.textContent='';
   OV_LAST=ovCompute(T, pool, OV_BASIS, id=>BUNDLES.get(id));
-  body.innerHTML=ovHTML(OV_LAST);
+  anArcUse(OV_LAST); body.innerHTML=ovHTML(OV_LAST);
   ovProfileRun(my, T, pool).catch(e=>console.error('season profile', e));   // never takes the Overview down
 }
 function ovInit(){
@@ -3560,6 +3560,13 @@ function ttSideStats(t){
 const AN_SRC_COL=[['OWN KICKOUT','#38bdf8'],['OPP KICKOUT','#a855f7'],['FORCED TURNOVER','#f97316'],['UNFORCED TURNOVER','#facc15'],['BALL RECOVERED','#22c55e'],['THROW-IN','#f472b6'],['FREE WON','#ffffff']];
 const AN_COST=[['score','#ef4444','led to a score'],['shot','#f59e0b','led to a shot'],['none','#9ca3af','nothing came of it'],['na','#64748b','not known (no source tags)']];
 function anFP(){ return typeof cohFullPitch!=='undefined'&&cohFullPitch?cohFullPitch:null; }
+// 2027 TRIAL — THE 40 m ARC RUNS TO THE END LINE (Barry, 2 Jan 2027: every screen follows the game's date; 2026 games keep the
+// old arc). A tab shows one game or many, so its pitches go by the NEWEST game in view: each tab's render calls anArcUse(R) with
+// its result (R.to = the newest date in it). Shots are grouped by their own games (anArcOfShots → ttZoneStats).
+let AN_ARC=false;
+function anArcUse(R){ const FP=anFP(); AN_ARC=!!(FP&&FP.arcExt&&FP.arcExt(R&&R.to)); return AN_ARC; }
+function anArcOfShots(shots){ const FP=anFP(); if(!FP||!FP.arcExtFor) return false;
+  const ids=new Set((shots||[]).map(x=>x.gid)); return FP.arcExtFor((GAMES||[]).filter(g=>ids.has(g.id)).map(g=>ssIsoDate(g.date))); }
 // every SHOT SOURCE / SCORE SOURCE row of a game: {team, source, scored, x, y (null when not located), gid}
 function anSrcSpots(meta, events){
   const FP=anFP(), out=[]; if(!FP||!meta) return out; const H=ssUC(meta.homeTeam), A=ssUC(meta.awayTeam);
@@ -3580,7 +3587,7 @@ function anFullPitchSVG(items, dir, aria, thirds, view){
       marks+=`<rect x="${(c*D.cell).toFixed(1)}" y="${(r*D.cell).toFixed(1)}" width="${D.cell}" height="${D.cell}" fill="${ttDensityColour(t)}" fill-opacity="${Math.min(.9,.18+.8*Math.pow(t,.7)).toFixed(2)}"/>`; }
     marks+='</g>';
   } else marks='<g class="an-fpm">'+items.map(k=>`<circle cx="${(k.sx*FP.LEN/100).toFixed(2)}" cy="${(k.sy*FP.WID/100).toFixed(2)}" r="0.9" fill="${k.hollow?'rgba(0,0,0,.25)':k.col}" stroke="${k.hollow?k.col:'#000'}" stroke-width="${k.hollow?.5:.25}"><title>${ssEsc(k.tip||'')}</title></circle>`).join('')+'</g>';
-  return `<svg class="an-fp" data-view="${view==='den'?'den':'loc'}" viewBox="0 0 ${FP.LEN} ${FP.WID}" role="img" aria-label="${ssEsc(aria+(view==='den'?' — density':''))}" style="width:100%;display:block;margin:0 auto;background:#256e17;border-radius:10px">${FP.art({thirds:!!thirds})}`
+  return `<svg class="an-fp" data-view="${view==='den'?'den':'loc'}" viewBox="0 0 ${FP.LEN} ${FP.WID}" role="img" aria-label="${ssEsc(aria+(view==='den'?' — density':''))}" style="width:100%;display:block;margin:0 auto;background:#256e17;border-radius:10px">${FP.art({thirds:!!thirds, ext:AN_ARC})}`
     +`<text x="${FP.LEN/2}" y="6" text-anchor="middle" font-size="4" font-weight="800" fill="#fff" fill-opacity=".8" font-family="Barlow Condensed,sans-serif">${ssEsc(dir)} ▶</text>${marks}</svg>`;
 }
 // spot density on the full pitch (metres: LEN x WID): a Gaussian kernel summed on a grid — the shot map's ttDensity, at pitch scale
@@ -3682,7 +3689,8 @@ function ttZoneStats(shots){
   const mk=()=>({shots:0, scores:0, pts:0, xp:0, xpShots:0, xpPts:0});
   const add=(o,s)=>{ o.shots++; if(s.v>0){ o.scores++; o.pts+=s.v; } if(s.xp!=null){ o.xp+=s.xp; o.xpShots++; o.xpPts+=s.v; } };
   const fin=o=>Object.assign(o, {pct:ovPct(o.scores,o.shots), pps:o.shots?o.pts/o.shots:null, perShot:o.xpShots?o.xp/o.xpShots:null, diff:o.xpShots?o.xpPts-o.xp:null});
-  const zones=[]; for(let z=1;z<=9;z++) zones.push(Object.assign(mk(), {z, sub:(z===4||z===5||z===6)?{'1':mk(), '2':mk(), other:0}:null}));
+  const ext=anArcOfShots(shots);   // 2027 trial: these shots' newest game is played with the arc to the end line → zones 1 and 3 are split too
+  const zones=[]; for(let z=1;z<=9;z++) zones.push(Object.assign(mk(), {z, sub:(z===4||z===5||z===6||(ext&&(z===1||z===3)))?{'1':mk(), '2':mk(), other:0}:null}));
   const total=mk(); let unzoned=0, fromLabel=0, fromLoc=0;
   (shots||[]).forEach(s=>{
     if(!s.zone){ unzoned++; return; }
@@ -3691,7 +3699,7 @@ function ttZoneStats(shots){
     if(Z.sub){ if(s.att==='1'||s.att==='2') add(Z.sub[s.att], s); else Z.sub.other++; }
   });
   zones.forEach(Z=>{ fin(Z); if(Z.sub){ fin(Z.sub['1']); fin(Z.sub['2']); } });
-  return {zones, total:fin(total), zoned:total.shots, unzoned, fromLabel, fromLoc};
+  return {zones, total:fin(total), zoned:total.shots, unzoned, fromLabel, fromLoc, ext};
 }
 // shot-map filters. F = {view:'loc'|'den', play:'both'|'open'|'dead', chips:Set of 'scored','missed','1','2','G'}
 const TT_CHIPS=[['scored','Scored'],['missed','Missed'],['1','1-point'],['2','2-point'],['G','Goal']];
@@ -3809,15 +3817,15 @@ function ttSourceHTML(src, who){
   return h+`<div class="dnote">${ssEsc('Share of the '+src.tagged+' shots with a source tag ('+src.allShots+' shots in all) · '+ovFromNote(src.games, src.n)+ovPossNote(src.poss)+'. Scores and points are the tagged scores from each source ('+src.total.pts+' of '+src.allPts+' pts); Play v Dead Ball says whether the scoring shot was from open play or a dead ball (free, 45, mark, penalty, sideline).')}</div></div>`;
 }
 // the dashboard's shot pitch (art in a 100 x 75 box); a plain outline if the shared graphics are not loaded
-let TT_PITCH=null;
-function ttPitchArt(){
-  if(TT_PITCH!=null) return TT_PITCH;
+const TT_PITCH={};
+function ttPitchArt(ext){
+  ext=ext!=null?!!ext:AN_ARC; if(TT_PITCH[ext]!=null) return TT_PITCH[ext];
   let s='';
-  try{ if(typeof cohesionGraphics==='function') s=String(cohesionGraphics({game:{}, events:[]}).locPitchSvg('shot')).replace(/^<svg[^>]*>/,'').replace('<g id="mapMarks"></g></svg>',''); }catch(_){ s=''; }
+  try{ if(typeof cohesionGraphics==='function') s=String(cohesionGraphics({game:{}, events:[]}).locPitchSvg('shot', ext)).replace(/^<svg[^>]*>/,'').replace('<g id="mapMarks"></g></svg>',''); }catch(_){ s=''; }
   if(!s||/<\/svg>/.test(s)) s='<rect x="1.2" y="1.2" width="97.6" height="72.6" fill="#2e7a24" stroke="rgba(255,255,255,.92)" stroke-width="1"/><line x1="1.2" y1="22.9" x2="98.8" y2="22.9" stroke="rgba(255,255,255,.92)" stroke-width=".8"/><path d="M 10.55 22.9 A 45.56 46.56 0 0 0 89.45 22.9" fill="none" stroke="rgba(255,255,255,.92)" stroke-width="1"/><line x1="1.2" y1="52" x2="98.8" y2="52" stroke="rgba(255,255,255,.92)" stroke-width=".8"/>';
-  return TT_PITCH=s;
+  return TT_PITCH[ext]=s;
 }
-function ttPitchOpen(cls, label){ return `<svg class="tt-pitch ${cls}" viewBox="0 0 100 ${TT_MAP_H}" role="group" aria-label="${ssEsc(label)}"><rect x="0" y="0" width="100" height="${TT_MAP_H}" fill="#256e17"/><g transform="scale(1,${TT_STR.toFixed(4)})">${ttPitchArt()}`; }
+function ttPitchOpen(cls, label, ext){ return `<svg class="tt-pitch ${cls}" viewBox="0 0 100 ${TT_MAP_H}" role="group" aria-label="${ssEsc(label)}"><rect x="0" y="0" width="100" height="${TT_MAP_H}" fill="#256e17"/><g transform="scale(1,${TT_STR.toFixed(4)})">${ttPitchArt(ext)}`; }
 // iii. zones — geometry in the pitch art's own units, on its drawn lines:
 // touchlines 1.2 / 98.8, end line 1.2, 20m line 22.9, 45m line 52, thirds at
 // 33.3 / 66.7 (where a shot's X is plotted), and the drawn 40m arc: 40 m from the
@@ -3838,34 +3846,46 @@ const TT_ZG=(()=>{ const x0=1.2, x1=33.3, x2=66.7, x3=98.8, y0=1.2, y1=22.9, y2=
     name:{1:[2.4,4.4], 2:[34.5,4.4], 3:[67.9,4.4], 4:[2.4,26.1], 5:[34.5,26.1], 6:[97.6,26.1], 7:[2.4,55.2], 8:[34.5,55.2], 9:[67.9,55.2]},
     mid:{1:[17.2,13.6], 2:[50,13.6], 3:[82.8,13.6], '5:1':[50,36.5], '5:2':[50,49.6], 7:[17.2,64.4], 8:[50,64.4], 9:[82.8,64.4], '4:1':[23.6,31.6], '4:2':[13.2,45.6], '6:1':[76.4,31.6], '6:2':[86.8,45.6]} };
 })();
+// 2027 TRIAL (the arc runs to the end line; Barry, 2 Jan 2027): zones 1 and 3 are cut by the arc too — the strip by each
+// touchline, 40 m or more from the goal, is their 2-point part. Zone 2 lies wholly inside the arc, so it stays whole. Inside
+// the 20m line the arc is not an ellipse on this art (the 0-13-20 m spacing differs), so it is a run of points, as the art draws it.
+const TT_ZG27=(()=>{ const G=TT_ZG, x0=G.cols[0], x1=G.cols[1], x2=G.cols[2], x3=G.cols[3], y0=G.rows[0], y1=G.rows[1], f=n=>+n.toFixed(2);
+  const my=d=>d<=13?1.2+(15.5-1.2)*d/13:15.5+(22.9-15.5)*(d-13)/7, P=[]; for(let d=0;d<=20;d+=2) P.push([Math.sqrt(1600-d*d)/0.878, my(d)]);
+  const dn=sg=>P.map(q=>'L'+f(50+sg*q[0])+' '+f(q[1])).join(''), up=sg=>P.slice().reverse().map(q=>'L'+f(50+sg*q[0])+' '+f(q[1])).join('');
+  return Object.assign({}, G, {
+    shape:Object.assign({}, G.shape, {'1:2':`M${x0} ${y0}${dn(-1)}H${x0}Z`, '1:1':`M${x1} ${y0}V${y1}${up(-1)}Z`, '3:2':`M${x3} ${y0}${dn(1)}H${x3}Z`, '3:1':`M${x2} ${y0}V${y1}${up(1)}Z`}),
+    mid:Object.assign({}, G.mid, {'1:1':[21.4,13.6], '1:2':[3.5,15.4], '3:1':[78.6,13.6], '3:2':[96.5,15.4]}) });
+})();
 const TT_ROWS=['inside the 20m line','between the 20m and 45m lines','beyond the 45m line'], TT_COLS=['left','centre','right'];
 function ttZoneWhere(z){ return TT_COLS[(z-1)%3]+', '+TT_ROWS[Math.floor((z-1)/3)]; }
 // the two parts of zones 4, 5 and 6 (a = '1' | '2'): which side of the 40m arc
-function ttZonePartWhere(z, a){ return ttZoneWhere(z)+' — '+(a==='2'?(z===5?'outside the 40m arc (the strip between the arc and the 45m line)':'outside the 40m arc'):'inside the 40m arc'); }
+function ttZonePartWhere(z, a){ return ttZoneWhere(z)+' — '+(a==='2'?(z<=3?'outside the 40m arc (the strip by the touchline, 40 m or more from the goal)':z===5?'outside the 40m arc (the strip between the arc and the 45m line)':'outside the 40m arc'):'inside the 40m arc'); }
 // colour by % scored: dark (0%) → gold (100%)
 function ttHeat(p){ const t=Math.max(0,Math.min(1,(p||0)/100)), a=[16,22,38], b=[255,208,52]; return 'rgb('+a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join(',')+')'; }
 function ttZoneSVG(Zs){
-  const Y=v=>(v*TT_STR).toFixed(2);
-  const block=(o,key)=>`<path class="tt-zs${o.shots?'':' none'}" d="${TT_ZG.shape[key]}"${o.shots?' fill="'+ttHeat(o.pct)+'"':''}/>`;
+  const Y=v=>(v*TT_STR).toFixed(2), ZG=Zs.ext?TT_ZG27:TT_ZG;
+  const block=(o,key)=>`<path class="tt-zs${o.shots?'':' none'}" d="${ZG.shape[key]}"${o.shots?' fill="'+ttHeat(o.pct)+'"':''}/>`;
   let shapes='', labels='';
   Zs.zones.forEach(Z=>{
-    const nm=TT_ZG.name[Z.z], lab='Zone '+Z.z+', '+ttZoneWhere(Z.z)+': '+(Z.shots?Z.scores+' scored from '+Z.shots+' shots, '+ttPctTxt(Z.pct):'no shots');
+    const nm=ZG.name[Z.z], lab='Zone '+Z.z+', '+ttZoneWhere(Z.z)+': '+(Z.shots?Z.scores+' scored from '+Z.shots+' shots, '+ttPctTxt(Z.pct):'no shots');
     // zones 4, 5 and 6: each PART (inside / outside the 40m arc) is its own hover / focus / tap target with its own card; no whole-zone target on top.
     // The two paths share the arc, so there is no gap. Zone 5's thin 2-point strip also carries .tt-zhx, the same strip moved up, which only takes
     // the pointer on small grids / touch (CSS) so the strip keeps a usable height there.
     const part=a=>{ const o=Z.sub[a], key=Z.z+':'+a;
       return `<g class="tt-zone tt-zpart" data-tip="zone:${Z.z}:${a}" tabindex="0" role="img" aria-label="${ssEsc('Zone '+Z.z+', '+a+'-point attempts, '+ttZonePartWhere(Z.z,a)+': '+(o.shots?o.scores+' scored from '+o.shots+' shots, '+ttPctTxt(o.pct):'no shots'))}">`
-        +(key==='5:2'?`<path class="tt-zhx" d="${TT_ZG.shape[key]}" transform="translate(0,-${TT_ZG.stripUp})"/>`:'')+block(o,key)+'</g>'; };
+        +(key==='5:2'?`<path class="tt-zhx" d="${ZG.shape[key]}" transform="translate(0,-${ZG.stripUp})"/>`:'')+block(o,key)+'</g>'; };
     shapes+=Z.sub?part('1')+part('2'):`<g class="tt-zone" data-tip="zone:${Z.z}" tabindex="0" role="img" aria-label="${ssEsc(lab)}">`+block(Z,String(Z.z))+'</g>';
     labels+=`<text class="tt-zn" x="${nm[0]}" y="${Y(nm[1])}"${Z.z===6?' text-anchor="end"':''}>ZONE ${Z.z}</text>`;
-    const txt=(o,key,tag)=>{ const m=TT_ZG.mid[key], big=!tag;
+    const txt=(o,key,tag)=>{ const m=ZG.mid[key], big=!tag;
+      if(key==='1:2'||key==='3:2'){ const yy=Y(m[1]);   // the thin strip by the touchline: one line, turned to run along it
+        return `<text class="tt-zp sm one${o.shots?'':' na'}" x="${m[0]}" y="${yy}" text-anchor="middle" dominant-baseline="central" transform="rotate(${key==='1:2'?-90:90} ${m[0]} ${yy})">${tag} ${o.shots?o.scores+'/'+o.shots:'–'}</text>`; }
       if(key==='5:2') return `<text class="tt-zp sm one${o.shots?'':' na'}" x="${m[0]}" y="${Y(m[1])}" text-anchor="middle">${tag} ${o.shots?o.scores+'/'+o.shots+' · '+ttPctTxt(o.pct):'–'}</text>`;   // thin strip: one line
       return (tag?`<text class="tt-zt" x="${m[0]}" y="${Y(m[1]-3.1)}" text-anchor="middle">${tag}</text>`:'')
         +`<text class="${big?'tt-zv':'tt-zv sm'}${o.shots?'':' na'}" x="${m[0]}" y="${Y(m[1]+(big?0:.3))}" text-anchor="middle">${o.shots?o.scores+'/'+o.shots:'–'}</text>`
         +(o.shots?`<text class="${big?'tt-zp':'tt-zp sm'}" x="${m[0]}" y="${Y(m[1]+(big?4.1:3.2))}" text-anchor="middle">${ttPctTxt(o.pct)}</text>`:''); };
     labels+=Z.sub?txt(Z.sub['1'],Z.z+':1','1-PT')+txt(Z.sub['2'],Z.z+':2','2-PT'):txt(Z,String(Z.z),'');
   });
-  return ttPitchOpen('tt-zones','Shooting zones, goal at the top')+shapes+'</g><g class="tt-zl" aria-hidden="true">'+labels+'</g></svg>';
+  return ttPitchOpen('tt-zones','Shooting zones, goal at the top', !!Zs.ext)+shapes+'</g><g class="tt-zl" aria-hidden="true">'+labels+'</g></svg>';
 }
 function ttZoneCardHTML(Z){
   if(!Z) return '';
@@ -4626,7 +4646,7 @@ function ttHTML(R, V, o){
   const Zs=V.zones;
   h+=`<h2 class="ov-h">SHOOTING ZONES ${tag}</h2><div class="tt-zrow"><div class="tt-card tt-mapcard">`
     +(Zs.zoned?`<div class="tt-pitchbox">${ttZoneSVG(Zs)}${ttChannelHTML(Zs)}</div><div class="tt-key"><span>0% scored</span><i class="tt-ramp"></i><span>100%</span><span><i class="tt-sw none"></i>no shots</span></div>`:'<div class="tt-empty">n/a — no shot zones or locations in these games.</div>')
-    +`<div class="dnote">${ssEsc('Scores / shots and % scored per zone, goal at the top. The strip under the pitch adds each column up: Left = Zones 1, 4, 7 · Centre = Zones 2, 5, 8 · Right = Zones 3, 6, 9 (under '+AN_FEW+' shots: the count only). Zones 4, 5 and 6 are split on the 40m arc: 1-point attempts inside it, 2-point attempts outside (in Zone 5 that is the small strip between the arc and the 45m line). Hover a zone for its expected points; zones 4, 5 and 6 have a separate card for the 1-point and 2-point parts. '+Zs.zoned+' of '+V.S.shots.length+' shots have a zone ('+Zs.fromLabel+' tagged, '+Zs.fromLoc+' from the location)'+(Zs.unzoned?'; '+Zs.unzoned+' with neither are left out':'')+'.')}</div></div>`
+    +`<div class="dnote">${ssEsc('Scores / shots and % scored per zone, goal at the top. The strip under the pitch adds each column up: Left = Zones 1, 4, 7 · Centre = Zones 2, 5, 8 · Right = Zones 3, 6, 9 (under '+AN_FEW+' shots: the count only). '+(Zs.ext?'Zones 1 and 3 (2027: the arc runs on to the end line, so the strip by each touchline is 2-point ground) and zones 4, 5 and 6':'Zones 4, 5 and 6')+' are split on the 40m arc: 1-point attempts inside it, 2-point attempts outside (in Zone 5 that is the small strip between the arc and the 45m line). Hover a zone for its expected points; zones 4, 5 and 6 have a separate card for the 1-point and 2-point parts. '+Zs.zoned+' of '+V.S.shots.length+' shots have a zone ('+Zs.fromLabel+' tagged, '+Zs.fromLoc+' from the location)'+(Zs.unzoned?'; '+Zs.unzoned+' with neither are left out':'')+'.')}</div></div>`
     +`<div class="tt-card tt-ztabcard">${ttZoneTableHTML(Zs)}<div class="dnote">xP covers shots with a location and an attempt type; Points − xP compares the points from those shots with their xP.</div></div></div>`;
   // iii-b. conversion by shot type
   h+=`<h2 class="ov-h">CONVERSION BY SHOT TYPE ${tag}</h2>`+ttShotTypeHTML(ttShotTypes(V.S.shots), who);
@@ -6059,6 +6079,7 @@ function tdSelCalc(){
 function tdSelApply(){ tdSelCalc(); tdRender(); tdSelEnsure(); }
 function tdRender(){
   const body=ssEl('tdBody'); if(!body||!TD_LAST) return;
+  anArcUse(TD_LAST);
   ttHideTip();
   const o=tdOpts(); o.open=tdOpenDd(body);           // an open games / competitions dropdown stays open
   tdKeepFocus(body, ()=>{ body.innerHTML=tdHTML(TD_LAST, {chart:TD_CHART, pr:TD_PR}, o); });
@@ -6154,6 +6175,7 @@ function tkKeepFocus(root, fn){
 }
 function tkRender(){
   const body=ssEl('tkBody'); if(!body||!TK_LAST) return;
+  anArcUse(TK_LAST);
   ttHideTip();
   TK_VIEW=tkView(TK_LAST, TK_SIDE, TK_F);
   const o=tkOpts(); o.open=tdOpenDd(body);           // an open games / competitions dropdown stays open
@@ -6163,6 +6185,7 @@ function tkRender(){
 // a filter only re-draws the landing map and its insights; the average toggle only the contest table
 function tkRenderMap(){
   const sec=ssEl('tkMapSec'); if(!sec||!TK_LAST){ tkRender(); return; }
+  anArcUse(TK_LAST);
   ttHideTip();
   TK_VIEW=tkView(TK_LAST, TK_SIDE, TK_F);
   const o={chkOpen:tkChkOpen()};
@@ -6248,6 +6271,7 @@ function tvKeepFocus(root, fn){
 }
 function tvRender(){
   const body=ssEl('tvBody'); if(!body||!TV_LAST) return;
+  anArcUse(TV_LAST);
   ttHideTip();
   TV_VIEW=tvView(TV_LAST, TV_F);
   const o={sel:TV_SELC, W:(TV_W=ttWidth('tvBody')), logOpen:tvLogOpen(), open:tdOpenDd(body)};   // an open games / competitions dropdown stays open
@@ -6256,6 +6280,7 @@ function tvRender(){
 // the Won | Lost switch and the log's filters only re-draw the pitch, the three cards and the log (nothing is fetched)
 function tvRenderRes(){
   const sec=ssEl('tvResSec'); if(!sec||!TV_LAST){ tvRender(); return; }
+  anArcUse(TV_LAST);
   ttHideTip();
   const o={logOpen:tvLogOpen()};
   TV_VIEW=tvView(TV_LAST, TV_F);
@@ -6344,6 +6369,7 @@ function ttKeepFocus(root, fn){
 }
 function ttRender(){
   const body=ssEl('ttBody'); if(!body||!TT_LAST) return;
+  anArcUse(TT_LAST);
   ttHideTip();
   TT_VIEW=ttView(TT_LAST, TT_SIDE, TT_F);
   const o=ttOpts(); o.open=tdOpenDd(body);           // an open games / competitions dropdown stays open
@@ -6353,6 +6379,7 @@ function ttRender(){
 // a filter only re-draws the map and its insights
 function ttRenderMap(){
   const sec=ssEl('ttMapSec'); if(!sec||!TT_LAST){ ttRender(); return; }
+  anArcUse(TT_LAST);
   ttHideTip();
   TT_VIEW=ttView(TT_LAST, TT_SIDE, TT_F);
   const o=ttOpts();
@@ -9086,7 +9113,7 @@ function pyShootHTML(R, V, F){
   const Zs=V.zones, n=V.shots.length;
   return '<div class="py-sdrow"><div class="tt-card tt-mapcard py-zg">'
     +(Zs.zoned?`<div class="tt-pitchbox">${ttZoneSVG(Zs).replace(/data-tip="zone:/g,'data-tip="pzone:')}</div><div class="tt-key"><span>0% scored</span><i class="tt-ramp"></i><span>100%</span><span><i class="tt-sw none"></i>no shots</span></div>`:`<div class="tt-empty">${n?'n/a — no shot zones or locations on these shots.':'No shots.'}</div>`)
-    +`<div class="dnote">${ssEsc('Scores / shots and % scored per zone, goal at the top. Zones 4, 5 and 6 are split on the 40m arc into 1-point and 2-point attempts. Hover a zone for its expected points; zones 4, 5 and 6 have a separate card for the 1-point and 2-point parts. '+Zs.zoned+' of '+n+' shots have a zone ('+Zs.fromLabel+' tagged, '+Zs.fromLoc+' from the location)'+(Zs.unzoned?'; '+Zs.unzoned+' with neither are left out':'')+'.')}</div></div>`
+    +`<div class="dnote">${ssEsc('Scores / shots and % scored per zone, goal at the top. '+(Zs.ext?'Zones 1 and 3 (2027: the arc runs on to the end line, so the strip by each touchline is 2-point ground) and zones 4, 5 and 6':'Zones 4, 5 and 6')+' are split on the 40m arc into 1-point and 2-point attempts. Hover a zone for its expected points; zones 4, 5 and 6 have a separate card for the 1-point and 2-point parts. '+Zs.zoned+' of '+n+' shots have a zone ('+Zs.fromLabel+' tagged, '+Zs.fromLoc+' from the location)'+(Zs.unzoned?'; '+Zs.unzoned+' with neither are left out':'')+'.')}</div></div>`
     +`<div class="tt-card tt-ztabcard py-zt">${Zs.zoned?ttZoneTableHTML(Zs)+'<div class="dnote">xP covers shots with a location and an attempt type; PTS − xP compares the points from those shots with their xP.</div>':'<div class="tt-empty">'+(n?'n/a — no shot zones on these shots.':'No shots.')+'</div>'}</div>`
     +'<div class="py-sdcol">'+pyPrHTML(V.pressure)+pyAssistHTML(V.assistors, R, V)+'</div></div>';
 }
@@ -9600,6 +9627,7 @@ async function pyRun(){
 function pyOpts(){ let col='#4fc3f7'; try{ col=ssDisplayColors(PY_LAST.team, '__baseline__').a||col; }catch(_){ } return {sort:PY_SORT, shown:PY_SHOWN, F:PY_F, col, inv:PY_INV, isort:PY_ISORT, ishown:PY_ISHOWN, iper:PY_IPER, pf:PF_LAST, pfo:Object.assign({col}, PF_O), bundleOf:id=>BUNDLES.get(id), lead:PY_LEAD, wp:PY_WP}; }
 function pyRender(parts){
   const body=ssEl('pyBody'); if(!body||!PY_LAST) return;
+  anArcUse(PY_LAST);
   ttHideTip();
   PY_VIEW=pyView(PY_LAST, PY_SEL, PY_F, PY_INV, PY_KSEL, PF_LAST);
   if(PY_VIEW.key){ const i=pySort(PY_LAST.players, PY_SORT.key, PY_SORT.dir).findIndex(p=>p.key===PY_VIEW.key); PY_SHOWN=pyShownFor(PY_LAST.players.length, i, PY_SHOWN); }   // the selected row is always among those shown

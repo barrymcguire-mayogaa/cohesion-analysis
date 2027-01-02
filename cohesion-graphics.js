@@ -287,10 +287,13 @@ function locFullItems(kind){ const m=locFullModel(); if(!m) return []; return ((
 const LOC_TO_COST=[['score','#ef4444','they scored from it'],['shot','#f59e0b','they got a shot'],['none','#9ca3af','nothing came of it']];
 const LOC_SRC_COL=[['OWN KICKOUT','#38bdf8'],['OPP KICKOUT','#a855f7'],['FORCED TURNOVER','#f97316'],['UNFORCED TURNOVER','#facc15'],['BALL RECOVERED','#22c55e'],['THROW-IN','#f472b6'],['FREE WON','#ffffff']];
 function locToCost(k){ return !k.cost?'none':k.cost.scores?'score':k.cost.shots?'shot':'none'; }
-function locPitchSvg(kind){
-  if(LOC_FULL[kind]&&locFullOk()) return `<svg id="locSvg" viewBox="0 0 ${cohFullPitch.LEN} ${cohFullPitch.WID}" style="width:100%;aspect-ratio:${cohFullPitch.LEN}/${cohFullPitch.WID};background:#256e17;border-radius:10px;display:block;">${cohFullPitch.art({thirds:kind==='to'})}<text id="locAtk" x="${cohFullPitch.LEN/2}" y="6" text-anchor="middle" font-size="4.2" font-weight="800" fill="#fff" fill-opacity=".8" font-family="Barlow Condensed,sans-serif"></text><g id="mapMarks"></g></svg>`;
-  if(kind==='shot') return `<svg id="locSvg" viewBox="0 0 100 75" style="width:100%;aspect-ratio:4/3;background:#256e17;border-radius:10px;display:block;">${shotPitchArt()}<g id="mapMarks"></g></svg>`;
-  return `<svg id="locSvg" viewBox="0 0 100 ${KO_VB_H}" style="width:100%;aspect-ratio:100/${KO_VB_H};background:#256e17;border-radius:10px;display:block;">${koPitchArt()}<g id="mapMarks"></g></svg>`;
+// 2027 trial (the 40 m arc runs to the end line): every picture here follows THIS game's date; ext, when given, is the caller's choice
+function gArcExt(){ return !!(typeof cohFullPitch!=='undefined'&&cohFullPitch.arcExt&&cohFullPitch.arcExt(GAME&&GAME.date)); }
+function locPitchSvg(kind, ext){
+  ext=ext!=null?!!ext:gArcExt();
+  if(LOC_FULL[kind]&&locFullOk()) return `<svg id="locSvg" viewBox="0 0 ${cohFullPitch.LEN} ${cohFullPitch.WID}" style="width:100%;aspect-ratio:${cohFullPitch.LEN}/${cohFullPitch.WID};background:#256e17;border-radius:10px;display:block;">${cohFullPitch.art({thirds:kind==='to', ext:ext})}<text id="locAtk" x="${cohFullPitch.LEN/2}" y="6" text-anchor="middle" font-size="4.2" font-weight="800" fill="#fff" fill-opacity=".8" font-family="Barlow Condensed,sans-serif"></text><g id="mapMarks"></g></svg>`;
+  if(kind==='shot') return `<svg id="locSvg" viewBox="0 0 100 75" style="width:100%;aspect-ratio:4/3;background:#256e17;border-radius:10px;display:block;">${shotPitchArt(ext)}<g id="mapMarks"></g></svg>`;
+  return `<svg id="locSvg" viewBox="0 0 100 ${KO_VB_H}" style="width:100%;aspect-ratio:100/${KO_VB_H};background:#256e17;border-radius:10px;display:block;">${koPitchArt(ext)}<g id="mapMarks"></g></svg>`;
 }
 // Marker style: circle = open play, square = dead ball; colour by result
 // (1pt white / 2pt orange / goal yellow / other outcome red / penalty purple).
@@ -1241,7 +1244,7 @@ function dashBuildFullCanvas(kind,hHex,aHex){
       +'<circle cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" r="'+(small?1.65:2.5)+'" fill="none" stroke="#111" stroke-width=".25"/>'; }).join('');
   const lab='<text x="3" y="6" font-size="4" font-weight="700" fill="#fff" fill-opacity=".85" font-family="Helvetica,Arial,sans-serif">'+esc(Hn)+' &#9654;</text>'
     +'<text x="'+(FP.LEN-3)+'" y="6" text-anchor="end" font-size="4" font-weight="700" fill="#fff" fill-opacity=".85" font-family="Helvetica,Arial,sans-serif">&#9664; '+esc(An)+'</text>';
-  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+FP.LEN+' '+FP.WID+'" width="'+PW+'" height="'+PH+'"><rect width="'+FP.LEN+'" height="'+FP.WID+'" fill="#256e17"/>'+FP.art({thirds:to})+lab+marks+'</svg>';
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+FP.LEN+' '+FP.WID+'" width="'+PW+'" height="'+PH+'"><rect width="'+FP.LEN+'" height="'+FP.WID+'" fill="#256e17"/>'+FP.art({thirds:to, ext:gArcExt()})+lab+marks+'</svg>';
   return new Promise(res=>{
     const im=new Image();
     im.onload=()=>{
@@ -2522,7 +2525,7 @@ async function dashBuildInfographic2(){
   const side=k=>up(k.team)===HU?'h':'a', M=28, GAP=20, PW=(W-2*M-GAP)/2, Y0=HB+16, MAPH=590, Y1=Y0+MAPH+GAP, TH=H-Y1-40;
   // a map: the pitch as an image, then its marks drawn on the canvas
   const pitchImg=thirds=>new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=()=>res(null);
-    im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+FP.LEN+' '+FP.WID+'" width="'+(FP.LEN*8)+'" height="'+(FP.WID*8)+'"><rect width="'+FP.LEN+'" height="'+FP.WID+'" fill="#256e17"/>'+FP.art({thirds})+'</svg>'); });
+    im.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+FP.LEN+' '+FP.WID+'" width="'+(FP.LEN*8)+'" height="'+(FP.WID*8)+'"><rect width="'+FP.LEN+'" height="'+FP.WID+'" fill="#256e17"/>'+FP.art({thirds, ext:gArcExt()})+'</svg>'); });
   const drawMap=async (x, title, sub, items, colOf, small, legend)=>{
     const y=panel(x,Y0,PW,MAPH,title,sub,ACC), ph=MAPH-54-46, pw=Math.round(ph*FP.LEN/FP.WID), px=x+Math.round((PW-pw)/2), im=await pitchImg(title==='TURNOVER MAP');   // the pitch fits the panel, its key under it
     if(im) ctx.drawImage(im,px,y,pw,ph); else rr(px,y,pw,ph,6,'#256e17');

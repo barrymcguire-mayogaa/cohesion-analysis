@@ -395,8 +395,10 @@ function rpToPage(M, opp){
 }
 // ── 🗺 the two full-pitch pages (Dec 2026): TURNOVERS ON THE PITCH and WHERE POSSESSION WAS WON ──────────────────
 // Printed pages: a light pitch drawing is not needed — the green pitch prints as the shot and kickout maps do.
-function rpFpSvg(items, dir, thirds){
-  const FP=anFP(); return `<svg class="rp-fp" viewBox="0 0 ${FP.LEN} ${FP.WID}" style="width:100%;display:block;background:#256e17;border-radius:6px">${FP.art({thirds:!!thirds})}`
+// ext: 2027 trial, the 40 m arc runs to the end line — the report goes by the NEWEST game in it (rpArc)
+function rpArc(M){ const FP=anFP(); return !!(FP&&FP.arcExt&&FP.arcExt(M&&M.to)); }
+function rpFpSvg(items, dir, thirds, ext){
+  const FP=anFP(); return `<svg class="rp-fp" viewBox="0 0 ${FP.LEN} ${FP.WID}" style="width:100%;display:block;background:#256e17;border-radius:6px">${FP.art({thirds:!!thirds, ext:!!ext})}`
     +`<text x="${FP.LEN/2}" y="6" text-anchor="middle" font-size="4" font-weight="800" fill="#fff" fill-opacity=".85" font-family="Barlow Condensed,sans-serif">${rpE(dir)} ▶</text>`
     +items.map(k=>`<circle cx="${(k.sx*FP.LEN/100).toFixed(2)}" cy="${(k.sy*FP.WID/100).toFixed(2)}" r="1.7" fill="${k.hollow?'rgba(0,0,0,.25)':k.col}" stroke="${k.hollow?k.col:'#000'}" stroke-width="${k.hollow?.9:.4}"/>`).join('')+'</svg>';
 }
@@ -408,7 +410,7 @@ function rpToMapPage(M, opp){
   const lost=X.tos.filter(k=>!k.won), wonL=X.tos.filter(k=>k.won);
   const map=(list, label)=>{ const loc=list.map(k=>({k, p:k.e?FP.read(k.e):null})).filter(o=>o.p);
     if(!loc.length) return rpNote('No turnover '+label+' has a spot on the pitch in these games ('+list.length+' turnover'+(list.length===1?'':'s')+').');
-    return rpFpSvg(loc.map(o=>{ const p=FP.toScreen(o.p.x, o.p.y, ssUC(o.k.loser)!==T); return {sx:p.sx, sy:p.sy, col:COST.find(c=>c[0]===cost(o.k))[1]}; }), M.name.toUpperCase()+' ATTACKING', true)
+    return rpFpSvg(loc.map(o=>{ const p=FP.toScreen(o.p.x, o.p.y, ssUC(o.k.loser)!==T); return {sx:p.sx, sy:p.sy, col:COST.find(c=>c[0]===cost(o.k))[1]}; }), M.name.toUpperCase()+' ATTACKING', true, rpArc(M))
       +rpNote(loc.length+' of the '+list.length+' turnovers '+label+' have a spot.'); };
   const sum=L=>L.reduce((a,k)=>k.follow?[a[0]+k.follow.shots, a[1]+k.follow.scores, a[2]+k.follow.pts]:a,[0,0,0]);
   const row=(label, L, cls)=>{ const c=sum(L); return {cls:cls||'', cells:[label, L.length, X.srcTagged?c[0]:'n/a', X.srcTagged?c[1]:'n/a', X.srcTagged?c[2]:'n/a']}; };
@@ -426,7 +428,7 @@ function rpSrcMapPage(M, opp){
   const col=v=>(COL.find(c=>c[0]===v)||['','#9ca3af'])[1], mine=X.srcs.filter(k=>k.team===T), theirs=X.srcs.filter(k=>k.team!==T);
   const map=(list, who)=>{ const loc=list.filter(k=>k.x!=null);
     if(!loc.length) return rpNote('No source of '+who+' has a spot on the pitch in these games ('+list.length+' source tag'+(list.length===1?'':'s')+').');
-    return rpFpSvg(loc.map(k=>{ const p=FP.toScreen(k.x, k.y, false); return {sx:p.sx, sy:p.sy, col:col(k.source), hollow:!k.scored}; }), who.toUpperCase()+' ATTACKING', false)+rpNote(loc.length+' of the '+list.length+' sources have a spot.'); };
+    return rpFpSvg(loc.map(k=>{ const p=FP.toScreen(k.x, k.y, false); return {sx:p.sx, sy:p.sy, col:col(k.source), hollow:!k.scored}; }), who.toUpperCase()+' ATTACKING', false, rpArc(M))+rpNote(loc.length+' of the '+list.length+' sources have a spot.'); };
   const keys=COL.map(c=>c[0]).filter(v=>X.srcs.some(k=>k.source===v)); X.srcs.forEach(k=>{ if(keys.indexOf(k.source)<0) keys.push(k.source); });
   const c2=L=>L.length?L.filter(k=>k.scored).length+' / '+L.length:'–';
   const rows=keys.map(v=>[v.charAt(0)+v.slice(1).toLowerCase(), c2(mine.filter(k=>k.source===v)), c2(theirs.filter(k=>k.source===v))]).concat([{cls:'tot', cells:['All', c2(mine), c2(theirs)]}]);

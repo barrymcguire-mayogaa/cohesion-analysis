@@ -64,7 +64,10 @@
   // A game with no date is read as played today. ONLY THE LINES CHANGE: a stored spot is not moved, the two-point test
   // was already "more than 40 m from the middle of the goal line", and the kickout rule (and its chart's zones) is as it was.
   var ARC_EXT={from:'2027-01-01', to:''};
-  function arcExt(date){ var d=String(date==null?'':date).slice(0,10);
+  // a stored date is YYYY-MM-DD (date boxes) or, in some older games, D/M/YYYY — both are read (as analysis.html ssIsoDate)
+  function isoOf(v){ var t=String(v==null?'':v).trim(), m=/^(\d{4})-(\d{2})-(\d{2})/.exec(t); if(m) return m[1]+'-'+m[2]+'-'+m[3];
+    m=/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(t); return m?m[3]+'-'+(m[2].length<2?'0':'')+m[2]+'-'+(m[1].length<2?'0':'')+m[1]:''; }
+  function arcExt(date){ var d=isoOf(date);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(d)){ var n=new Date(), z=function(v){ return (v<10?'0':'')+v; }; d=n.getFullYear()+'-'+z(n.getMonth()+1)+'-'+z(n.getDate()); }
     return d>=ARC_EXT.from&&(!ARC_EXT.to||d<=ARC_EXT.to); }
   function art(o){ o=o||{}; var W='rgba(255,255,255,.92)', f=function(n){ return (+n).toFixed(2); }, c=WID/2, s='';
@@ -140,7 +143,13 @@
   // the kickout chart's stored pair (canonical: X as the chart is seen, Y = % of 137 m from the kicking goal) ⇄ the kicker's full-pitch frame
   function koFull(px, py){ return {x:r1(cl(100-px)), y:r1(cl(py*1.37/LEN*100))}; }
   function koChart(p){ return {x:r1(cl(100-p.x)), y:r1(cl(p.y*LEN/137))}; }
-  var api={arcExt:arcExt, ARC_EXT:ARC_EXT, koLanding:landing, koFull:koFull, koChart:koChart, koSrc:koSrc, toSrc:toSrc, srcSpot:srcSpot, LEN:LEN, WID:WID, L45:L45, F45:F45, art:art, thirdOf:thirdOf, fromScreen:fromScreen, toScreen:toScreen, kindOf:kindOf, read:read, write:write, metres:function(y){ return Math.round(cl(y)*LEN/100); }};
+  // READING SCREENS (Barry, 2 Jan 2027): every screen follows the game's date. arcExtFor takes a date, a game ({date}) or a
+  // list of either, and goes by the NEWEST date in it (a season view that mixes 2026 and 2027 games draws the 2027 pitch);
+  // nothing dated in it = today's date, as arcExt.
+  function arcExtFor(x){ var L=Array.isArray(x)?x:[x], best='';
+    L.forEach(function(v){ var d=isoOf(v&&typeof v==='object'?v.date:v); if(d>best) best=d; });
+    return arcExt(best); }
+  var api={arcExt:arcExt, arcExtFor:arcExtFor, ARC_EXT:ARC_EXT, koLanding:landing, koFull:koFull, koChart:koChart, koSrc:koSrc, toSrc:toSrc, srcSpot:srcSpot, LEN:LEN, WID:WID, L45:L45, F45:F45, art:art, thirdOf:thirdOf, fromScreen:fromScreen, toScreen:toScreen, kindOf:kindOf, read:read, write:write, metres:function(y){ return Math.round(cl(y)*LEN/100); }};
   if(typeof module!=='undefined'&&module.exports) module.exports=api;
   root.cohFullPitch=api;
 })(typeof window!=='undefined'?window:globalThis);

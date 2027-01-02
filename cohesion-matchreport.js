@@ -92,12 +92,14 @@
   function foot(cover, n, of){ return '<footer class="mr-foot"><span>'+esc(cover.footer||'COHESION match report')+'</span><span>'+esc(cover.home+' v '+cover.away)+' · page '+n+' of '+of+'</span></footer>'; }
 
   // kickouts: the app's kickout chart + lengths + how they were won and lost
+  // 2027 trial: the 40 m arc runs to the end line — every pitch in the report follows the GAME's date (set by pages())
+  var EXT=false;
   function koPanel(S, cls){ var M=root.cohCoachMaps, s=S.s.ko, tot=s.total; if(!tot[1]) return '';
     var row=function(l, v){ return v[1]?'<tr><td class="l">'+l+'</td><td>'+v[0]+' / '+v[1]+'</td><td class="p"><span class="mr-meter"><i style="width:'+pct(v[0], v[1])+'%"></i></span>'+pc(v[0], v[1])+'</td></tr>':'<tr class="none"><td class="l">'+l+'</td><td>none</td><td></td></tr>'; };
     var ty=function(l, k){ var v=S.koType[k]; return (v[0]+v[1])?'<div class="mr-wl"><b class="w">'+v[0]+'</b><span>'+l+'</span><b class="x">'+v[1]+'</b></div>':''; };
     var located=S.kos.filter(function(k){ return k.x!=null; }).length;
     return panel(esc(S.name)+' kickouts <em>'+tot[0]+' kept of '+tot[1]+' · '+pc(tot[0], tot[1])+'</em>',
-      '<div class="mr-kowrap'+(M&&located?'':' nomap')+'">'+(M&&located?'<div class="mr-map ko">'+M.koSvg(S.kos).replace(/ id="[^"]*"/g,'')+'<div class="mr-key"><i class="dot" style="background:'+M.KO_WON+'"></i>kept<i class="dot" style="background:'+M.KO_LOST+'"></i>lost · kicking goal at the top</div></div>':'')
+      '<div class="mr-kowrap'+(M&&located?'':' nomap')+'">'+(M&&located?'<div class="mr-map ko">'+M.koSvg(S.kos, {ext:EXT}).replace(/ id="[^"]*"/g,'')+'<div class="mr-key"><i class="dot" style="background:'+M.KO_WON+'"></i>kept<i class="dot" style="background:'+M.KO_LOST+'"></i>lost · kicking goal at the top</div></div>':'')
       +'<div class="mr-koside"><table class="mr-tbl"><tr><th></th><th>kept / taken</th><th></th></tr>'+row('Short', s.short)+row('Medium', s.medium)+row('Long', s.long)+'</table>'
       +'<div class="mr-wlh"><span>kept</span><span>lost</span></div>'+ty('Clean', 'clean')+ty('Break', 'break')+ty('Sideline', 'sideline')+ty('Free', 'free')
       +'</div></div>'+(S.koFollow.shots?'<p class="mr-note">From the kickouts they kept: <b>'+S.koFollow.shots+'</b> shot'+(S.koFollow.shots===1?'':'s')+', <b>'+S.koFollow.scores+'</b> score'+(S.koFollow.scores===1?'':'s')+', <b>'+S.koFollow.pts+'</b> pts</p>':''), {team:cls}); }
@@ -106,7 +108,7 @@
   function toPanel(S, cls){ var FP=root.cohFullPitch, by=S.s.toBy, n=S.s.turnovers; if(!n) return '';
     var spots=S.tos.filter(function(t){ return t.x!=null; }), dots='';
     if(FP) spots.forEach(function(t){ var p=FP.toScreen(t.x, t.y, false); dots+='<circle cx="'+(p.sx*FP.LEN/100).toFixed(1)+'" cy="'+(p.sy*FP.WID/100).toFixed(1)+'" r="1.7" fill="#fff" stroke="#111" stroke-width=".5"/>'; });
-    var pitch=FP?'<div class="mr-map full"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+FP.LEN+' '+FP.WID+'">'+FP.art({thirds:true})+dots
+    var pitch=FP?'<div class="mr-map full"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+FP.LEN+' '+FP.WID+'">'+FP.art({thirds:true, ext:EXT})+dots
       +'<text x="'+(FP.LEN/2)+'" y="7" text-anchor="middle" font-size="5.6" font-weight="800" fill="#fff" stroke="rgba(0,0,0,.55)" stroke-width=".5" paint-order="stroke" font-family="Barlow Condensed,sans-serif" letter-spacing=".5">'+esc(S.team)+' ATTACK ▶</text></svg></div>':'';
     var list=Object.keys(S.toBy).sort(function(a, b){ return S.toBy[b]-S.toBy[a]; }).map(function(k){ return '<div class="mr-li"><span>'+esc(TO_NAME[k]||nice(k))+'</span><b>'+S.toBy[k]+'</b></div>'; }).join('');
     return panel('Where '+esc(S.name)+' lost the ball <em>'+n+' turnover'+(n===1?'':'s')+'</em>', '<div class="mr-towrap"><div class="mr-tomain">'+pitch
@@ -129,7 +131,7 @@
       return x.scored?'<circle cx="'+cx+'" cy="'+cy+'" r="2" fill="#fff" stroke="#111" stroke-width=".55"/>':'<circle cx="'+cx+'" cy="'+cy+'" r="1.8" fill="rgba(0,0,0,.28)" stroke="#fff" stroke-width=".8"/>'; }).join('');
     var ko=loc.filter(function(x){ return x.fromKo; }).length;
     return panel('Where '+esc(S.name)+' won the ball before a shot <em>'+loc.length+' of '+S.srcs.length+' on the pitch</em>',
-      '<div class="mr-map full"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+FP.LEN+' '+FP.WID+'">'+FP.art({})+dots
+      '<div class="mr-map full"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+FP.LEN+' '+FP.WID+'">'+FP.art({ext:EXT})+dots
       +'<text x="'+(FP.LEN/2)+'" y="7" text-anchor="middle" font-size="5.6" font-weight="800" fill="#fff" stroke="rgba(0,0,0,.55)" stroke-width=".5" paint-order="stroke" font-family="Barlow Condensed,sans-serif" letter-spacing=".5">'+esc(S.team)+' ATTACK ▶</text></svg></div>'
       +'<div class="mr-key wrap"><span><i class="dot" style="background:#fff"></i>the attack ended in a score</span><span><i class="dot" style="background:#3d4a3d;border-color:#fff"></i>a shot, no score</span></div>'
       +'<p class="mr-note">'+(ko===loc.length?'These are the attacks that began from a kickout (the spot is where the kickout landed). ':'')+(loc.length<S.srcs.length?(S.srcs.length-loc.length)+' other shots have no spot tagged for where the ball was won.':'')+'</p>', {team:cls}); }
@@ -166,7 +168,7 @@
       .map(function(x){ return '<span class="mr-chip"><b>'+x[1]+'</b>'+esc(x[0])+'</span>'; }).join('');
     var xp=S.xp!=null&&S.xpN===S.shots.length, d=xp?s.total-S.xp:null;
     return panel(esc(S.name)+' shooting <em>'+s.scores+' scores from '+s.shots+' shots · '+pc(s.scores, s.shots)+'</em>',
-      (S.shots.some(function(x){ return x.x!=null; })?'<div class="mr-map shot">'+(M?M.shotSvg(S.shots).replace(/ id="[^"]*"/g,''):'')+'</div><div class="mr-key wrap">'+key+'</div>':'<p class="mr-note">No shot in this game carries a spot on the pitch, so there is no shot map.</p>')
+      (S.shots.some(function(x){ return x.x!=null; })?'<div class="mr-map shot">'+(M?M.shotSvg(S.shots, {ext:EXT}).replace(/ id="[^"]*"/g,''):'')+'</div><div class="mr-key wrap">'+key+'</div>':'<p class="mr-note">No shot in this game carries a spot on the pitch, so there is no shot map.</p>')
       +'<div class="mr-tiles">'+tile(scoreTxt(s), 'score')+tile(s.total, 'points')+(xp?tile(r1(S.xp).toFixed(1), 'expected points')+tile((d>=0?'+':'−')+Math.abs(r1(d)).toFixed(1), d>=0?'above expected':'below expected', {cls:'dlt'}):'')+'</div>'
       +(miss?'<div class="mr-miss"><span class="t">'+(s.shots-s.scores)+' missed:</span>'+miss+'</div>':'')
       +(S.xp!=null&&!xp?'<p class="mr-note">Expected points need a location and an attempt type on every shot: '+S.xpN+' of '+S.shots.length+' have both, so no total is shown.</p>':''), {team:cls}); }
@@ -226,7 +228,8 @@
     o.dateText=dateText(o.date); return o; }
   function shade(hex){ var h=String(hex||'').replace('#',''); if(h.length!==6) return '#444444'; return '#'+[0,2,4].map(function(i){ return ('0'+Math.round(parseInt(h.slice(i,i+2),16)*0.55).toString(16)).slice(-2); }).join(''); }
   // splitsHtml: page 2, supplied by the caller (the coaches' dashboard splits page, light look)
-  function pages(R, cover, o){ o=o||{}; var c=coverOf(R.meta, cover), list=[{key:'cover', title:'Cover', html:pageCover(R, c)}], n=o.splitsHtml?4:3;
+  function pages(R, cover, o){ o=o||{}; EXT=!!(root.cohFullPitch&&root.cohFullPitch.arcExt&&root.cohFullPitch.arcExt(R.meta&&R.meta.date));
+    var c=coverOf(R.meta, cover), list=[{key:'cover', title:'Cover', html:pageCover(R, c)}], n=o.splitsHtml?4:3;
     if(o.splitsHtml) list.push({key:'splits', title:'Splits', html:'<div class="mrp splits" data-page="splits">'+head(R, c, 'Interval breakdown')+'<div class="mr-spl">'+o.splitsHtml+'</div>'+foot(c, 2, n)+'</div>'});
     list.push({key:'possession', title:'Possession', html:pagePossession(R, c, list.length+1, n)}); list.push({key:'attack', title:'Attack & shooting', html:pageAttack(R, c, list.length+1, n)});
     var vars='--mhc:'+c.homeChip+';--mac:'+c.awayChip+';--mhci:'+ink(c.homeChip)+';--maci:'+ink(c.awayChip)+';--mc:'+c.coverColor+';--mc2:'+c.coverColor2+';--mh:'+c.homeColor+';--mh2:'+c.homeColor2+';--ma:'+c.awayColor+';--mhi:'+ink(c.homeColor)+';--mai:'+ink(c.awayColor);
